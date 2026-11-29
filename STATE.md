@@ -1,6 +1,6 @@
 # Current State
 
-## Target architecture — internal separation approved; change-management design open (2026-11-28)
+## Target architecture — basic architecture agreed; UX research next (2026-11-29)
 
 Accepted main is `5e872f417a3a390dbd0b701506150dd8bcbef6c8`, including the owner's #140 squash. The pre-merge Priority A handoff below is historical. #139 is closed; #134 remains open, with separate closure verification outstanding. Research Draft #142 is unmerged and its experimental results are not production behavior.
 
@@ -11,6 +11,8 @@ Owner refinement (same day): the preferred research direction is now a new rebui
 Further owner refinement: the initial vertical proof now includes the full Hdez authoring round trip. Humans edit Hdez directly; LLMs and later HTML/onboarding use a small validated write interface to the same files. Engine reload/build consumes current Hdez regardless of editor. Rule edits, candidate-bound review decisions, revision-bound validation evidence, State/Plan and authorized contract replacement must be demonstrated. No second authority, mandatory server or file watcher. CLI/JSON first is a proposed prototype choice, not a final interface decision.
 
 Owner decision (2026-11-28): approve internal boundaries Snapshot Engine / Dependency Core / ContextCanon / optional Artifact Tracker, one repository first. Section 0A supersedes conflicting older recommendations. YAML Hdez with separate sealed objects is preferred but not a finalized format. Essential owner acceptance test: regenerate approximately equivalent legacy CONTEXT.src.md from Hdez across several actual projects for manual review, AND preserve effective CONTEXT.md and behavior; legacy source projection is not a second authoring authority. Retire legacy runtime only after parity, change resolution, onboarding, rollback and explicit owner approval. Section 0B records a new unresolved change-management research gate and preliminary external precedents; candidate grouped work packages and evidence-based closure are proposals, not accepted schema or process. No code, tests, actual migration, legacy deletion or merge performed. Stop before prototype until owner authorizes.
+
+Owner decision (2026-11-29): basic architecture including deterministic Change Management/Reconciliation Engine is agreed; section 0C supersedes incompatible earlier proposals. Engine must not need or automatically dispatch LLMs. Deterministically detect/reduce/group/prioritize findings, present a shared progressively disclosed human/lead-agent overview, support explicit scoped investigation and coordinated parallel cases, record revision-bound compliance/evidence and derive completion. Next owner gate is UX-first research on low-admin authoring, multi-level baseline exchange and upstream status, optional artifact dependency tracking, decisions, validation and parallel work. Prefer Git-friendly files and reuse Issue/PLAN/STATE; no mandatory server/database or exhaustive modeling. YAML/sealed objects remain candidates; detailed policies, UI technology, protocol, workflow/schema and missing module assessment remain open. No implementation, tests, migration, legacy deletion or merge performed.
 
 ## Priority A handoff — local Parent propagation accepted for owner squash (2026-11-23)
 
