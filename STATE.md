@@ -1,5 +1,9 @@
 # Current State
 
+## Active technology trial — #144 (2026-12-01)
+
+Accepted main is `5224bc17636c59209a23d62147bd1197baf2a9fd` (verified owner squash of #145); #142 was also merged as `4930c23c678dbd768bc1d647c0202add62b80bf2`, isolated research evidence only. Owner explicitly authorized the [technology trial](plans/issue-144-technology-trial.md). Conventional review branch `research/144-technology-trial`; follow active PLAN. The earlier research handoffs below are historical. No production change, MVR, automatic merge or final architecture commitment. Next: working isolated prototype and practical owner review, then thematic architecture consolidation.
+
 ## Target architecture — delivery strategy agreed; human addresses proposed (2026-12-01)
 
 **Reading order:** [illustrated architecture overview](plans/issue-144-architecture-overview.md) -> [technology trial brief](plans/issue-144-technology-trial.md) -> detailed chronological [research record](plans/issue-144-target-architecture.md) on demand. Final architecture review consolidates thematic decisions rather than appending another long history section. PR #142 is prepared as isolated storage research evidence, with its old PLAN/STATE entries archived separately; no production storage decision. Recommended owner squash order: #142 research evidence, then #145 current direction, after each applicable exact-head gate. Reconcile actual merges at the next session; no merge is claimed here.

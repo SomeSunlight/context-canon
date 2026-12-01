@@ -1,5 +1,14 @@
 # Plan
 
+## Active technology trial — #144 (2026-12-01)
+
+Conventional review; owner explicitly authorized the disposable trial, not production migration. Accepted main `5224bc17636c59209a23d62147bd1197baf2a9fd` is the owner squash of #145; #142 was squash-merged as `4930c23c678dbd768bc1d647c0202add62b80bf2` (research evidence only). #144 remains open. Separate branch `research/144-technology-trial`; scope: `trials/issue-144/`, trial-only CI if needed, PLAN/STATE. No changes to production compiler, generated context, real projects or accepted bindings.
+
+- [x] Verify actual baseline, read the architecture overview and trial brief, record the authorized scope.
+- [ ] Implement isolated file-backed typed API, CLI and interactive GUI with synthetic graph and explicit bindings.
+- [ ] Verify focused vertical interactions and document actual toolchain, evidence, limitations and reproducible owner test.
+- [ ] Present conventional review PR; owner tests and accepts trial before consolidated architecture review. No merge authorization.
+
 ## Target architecture research — #144 / #121 / #123 / #124 / #135 / #141 (2026-11-24)
 
 Research and owner decision only. Preserve the successful official Context contract and the entire onboarding flow. No production code, package rewrite, project migration, automatic merge or new storage/schema commitment is authorized.
@@ -18,7 +27,7 @@ Accepted main at `5e872f417a3a390dbd0b701506150dd8bcbef6c8` includes owner squas
 - [x] Owner approved delivery course on 2026-12-01: conventional technology trial and architecture review, Incremental Track for the MVR, conventional RC/pilot. Record separate [#146](https://github.com/SomeSunlight/context-canon/issues/146) for reusable Development Workflow guidance; no library publication in #145.
 - [x] Capture new requirement for human-readable stable addresses alongside canonical IDs, scoped alias resolution, migration and concurrency safety; candidate design in section 0E, exact syntax/namespace unresolved.
 - [x] Add [illustrated architecture overview](plans/issue-144-architecture-overview.md) and [bounded technology trial brief](plans/issue-144-technology-trial.md); preserve chronological study and require thematic consolidation at final architecture review. Preserve #142 as isolated research evidence, not production adoption.
-- [ ] Owner reviews this documentation-only research checkpoint; exact-head merge gate before owner squash. No implementation or migration in #145; #144 and related issues stay open.
+- [x] Owner squash-merged this documentation-only research checkpoint (#145); see active baseline above. No implementation or migration in #145; #144 and related issues stay open.
 - [ ] Separately authorize and execute disposable technology trial; review authoring/navigation, shared API, human addresses and conflict/reload behavior with owner.
 - [ ] Consolidate final target architecture, identity/schema/policy choices (including #121 acceptance vs verification), MVR scope, real fixtures, parity/rollback gates; owner approves Incremental Track explicitly.
 - [ ] Execute MVR in bounded technical increments on review/integration branch: early converter, snapshot/dependency seams, existing semantic/compiler/update/onboarding parity, shared API and basic UI. Automated comparisons in real-project copies; no repeated mandatory owner product adoption.
