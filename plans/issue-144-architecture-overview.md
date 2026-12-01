@@ -1,0 +1,185 @@
+# ContextCanon — from context compiler to a workspace for humans and agents
+
+**Start here.** Product/architecture walkthrough, 2026-12-01. Read in 5–10 minutes, then follow links for details. This is a synthesis of the UX discussion, not a new authoritative schema or an implementation specification. The [research and decision history](issue-144-target-architecture.md) preserves detailed rationale, older alternatives and exact gates. The agreed directions and remaining choices are explicitly separated below.
+
+## 1. The product in one picture
+
+ContextCanon already gives any harness an excellent, readable, offline CONTEXT.md. Keep that strength. Make authoring and navigation dramatically simpler, and make the administration of changes proportional to their importance.
+
+```mermaid
+flowchart TB
+    H[Human] --> A[Shared application interface]
+    L[Any agent or IDE] --> A
+    A --> C[ContextCanon core: authoring, composition, navigation]
+    C --> D[Dependency Core: identities and typed edges]
+    C --> S[Snapshot Engine: exact objects and availability]
+    T[Optional Artifact Tracker] --> D
+    M[Optional Change Management Engine] --> D
+    M --> C
+    M -. when enabled .-> T
+    C --> O[Official CONTEXT.md and resources]
+    S --> F[Local files and Git]
+```
+
+Five logical responsibilities, one product/repository initially. The Application API is an adapter-facing seam, not a sixth independent engine. Knowledge belongs to the project, not to an LLM or its harness. Kiro/Copilot/local agents can consume deterministic context (future export adapters are possibilities, not MVR commitments). See [0A–0C](issue-144-target-architecture.md#0a-owner-approved-internal-separation-and-staged-transition-2026-11-28) for boundaries, determinism, storage and governance.
+
+## 2. Start with the useful core, add management only where needed
+
+| Capability | Core (Light) | Change awareness | Governance |
+| --- | --- | --- | --- |
+| Author, navigate, compose rules and imports | Yes | Yes | Yes |
+| Optional artifact links | Yes | Yes | Yes |
+| Exact available current import binding when required | Yes | Yes | Yes |
+| Compare against confirmed observations, show potential impact | — | Yes | Yes |
+| Assess findings and coordinate actions | — | Yes | Yes |
+| Policy-bound acceptance, validation, exceptions | Only existing/applicable mandatory obligations | As required | Yes |
+
+Core is not a separate edition. Management is activated progressively where useful and policy permits. **Management policy and presentation are independent:** an actively governed project can still have an uncluttered Authoring view. Hidden details never hide a mandatory blocker or weaken applicable rules. Do not silently relax existing Parent acceptance on conversion.
+
+Git history, immutable snapshots and business decision history are different things. Keep exact currently needed accepted closures available offline; different consumers may need different revisions. No obligatory live collection of every historical version, global database or server. Verify exact historical recovery from reachable Git/verified archival bytes before any retirement. A digest alone cannot reproduce missing content.
+
+## 3. One working surface: navigator and editor
+
+The user's preferred layout is IDE-like: left edits/navigates the graph; right edits/inspects the selected object or relationship. A tree is a projection of a graph, not its data model. The same node can appear along several paths (diamonds), possibly at different accepted revisions.
+
+```text
+ContextCanon | Workspace: Development | Search: sandbox
+[Project] [Imports] [Consumers] [Artifacts] [Impact] [Changes]
+┌──────────────────────────────┬─────────────────────────────────┐
+│ Llama Dispatcher             │ Development Workflow · DW       │
+│ ├─ GitHub                    │ [Overview] [Content] [Links]    │
+│ │  └─ Development Workflow* │                                 │
+│ ├─ Dispatcher Code           │ Rules                           │
+│ └─ Defaults                  │   #17 Recovery-critical knowledge│
+│                              │   #18 ...                       │
+│ Library / external scopes    │ [+ Rule] [+ Recommendation]      │
+│ * selected occurrence        │ [Preview] [Apply]                │
+└──────────────────────────────┴─────────────────────────────────┘
+Authoring view                   Open changes: 2 (example only)
+```
+
+Use actual Llama Dispatcher topology as a guide: root accepts GitHub 0.1.9-draft, which reaches Development Workflow 0.3.8-draft; Dispatcher Code and Defaults accept root 0.1.4-draft (observed during research; refresh before actual tests). Newer available versions are not automatically accepted. Foundation is independent, not implicitly imported by Development Workflow. In an illustrative diamond a second import may reach another Development Workflow revision: preserve path and revision context, report ambiguity, never arbitrarily pick one.
+
+Selecting an edge shows its origin, kind (Parent, Reference, artifact dependency), scope, binding/availability and relevant policy. Adding/removing links previews implications before applying; no blind drag/drop approval. Search, keyboard operations, back/forward navigation, adjustable panels, lazy tree expansion, virtual scrolling and multiple editors should make this usable as a daily tool. Show known consumers and coverage, never pretend to know the whole world. Normative cycles are rejected; artifact cycles may be displayed without infinite traversal. #124 Project Map is a separate generated non-inherited navigation projection, not normative content.
+
+### Generic editor, not a universal form builder
+
+Schema supplies types/constraints; small UI metadata selects text, Markdown, list, object, reference, file and specialized editors. Domain commands supply meaning (override, add parent, accept, validate). Start with a quick title and text entry; optional fields and governance appear only when useful. Direct Hdez editing must remain possible. Preserve original read-only chat/meeting/policy material independently of editable interpretations; explicit promotion, privacy and provenance (#143).
+
+### Human addresses: a common language
+
+Example (illustrative numbers, not current IDs): “Apply DW#17 with F#3 and local decision #5.” Clicking the reference opens the object and relevant revision. Typing DW# opens deterministic completion across available scoped objects. Copy a short or qualified address. Machine-significant links bind canonical Node/element identity and exact revision where required; ordinary Markdown and GitHub issue references must not be accidentally interpreted as Context links.
+
+Prefer stable per-Node numbering shared across element types; alternative typed namespaces remain open. Never renumber on reorder or reuse a published number. Explicit aliases, transitive/diamond resolution, legacy ID mapping and concurrent offline allocation/collision handling are essential. New Questions, Decisions, FAQ and Actions reuse identity/addressing without becoming normative Rules automatically. The full candidate contract is in [0E](issue-144-target-architecture.md#0e-human-readable-element-addresses-and-deterministic-identity-resolution-new-owner-requirement-design-candidate-2026-12-01).
+
+```mermaid
+flowchart LR
+    Q["#31 Question"] --> D["#36 Decision"]
+    D --> R["#37 Rule"]
+    R --> A["#42 Action"]
+```
+
+Illustrative relationship sequence, not a mandatory lifecycle.
+
+## 4. Human and agent share the same operations
+
+```mermaid
+flowchart TB
+    B[Browser UI] --> H[Local HTTP adapter]
+    A[Agent] --> J[CLI and JSON]
+    P[Python client] --> API[Typed Application API]
+    H --> API
+    J --> API
+    M[Optional MCP adapter] --> API
+    API --> E[Deterministic engines]
+    E <--> F[Authoritative Hdez and project files]
+    X[External editor] --> F
+    F -. invalidation .-> B
+```
+
+Trial candidates: Python/Pydantic, FastAPI/OpenAPI, React/TypeScript/Vite, TanStack Virtual, CodeMirror; React Flow optional. Browser is optional, no permanent service or Node.js runtime required for ordinary headless use; packaged UI can be explored. Tauri and MCP later if useful. API supports scoped queries, preview and controlled commands with expected revisions; no frontend-only domain semantics. File watcher invalidation is not business change management. If an agent changes the same rule while a human edits, reject stale controlled writes and offer reload/diff; atomic file replacement and cooperating locks do not guarantee arbitrary external-writer transactions. Use separate worktrees for stronger coordination. Loopback alone is not security; authorize workspace/operations, authenticate local API, validate origin and render untrusted content safely. No unrestricted file access.
+
+Illustrative calls (not existing commands):
+```sh
+contextcanon graph imports github --depth 3 --json
+contextcanon node show development-workflow --json
+contextcanon command preview --file proposal.json
+contextcanon command apply --file proposal.json
+```
+Server-side bounded traversal, lazy content, rebuildable indexes, virtualized display. Benchmark rather than guess; 100/1,000/10,000 synthetic nodes are potential later stress fixtures.
+
+## 5. From information to changes, without avalanches
+
+### Example A — optional document dependency
+
+Hello World Extended: P1/parameters.csv defines parameters; F1/parameter-ui.md and developer-spec.md consume definitions (proposed explicit edges, not already modeled). A change to default language en -> de may matter to one or both; a description-only edit might not matter; a string -> boolean type change needs review of editor and validation. No automatic semantic conclusions.
+
+```mermaid
+flowchart TB
+    P[parameters.csv] --> UI[parameter-ui.md]
+    P --> DS[developer-spec.md]
+    P -. observed change .-> F[Potential findings]
+    F --> A[Scoped review or adaptation]
+```
+
+Core: navigate links only. Awareness: compare exact known checkpoint and show potential findings. Governance: applicable verification/closure requirements. Default whole-file identity; narrower deterministic projection (e.g. selected CSV columns) only when explicitly meaningful and versioned. Parse failure = unknown, not no impact.
+
+### Example B — benign versus critical propagation
+
+Actual #121 troubleshooting edit caused eight approval edges and 128 changed paths (owner-observed; exact paired replay still outstanding). Reduce unnecessary approval work when policy and relevant export identity allow; keep independent obligations. #141 measured a *different* physical storage workload, not proof that semantic approvals are reduced. See [storage research PR #142](https://github.com/SomeSunlight/context-canon/pull/142).
+
+Hypothetical critical sandbox security rule: no productive provider credentials stored inside an agent sandbox. A new revision S42 affects modeled scopes; confirm received/accepted, applicability, implementation, evidence and authorized exceptions separately. Verification of implementation I1 does not verify I2; old evidence remains historical, current compliance can become unknown. Acceptance timing vs complete validation remains an explicit #121 decision.
+
+```mermaid
+flowchart LR
+    C[Source change] --> F1[Finding A]
+    C --> F2[Finding B]
+    F1 --> A[Shared scoped action]
+    F2 --> A
+    A --> E[Revision-bound evidence]
+    E --> G[Policy-defined closure]
+```
+
+One change can generate many findings and zero or a few actions. Shared actions do not erase separate obligations. Freeze work scope and exact inputs; expose overlapping write sets (e.g. two proposed edits to proxy.yaml); deliberately re-scope when S43 arrives; no automatic LLM dispatch or scheduler. Reports upstream only to authorized recipients, with coverage, source revision and evidence freshness. Unknown is not compliant. See [0C](issue-144-target-architecture.md#0c-owner-approved-deterministic-change-architecture-and-ux-first-research-gate-2026-11-29).
+
+## 6. Plan intended changes as well as observed ones
+
+```mermaid
+flowchart TB
+    I[Development intent at owner Node] --> C1[Local concretization A]
+    I --> C2[Local concretization B]
+    C1 --> A[Shared action]
+    C2 --> A
+    A --> E[Result and evidence]
+    E --> P[Aggregated progress]
+    P --> V[PLAN / STATE / Cockpit / JSON]
+```
+
+Intent stays at origin; linked concretization moves downward, verified progress aggregates upward. Never copy the intent into every child or make progress part of normative Context hashes. Same mechanism can coordinate proactive and reactive work. PLAN/STATE become optional read-only projections when structured authoritative planning is ready. Until then, retain manual recovery records, including for other projects that do not use Change Management. No competing authority. See [0D](issue-144-target-architecture.md#0d-core-first-ux-and-owner-approved-delivery-strategy-2026-12-01) and [#146](https://github.com/SomeSunlight/context-canon/issues/146).
+
+## 7. Delivery: a large user-visible step, many small engineering steps
+
+```mermaid
+flowchart LR
+    T[Technology trial] --> R[Architecture review]
+    R --> I[Incremental Track: MVR]
+    I --> C[Conventional RC review]
+    C --> P[Real project pilot]
+```
+
+Conventional review before/after implementation; only MVR development uses Incremental Track. Existing main stays usable. Bounded recoverable increments, focused automated checks and short owner reviews, not repeated incomplete product adoption. Escalate real changes to architecture/scope and unresolved risks. Final exact-head gate and explicit owner merge/pilot authorization remain.
+
+**Minimum Viable Replacement:** retain the existing product's semantics (including update/acceptance, Rules, Parents/References, overrides/removes, Topics/Resources, identity/provenance, conflicts, exact bindings, offline operation and all 12 onboarding steps). Early converter/importer and repeated real-project comparisons: regenerated approximately equivalent CONTEXT.src.md AND effective CONTEXT.md; separate exact historical recovery test. New Hdez authoring, basic navigator/editor and API/CLI. Use existing tested algorithms as appropriate. No permanent dual authority or forced re-onboarding. Owner tests meaningful differences and real ergonomics, not every button. Candidate fixtures: ContextCanon, Llama Dispatcher, ai-workstation, Hello World Extended. Later enhancements (full new management/governance, structured planning, artifact coverage, chat import, MCP, desktop and remote) are not required just because they are attractive.
+
+## 8. Decisions and what is deliberately still open
+
+| Status | Topic |
+| --- | --- |
+| Agreed | Five logical components, deterministic core, decentralized Hdez, current exact accepted bindings and verified history recovery |
+| Agreed | Delivery course: trial, final architecture review, incremental MVR, conventional RC/pilot |
+| Required | Human-readable stable addresses; preserve legacy technical identities |
+| Proposed for trial | Specific UI/toolchain, YAML representation, local number sequence and reference syntax, generic editor details |
+| Still open | Acceptance vs final verification policy (#121), precise schema/format and storage, migration/rollback details, exact performance and MVR scope |
+| Deferred | Broader planning replacement, full artifact/change/governance expansion, remote reporting, additional harness exporters |
+
+**Next:** [Technology trial brief](issue-144-technology-trial.md). The trial informs, but does not replace, the final architecture review. During that review consolidate the current decisions into a short thematic architecture specification with diagrams and examples, not another chronological appendix. Retain the research document as decision/evidence history, including superseded alternatives. No production implementation or migration yet.

@@ -1,5 +1,31 @@
 # Plan
 
+## Target architecture research — #144 / #121 / #123 / #124 / #135 / #141 (2026-11-24)
+
+Research and owner decision only. Preserve the successful official Context contract and the entire onboarding flow. No production code, package rewrite, project migration, automatic merge or new storage/schema commitment is authorized.
+
+Accepted main at `5e872f417a3a390dbd0b701506150dd8bcbef6c8` includes owner squash of #140; the pre-merge handoff below is historical. #139 is closed, #134 remains open pending its separate closure verification. #141 and Draft #142 remain research, not accepted production storage. No changes to their branches.
+
+- [x] Inventory actual main source, compiler/model/package boundaries, onboarding implementation/documentation, active-run/version migration, planning and related issue decisions; identify verified facts versus open experiments.
+- [x] Record recommended domain model, alternatives, migration/onboarding parity contract, staged gates and E2E exercise in [target architecture research](plans/issue-144-target-architecture.md).
+- [x] Link the research checkpoint from #144 and coordinate #121/#123/#124/#135/#141 without closing or superseding existing requirements.
+- [x] Capture owner refinement: decentralized Hdez, rebuildable new engine, one live accepted contract per relationship/aggregate, Git history rather than all historical copies, one-time conversion instead of permanent dual runtime; no active onboarding runs.
+- [x] Record owner refinement: direct human Hdez editing plus small LLM/programmatic write interface, reimport/rebuild, rule/acceptance/validation/State round trip as a first-prototype gate.
+- [x] Owner approved internal separation of Snapshot Engine, Dependency Core, ContextCanon and optional Artifact Tracker; record architecture boundaries, preferred YAML/sealed-object candidate, staged transition and explicit multi-project CONTEXT.src.md round-trip acceptance in section 0A.
+- [x] Record newly identified change-management gap and initial external research (NASA, FAA, IBM DOORS, NIST, engineering change propagation), with candidate work-package/closure model explicitly open in section 0B.
+- [x] Owner approved basic architecture including deterministic Change Management/Reconciliation Engine; record no automatic LLM dispatch, deterministic reduction/grouping, shared human/lead-agent overview, parallel work coordination and evidence-based closure in section 0C.
+- [x] UX research discussed: core-first optional management, progressive disclosure, shared GUI/API/CLI/file authoring, graph navigator and generic editor, generated planning views and proactive change intents; record in section 0D.
+- [x] Owner approved delivery course on 2026-12-01: conventional technology trial and architecture review, Incremental Track for the MVR, conventional RC/pilot. Record separate [#146](https://github.com/SomeSunlight/context-canon/issues/146) for reusable Development Workflow guidance; no library publication in #145.
+- [x] Capture new requirement for human-readable stable addresses alongside canonical IDs, scoped alias resolution, migration and concurrency safety; candidate design in section 0E, exact syntax/namespace unresolved.
+- [x] Add [illustrated architecture overview](plans/issue-144-architecture-overview.md) and [bounded technology trial brief](plans/issue-144-technology-trial.md); preserve chronological study and require thematic consolidation at final architecture review. Preserve #142 as isolated research evidence, not production adoption.
+- [ ] Owner reviews this documentation-only research checkpoint; exact-head merge gate before owner squash. No implementation or migration in #145; #144 and related issues stay open.
+- [ ] Separately authorize and execute disposable technology trial; review authoring/navigation, shared API, human addresses and conflict/reload behavior with owner.
+- [ ] Consolidate final target architecture, identity/schema/policy choices (including #121 acceptance vs verification), MVR scope, real fixtures, parity/rollback gates; owner approves Incremental Track explicitly.
+- [ ] Execute MVR in bounded technical increments on review/integration branch: early converter, snapshot/dependency seams, existing semantic/compiler/update/onboarding parity, shared API and basic UI. Automated comparisons in real-project copies; no repeated mandatory owner product adoption.
+- [ ] Conventional RC review, exact-head verification, explicit migration/pilot authorization; preserve offline, historical recovery, existing acceptance and full onboarding; owner reviews regenerated source/effective Context, ergonomics and exceptions. No automatic merge or legacy removal.
+- [ ] Defer comprehensive new artifact/change/governance/structured planning/remote capabilities until justified; preserve existing functions. Do not expand MVR by default.
+
+
 ## Priority A — local unpinned Parent propagation: handoff to owner (#134 / #139, 2026-11-23)
 
 **Current disposition:** [PR #140](https://github.com/SomeSunlight/context-canon/pull/140) implements Priority A, is ready for the owner's **squash-merge**, and is not yet merged. The owner has accepted the automated/real-graph evidence as a practical alternative to repeating a complex manual reproduction inside self-hosted ContextCanon. Operational monitoring after merge is sufficient for now; it is **not** a claim that future regressions are impossible.
