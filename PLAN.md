@@ -6,7 +6,7 @@ Conventional review; owner explicitly authorized the disposable trial, not produ
 
 - [x] Verify actual baseline, read the architecture overview and trial brief, record the authorized scope.
 - [x] Implement isolated file-backed typed API, CLI and interactive GUI with synthetic graph and explicit bindings (implementation committed; execution evidence pending).
-- [ ] Verify focused vertical interactions and document actual toolchain, evidence, limitations and reproducible owner test.
+- [ ] Verify focused vertical interactions; tests, trial-only CI and [owner walkthrough](trials/issue-144/README.md) are present. Execution evidence and measured timings pending exact-head trial CI; record in PR, do not use a status-only commit to invalidate its evidence.
 - [ ] Present conventional review PR; owner tests and accepts trial before consolidated architecture review. No merge authorization.
 
 ## Target architecture research — #144 / #121 / #123 / #124 / #135 / #141 (2026-11-24)
