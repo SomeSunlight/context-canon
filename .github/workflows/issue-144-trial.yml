@@ -1,0 +1,46 @@
+name: Issue 144 technology trial
+on:
+  pull_request:
+    paths:
+      - 'trials/issue-144/**'
+      - '.github/workflows/issue-144-trial.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: trials/issue-144
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - if: runner.os == 'Linux'
+        run: uv run playwright install --with-deps chromium
+      - if: runner.os == 'Windows'
+        run: uv run playwright install chromium
+      - name: Trial API, CLI, browser and timing tests
+        env:
+          TRIAL_BROWSER: '1'
+          TRIAL_SCREENSHOT: trial-screen.png
+        run: uv run python -m pytest -q -s
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trial-screen-${{ runner.os }}
+          path: trials/issue-144/trial-screen.png
+          if-no-files-found: ignore
