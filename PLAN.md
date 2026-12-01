@@ -5,7 +5,7 @@
 Conventional review; owner explicitly authorized the disposable trial, not production migration. Accepted main `5224bc17636c59209a23d62147bd1197baf2a9fd` is the owner squash of #145; #142 was squash-merged as `4930c23c678dbd768bc1d647c0202add62b80bf2` (research evidence only). #144 remains open. Separate branch `research/144-technology-trial`; scope: `trials/issue-144/`, trial-only CI if needed, PLAN/STATE. No changes to production compiler, generated context, real projects or accepted bindings.
 
 - [x] Verify actual baseline, read the architecture overview and trial brief, record the authorized scope.
-- [ ] Implement isolated file-backed typed API, CLI and interactive GUI with synthetic graph and explicit bindings.
+- [x] Implement isolated file-backed typed API, CLI and interactive GUI with synthetic graph and explicit bindings (implementation committed; execution evidence pending).
 - [ ] Verify focused vertical interactions and document actual toolchain, evidence, limitations and reproducible owner test.
 - [ ] Present conventional review PR; owner tests and accepts trial before consolidated architecture review. No merge authorization.
 
