@@ -1,6 +1,14 @@
 # Current State
 
-## Target architecture — basic architecture agreed; UX research next (2026-11-29)
+## Target architecture — delivery strategy agreed; human addresses proposed (2026-12-01)
+
+Owner reviewed and approved the further course. Current design checkpoint: [sections 0D and 0E](plans/issue-144-target-architecture.md#0d-core-first-ux-and-owner-approved-delivery-strategy-2026-12-01) supersede incompatible earlier sequencing and planning assumptions. ContextCanon Light is the independently useful core, with optional change tracking/governance and independent presentation perspectives. Existing accepted behavior must survive the MVR. Proposed local Python/FastAPI + React/TypeScript UI, typed Application API, direct Hdez and CLI/JSON; validate technology and ergonomic assumptions before committing. Conventional trial -> architecture review -> owner-approved Incremental Track -> conventional RC/pilot. Internal increments are not intermediate product releases; automated source/effective and behavioral parity reduces owner testing. New comprehensive management features are not all MVR requirements.
+
+PLAN/STATE remain authoritative manual recovery surfaces during the transition; later optional generated views of structured change intents, actions, decisions and evidence, with no parallel authority. Proactive intents link to local concretizations and aggregate progress without normative propagation. [#146](https://github.com/SomeSunlight/context-canon/issues/146) tracks general Incremental Track and authority-neutral workflow guidance separately, not an already published Development Workflow change.
+
+New owner UX requirement: stable short human addresses for rules and other objects with local numbering and scoped import aliases, resolved to canonical identities; preserve legacy identities and revisions. Section 0E is a candidate design; exact syntax/namespace and concurrent allocation to be validated. Include future questions/decisions/FAQ without requiring them now. No runtime, source-format, library publication, prototype, migration, deletion or merge performed. Next: owner squash of documentation-only [#145](https://github.com/SomeSunlight/context-canon/pull/145) after required exact-head verification; then actual merged-baseline checkpoint and separate trial authorization. #144 remains open.
+
+## Target architecture — earlier decisions (2026-11-24 to 2026-11-29; see current checkpoint above)
 
 Accepted main is `5e872f417a3a390dbd0b701506150dd8bcbef6c8`, including the owner's #140 squash. The pre-merge Priority A handoff below is historical. #139 is closed; #134 remains open, with separate closure verification outstanding. Research Draft #142 is unmerged and its experimental results are not production behavior.
 
