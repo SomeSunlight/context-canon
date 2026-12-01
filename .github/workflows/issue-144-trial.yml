@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -29,15 +29,17 @@ jobs:
       - run: uv sync
       - run: npm install --no-audit --no-fund
       - run: npm run build
+      - name: Trial API and CLI tests (independent of browser setup)
+        run: uv run python -m pytest -q -s tests/test_trial.py
       - if: runner.os == 'Linux'
         run: uv run playwright install --with-deps chromium
       - if: runner.os == 'Windows'
         run: uv run playwright install chromium
-      - name: Trial API, CLI, browser and timing tests
+      - name: Real browser / CLI / file round trip
         env:
           TRIAL_BROWSER: '1'
           TRIAL_SCREENSHOT: trial-screen.png
-        run: uv run python -m pytest -q -s
+        run: uv run python -m pytest -q -s tests/test_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
