@@ -81,7 +81,7 @@ function Workspace() {
       if(local.length)children.push(treeItem("g:"+path+"/rules",<span>Rules {muted(String(local.length))}</span>,{kind:"group",id:id,text:"rules"},local.map(r=>ruleItem(r,path))));
       if(n.files.length)children.push(treeItem("g:"+path+"/files",<span>Files {muted(String(n.files.length))}</span>,{kind:"group",id:id,text:"files"},n.files.map(f=>fileItem(f,path))));
     }
-    const label=<span>{n.title} {muted(n.alias)}{incoming?.status==="proposed"&&<Text type="warning"> · proposed</Text>}{incoming?.kind==="Reference"&&muted("ref")}{repeated&&muted("cycle")}</span>;
+    const label=<span>{n.title} {muted(n.alias)}{id==="candidate"&&muted(" · unbound candidate")}{incoming?.status==="proposed"&&<Text type="warning"> · proposed</Text>}{incoming?.kind==="Reference"&&muted("ref")}{repeated&&muted("cycle")}</span>;
     return treeItem("n:"+path,label,{kind:"node",id,edge:incoming},children);
   }
   function changeItem(id:string,children?:TreeDataNode[]) {
@@ -93,7 +93,8 @@ function Workspace() {
   if(perspective==="Parents"){
     const roots=fixture.nodes.filter(n=>!edges.some(e=>e.consumer===n.id));
     tree=roots.map(n=>nodeTree(n.id,n.id,[]));
-    tree.push(treeItem("boundary:parents",<span>… {muted("Discover more")}</span>,{kind:"boundary",id:"parents"}));
+    tree.unshift(treeItem("boundary:upstream",<span>… {muted("Discover upstream")}</span>,{kind:"boundary",id:"upstream"}));
+    tree.push(treeItem("boundary:downstream",<span>… {muted("Discover downstream")}</span>,{kind:"boundary",id:"downstream"}));
     expanded=["n:dw","n:dw/gh","n:dw/gh/ld"];
   }else if(perspective==="Dependencies"){
     tree=fixture.nodes.filter(n=>n.files.length).map(n=>treeItem("d:"+n.id,<span>{n.title} {muted(n.alias)}</span>,{kind:"node",id:n.id},n.files.map(f=>fileItem(f,n.id))));
@@ -108,6 +109,7 @@ function Workspace() {
     setPerspective(p);setSelected(p==="Parents"?[initialSelection]:p==="Dependencies"?["d:ld"]:["c:observed"]);setNote("");
   }
   function openDialog(d:Dialog) {
+    form.resetFields();
     setDialog(d);
     if(d.kind==="rule") form.setFieldsValue(d.rule?{title:d.rule.title,text:d.rule.text,why:d.rule.why,cls:d.rule.cls}:{title:"",text:"",why:"",cls:"Binding requirement"});
     else form.setFieldsValue(d.kind==="edge"?{kind:d.relation.kind,binding:d.relation.binding}:{kind:d.relation.kind});
@@ -198,7 +200,7 @@ function Workspace() {
   }
   return <div className="ux-shell" style={{background:token.colorBgContainer,color:token.colorText}}>
     <header className="ux-header" style={{borderColor:token.colorBorderSecondary}}>
-      <Space size={12}><Text strong>ContextCanon</Text><Text type="secondary">Workspace</Text><Text strong>Llama Dispatcher</Text><Text type="secondary" className="ux-meta">UX sketch</Text></Space>
+      <Space size={12}><Text strong>ContextCanon</Text><Text type="secondary">Workspace</Text><Text strong>Llama Dispatcher</Text><Text type="secondary" className="ux-meta">UX sketch · simulated states</Text></Space>
       <Space><Tooltip title="Show interaction hints and technical detail"><Button type="text" size="small" onClick={()=>setInfo(!info)} aria-label="Information">ⓘ</Button></Tooltip><Tooltip title="Reset the sketch"><Button type="text" size="small" onClick={()=>location.reload()} aria-label="Reset">↻</Button></Tooltip></Space>
     </header>
     <Splitter style={{height:"calc(100dvh - 49px)"}}>
@@ -223,7 +225,7 @@ function Workspace() {
         </article>
       </Splitter.Panel>
     </Splitter>
-    <Modal open={dialog!==null} destroyOnHidden title={dialog?.kind==="rule"?(dialog.rule?"Edit rule":"New rule"):dialog?.kind==="edge"?"Relationship":"File dependency"} onCancel={()=>setDialog(null)} onOk={()=>{void save().catch(()=>{});}} okText="Apply to sketch">
+    <Modal open={dialog!==null} forceRender title={dialog?.kind==="rule"?(dialog.rule?"Edit rule":"New rule"):dialog?.kind==="edge"?"Relationship":"File dependency"} onCancel={()=>setDialog(null)} onOk={()=>{void save().catch(()=>{});}} okText="Apply to sketch">
       <Form form={form} layout="vertical" preserve={false} autoComplete="off">
         {dialog?.kind==="rule"?<>
           <Form.Item name="title" label="Title" rules={[{required:true}]}><Input autoFocus/></Form.Item>

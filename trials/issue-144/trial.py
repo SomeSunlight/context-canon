@@ -441,6 +441,7 @@ def main():
                     raise Failure("Build GUI first: npm install && npm run build")
                 token = secrets.token_urlsafe(32)
                 print(f"Open http://127.0.0.1:{args.port}/#{token}", flush=True)
+                print(f"UX sketch: http://127.0.0.1:{args.port}/ux.html", flush=True)
                 uvicorn.run(make_app(ws, token, args.port), host="127.0.0.1", port=args.port)
                 return
             if args.op == "project":

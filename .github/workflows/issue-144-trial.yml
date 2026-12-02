@@ -39,10 +39,13 @@ jobs:
         env:
           TRIAL_BROWSER: '1'
           TRIAL_SCREENSHOT: trial-screen.png
-        run: uv run python -m pytest -q -s tests/test_browser.py
+          TRIAL_UX_SCREENSHOT: ux-screen.png
+        run: uv run python -m pytest -q -s tests/test_browser.py tests/test_ux.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: trial-screen-${{ runner.os }}
-          path: trials/issue-144/trial-screen.png
+          path: |
+            trials/issue-144/trial-screen.png
+            trials/issue-144/ux-screen.png
           if-no-files-found: ignore

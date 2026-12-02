@@ -6,7 +6,7 @@ Owner confirmed the technical trial works in practice, including DW#17, and choo
 
 - [x] Verify technical trial exact-head CI (both [trial](https://github.com/SomeSunlight/context-canon/actions/runs/46685021489) and [repository](https://github.com/SomeSunlight/context-canon/actions/runs/46685021980) green at 98d4d5b) and record owner practical technology acceptance.
 - [x] Record revised sequence, owner feedback, [UX brief](plans/issue-144-ux-trial.md) and [working glossary](plans/issue-144-glossary.md); inspect actual Dispatcher topology and rules and choose high-level tree candidate.
-- [ ] Build a disposable second UI, using a standard component library and a real-project-derived fixture. Keep the first technical trial available. Model relationships and change states only in session, label examples. No production engine implementation.
+- [x] Build a disposable second UI with Ant Design and source-derived Dispatcher fixture; original technical trial remains available. Relationship proposals, classes and changes are session-only examples. Execution verification is still pending.
 - [ ] Run focused build/browser checks and present meaningful owner walkthrough; record UX findings and iterate cheaply until owner accepts the general interaction vision.
 - [ ] Consolidate architecture with the UX findings and glossary, explicit class/state semantics, Markdown authority boundary, migration, history and MVR parity; obtain architecture sign-off before implementation.
 

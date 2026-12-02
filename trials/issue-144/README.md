@@ -69,3 +69,21 @@ The test suite covers direct file / API / CLI writes, stale requests, concurrent
 - Alternatives for later review: CodeMirror vs textarea; separate immutable objects vs per-revision files; alias per edge vs per Node; preserved YAML comments (ruamel) vs canonical rewriting; deterministic scoped indexes and exact revision bindings; local distribution of prebuilt frontend assets. The architecture review must decide these, not this prototype.
 
 Next gate: owner assesses ergonomics and technical viability; review the consolidated target architecture afterwards. No automatic merge or migration; #144 remains open.
+
+## Second prototype — UX vision (owner decision 2026-12-02)
+
+The original technology trial above remains unchanged in purpose. The second UI is a **disposable, in-memory interaction sketch**, not the shared API's persistence proof. It uses Ant Design 6 Tree, Splitter, Segmented, Form, Modal and system theme. No handwritten tree interaction implementation. Real Dispatcher source at `9b3ede3` supplies Nodes, 40 rules, overviews and selected file paths. Exact legacy IDs are retained in the fixture. Short addresses, status facts, unbound candidate, document dependency proposals, grouped changes and all editing are illustrative. No remote discovery or live governance. Python import edges are inspected from source. Actual Defaults is a Child; the fictional second Parent is gone.
+
+For the existing detached trial worktree, from this directory:
+
+    git fetch origin
+    git switch --detach origin/research/144-technology-trial
+    npm install
+    npm run build
+    uv run python trial.py --workspace workspace-demo serve
+
+Open http://127.0.0.1:8765/ux.html (static sketch, no access token required; the original technical trial still needs the token). If the server is already running, stop it before rebuilding. If this is a fresh checkout initialize the workspace as above. Refresh resets all UX edits; they never touch workspace YAML or the real Dispatcher project.
+
+Try Parents: select Dispatcher Code (long document); expand its Rules and Ctrl+select several; double-click a linked Node to inspect the relationship. Drag the unbound GitHub Local candidate onto a consumer Node to propose a Parent/Reference. The standard tree connection is represented by the child occurrence; no separate graphical edge hit-target. Dependencies: drag a provider file onto a consumer file, inspect the relationship. Changes: observed, planned and grouped work. Add a rule and select one of the three candidate producer-intent classes; view derived example state. The information icon explains the interaction on demand. Discovery boundaries only simulate discovery. System dark mode follows browser/OS preference. Browser/keyboard and native HTML DnD capabilities are those of the library; touch DnD and full edge editing are not proven. Read [UX brief](../../plans/issue-144-ux-trial.md) and [working glossary](../../plans/issue-144-glossary.md).
+
+Next: coarse owner UX review before architecture sign-off. No production schema, migration or MVR decision.
