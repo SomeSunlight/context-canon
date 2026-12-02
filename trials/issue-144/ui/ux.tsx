@@ -64,7 +64,7 @@ function Workspace() {
   function fileItem(file:string,path:string,ancestry:string[]=[]):TreeDataNode {
     const children=ancestry.length<7&&!ancestry.includes(file)
       ? deps.filter(d=>d.provider===file).map(d=>{
-          const child=fileItem(d.consumer,path+"/"+file,[...ancestry,file]);
+          const child=fileItem(d.consumer,path+"/"+file+"/"+d.kind,[...ancestry,file]);
           const key=String(child.key);
           items.set(key,{kind:"dependency",id:d.consumer,dep:d});
           return {...child,title:<span>{fileName(d.consumer)} {muted(d.status==="observed"?"import":"proposed")}</span>};
@@ -84,9 +84,9 @@ function Workspace() {
     const label=<span>{n.title} {muted(n.alias)}{id==="candidate"&&muted(" · unbound candidate")}{incoming?.status==="proposed"&&<Text type="warning"> · proposed</Text>}{incoming?.kind==="Reference"&&muted("ref")}{repeated&&muted("cycle")}</span>;
     return treeItem("n:"+path,label,{kind:"node",id,edge:incoming},children);
   }
-  function changeItem(id:string,children?:TreeDataNode[]) {
+  function changeItem(id:string,children?:TreeDataNode[],occurrence="") {
     const c=changes.find(c=>c.id===id)!;
-    return treeItem("c:"+id,c.title,{kind:"change",id,text:c.text},children);
+    return treeItem("c:"+occurrence+id,c.title,{kind:"change",id,text:c.text},children);
   }
   let tree:TreeDataNode[];
   let expanded:string[];
@@ -100,8 +100,8 @@ function Workspace() {
     tree=fixture.nodes.filter(n=>n.files.length).map(n=>treeItem("d:"+n.id,<span>{n.title} {muted(n.alias)}</span>,{kind:"node",id:n.id},n.files.map(f=>fileItem(f,n.id))));
     expanded=["d:ld","d:code","d:defaults","f:code/src/dispatcher_core.py"];
   }else{
-    tree=[changeItem("observed",[changeItem("privacy",[changeItem("privacy-code"),changeItem("privacy-doc"),changeItem("privacy-action")])]),changeItem("future",[changeItem("strata",[changeItem("strata-code"),changeItem("strata-doc")])]),changeItem("grouped",[changeItem("package")])];
-    expanded=["c:observed","c:privacy","c:future","c:strata","c:grouped"];
+    tree=[changeItem("observed",[changeItem("privacy",[changeItem("privacy-code"),changeItem("privacy-doc"),changeItem("privacy-action")])]),changeItem("future",[changeItem("strata",[changeItem("strata-code"),changeItem("strata-doc")])]),changeItem("grouped",[changeItem("package",[changeItem("privacy-action",undefined,"package/"),changeItem("strata-code",undefined,"package/"),changeItem("strata-doc",undefined,"package/")])])];
+    expanded=["c:observed","c:privacy","c:future","c:strata","c:grouped","c:package"];
   }
   const selection=selected.map(k=>items.get(k)).filter((x):x is Item=>!!x);
   const active=selection.length?selection: [{kind:"node",id:"ld"} as Item];
