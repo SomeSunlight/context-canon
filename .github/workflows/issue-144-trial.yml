@@ -41,6 +41,9 @@ jobs:
           TRIAL_SCREENSHOT: trial-screen.png
           TRIAL_UX_SCREENSHOT: ux-screen.png
         run: uv run python -m pytest -q -s tests/test_browser.py tests/test_ux.py
+      - name: Audit frontend dependencies (high severity gate)
+        if: always()
+        run: npm audit --audit-level=high
       - uses: actions/upload-artifact@v4
         if: always()
         with:
