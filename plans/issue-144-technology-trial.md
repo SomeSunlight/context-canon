@@ -17,3 +17,7 @@
 The owner judges ergonomics and whether the technical direction works. Consolidate the final thematic architecture afterwards: clear overview/diagrams/examples, decisions vs open questions, interfaces and data model, human addresses, optional management vs independent presentation, migration and historical recovery, exact existing functionality/MVR/parity, test and rollback strategy. Use progressive disclosure rather than growing the chronological research record. The trial is not acceptance of any production storage or identity syntax. Incremental Track begins only after owner approval of that target and scope. Separate Development Workflow issue #146 can be handled before entering it.
 
 Full research history remains available; this brief intentionally bounds the trial to the minimum meaningful technical experience.
+
+## Owner outcome and revised sequencing (2026-12-02)
+
+Both exact-head CI runs on 98d4d5b succeeded. Owner successfully ran the UI and resolved DW#17; retains the stack provisionally. The original UX exposed too much machinery. The next gate is the [UX vision trial](issue-144-ux-trial.md), then architecture approval, superseding the earlier direct transition to architecture review. No merge or production implementation is authorized.

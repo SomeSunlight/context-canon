@@ -1,0 +1,11 @@
+[project]
+name = "contextcanon-technology-trial"
+version = "0.0.1"
+requires-python = ">=3.11"
+dependencies = ["fastapi==0.115.12", "pydantic==2.11.7", "uvicorn==0.34.3", "PyYAML==6.0.2"]
+
+[dependency-groups]
+dev = ["pytest==8.4.1", "httpx==0.28.1", "playwright==1.52.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

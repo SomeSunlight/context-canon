@@ -1,5 +1,25 @@
 # Plan
 
+## Active UX vision trial — #144 (2026-12-02)
+
+Owner confirmed the technical trial works in practice, including DW#17, and chooses to retain the stack provisionally. **New owner-approved order:** technology trial → disposable UX vision trial → consolidated architecture review / approval → explicitly authorized MVR Incremental Track → conventional RC / pilot. The UX precedes architecture sign-off because it may expose missing domain concepts. No production implementation, migration or automatic merge. Continue PR #147 on the existing review branch. Scope: trial-only UI, fixtures, tests, docs, PLAN/STATE and architecture overview; no production Context changes.
+
+- [x] Verify technical trial exact-head CI (both [trial](https://github.com/SomeSunlight/context-canon/actions/runs/46685021489) and [repository](https://github.com/SomeSunlight/context-canon/actions/runs/46685021980) green at 98d4d5b) and record owner practical technology acceptance.
+- [x] Record revised sequence, owner feedback, [UX brief](plans/issue-144-ux-trial.md) and [working glossary](plans/issue-144-glossary.md); inspect actual Dispatcher topology and rules and choose high-level tree candidate.
+- [x] Build a disposable second UI with Ant Design and source-derived Dispatcher fixture; original technical trial remains available. Relationship proposals, classes and changes are session-only examples. Execution verification is still pending.
+- [ ] Close owner-reported npm findings: upgrade the known-vulnerable Vite pin within v6, filter only expected Ant Design client directives in this browser-only build, add explicit high-severity npm audit to trial CI, confirm remaining audit findings and secure local TLS; document script policy and leave lockfile reproducibility for an explicit verified follow-up.
+- [ ] Run focused build/browser checks and present meaningful owner walkthrough; record UX findings and iterate cheaply until owner accepts the general interaction vision.
+- [ ] Consolidate architecture with the UX findings and glossary, explicit class/state semantics, Markdown authority boundary, migration, history and MVR parity; obtain architecture sign-off before implementation.
+
+## Completed technology trial — #144 (2026-12-01)
+
+Conventional review; owner explicitly authorized the disposable trial, not production migration. Accepted main `5224bc17636c59209a23d62147bd1197baf2a9fd` is the owner squash of #145; #142 was squash-merged as `4930c23c678dbd768bc1d647c0202add62b80bf2` (research evidence only). #144 remains open. Separate branch `research/144-technology-trial`; scope: `trials/issue-144/`, trial-only CI if needed, PLAN/STATE. No changes to production compiler, generated context, real projects or accepted bindings.
+
+- [x] Verify actual baseline, read the architecture overview and trial brief, record the authorized scope.
+- [x] Implement isolated file-backed typed API, CLI and interactive GUI with synthetic graph and explicit bindings.
+- [x] Verify focused vertical interactions: corrected exact-head trial and ordinary repository CI green at 98d4d5b; see live evidence in #147.
+- [x] Owner ran the GUI locally and confirmed DW#17 resolution; technology direction accepted provisionally. UX vision still open; no merge authorization.
+
 ## Target architecture research — #144 / #121 / #123 / #124 / #135 / #141 (2026-11-24)
 
 Research and owner decision only. Preserve the successful official Context contract and the entire onboarding flow. No production code, package rewrite, project migration, automatic merge or new storage/schema commitment is authorized.
@@ -18,8 +38,9 @@ Accepted main at `5e872f417a3a390dbd0b701506150dd8bcbef6c8` includes owner squas
 - [x] Owner approved delivery course on 2026-12-01: conventional technology trial and architecture review, Incremental Track for the MVR, conventional RC/pilot. Record separate [#146](https://github.com/SomeSunlight/context-canon/issues/146) for reusable Development Workflow guidance; no library publication in #145.
 - [x] Capture new requirement for human-readable stable addresses alongside canonical IDs, scoped alias resolution, migration and concurrency safety; candidate design in section 0E, exact syntax/namespace unresolved.
 - [x] Add [illustrated architecture overview](plans/issue-144-architecture-overview.md) and [bounded technology trial brief](plans/issue-144-technology-trial.md); preserve chronological study and require thematic consolidation at final architecture review. Preserve #142 as isolated research evidence, not production adoption.
-- [ ] Owner reviews this documentation-only research checkpoint; exact-head merge gate before owner squash. No implementation or migration in #145; #144 and related issues stay open.
-- [ ] Separately authorize and execute disposable technology trial; review authoring/navigation, shared API, human addresses and conflict/reload behavior with owner.
+- [x] Owner squash-merged this documentation-only research checkpoint (#145); see active baseline above. No implementation or migration in #145; #144 and related issues stay open.
+- [x] Separately authorize and execute disposable technology trial; owner confirms technology direction and address resolution.
+- [ ] New owner gate: disposable UX vision trial, including standard tree, real example and change/class/status views; owner reviews before architecture sign-off.
 - [ ] Consolidate final target architecture, identity/schema/policy choices (including #121 acceptance vs verification), MVR scope, real fixtures, parity/rollback gates; owner approves Incremental Track explicitly.
 - [ ] Execute MVR in bounded technical increments on review/integration branch: early converter, snapshot/dependency seams, existing semantic/compiler/update/onboarding parity, shared API and basic UI. Automated comparisons in real-project copies; no repeated mandatory owner product adoption.
 - [ ] Conventional RC review, exact-head verification, explicit migration/pilot authorization; preserve offline, historical recovery, existing acceptance and full onboarding; owner reviews regenerated source/effective Context, ergonomics and exceptions. No automatic merge or legacy removal.
