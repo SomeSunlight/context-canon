@@ -161,7 +161,8 @@ Intent stays at origin; linked concretization moves downward, verified progress 
 
 ```mermaid
 flowchart LR
-    T[Technology trial] --> R[Architecture review]
+    T[Technology trial] --> U[UX vision trial]
+    U --> R[Architecture review / approval]
     R --> I[Incremental Track: MVR]
     I --> C[Conventional RC review]
     C --> P[Real project pilot]
@@ -176,10 +177,10 @@ Conventional review before/after implementation; only MVR development uses Incre
 | Status | Topic |
 | --- | --- |
 | Agreed | Five logical components, deterministic core, decentralized Hdez, current exact accepted bindings and verified history recovery |
-| Agreed | Delivery course: trial, final architecture review, incremental MVR, conventional RC/pilot |
+| Agreed | Delivery course: technology trial, UX vision trial, final architecture review, incremental MVR, conventional RC/pilot |
 | Required | Human-readable stable addresses; preserve legacy technical identities |
 | Proposed for trial | Specific UI/toolchain, YAML representation, local number sequence and reference syntax, generic editor details |
 | Still open | Acceptance vs final verification policy (#121), precise schema/format and storage, migration/rollback details, exact performance and MVR scope |
 | Deferred | Broader planning replacement, full artifact/change/governance expansion, remote reporting, additional harness exporters |
 
-**Next:** [Technology trial brief](issue-144-technology-trial.md). The trial informs, but does not replace, the final architecture review. During that review consolidate the current decisions into a short thematic architecture specification with diagrams and examples, not another chronological appendix. Retain the research document as decision/evidence history, including superseded alternatives. No production implementation or migration yet.
+**Next (owner decision 2026-12-02):** [UX vision trial](issue-144-ux-trial.md) and [working glossary](issue-144-glossary.md), following the successful [technology trial](issue-144-technology-trial.md). UX informs the final architecture review; no MVR until explicit architecture and scope approval. The historical study remains evidence, including superseded delivery assumptions. No production migration yet.
