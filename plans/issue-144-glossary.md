@@ -58,6 +58,16 @@ Working vocabulary for #144, expanded with owner agreement on 2026-12-03. The fi
 | Semantic summary | Replaceable LLM-produced synthesis of identified input revisions; can suggest grouping/archival, not silently update authoritative facts. |
 | Plan History | Navigable historical planning records and summary checkpoints, separated from current work; archive is not deletion or closure of open obligations. |
 | Methodology neutrality | Support different planning methods and authorities through minimal common semantics and optional views/adapters, without mandatory PLAN/STATE filenames. |
+| Task context | Task-specific projection of relevant authorized knowledge, criteria, references, scope and revision facts; not a second Context Node or full chat context. |
+| Task handoff | Portable brief/checkpoint enabling a fresh participant to continue a work item with explicit input and expected outcome. |
+| Work scope | Declared relevant read/write and semantic contract boundary for work; advisory unless actually enforced by a runtime. |
+| Assignment | Optional relation between work and a responsible participant/role; not a permanent agent folder or permission grant. |
+| Execution reference | Opaque link to an external session/run/worktree/commit as appropriate; not an agent runtime managed by ContextCanon. |
+| Readiness | Derived eligibility from explicit prerequisites, decisions and applicable conditions; unknown where information incomplete, not proof of safe parallel execution. |
+| Blocker / owner input | Unresolved question, decision or external prerequisite with affected work; answer and application are distinct; no secrets in records. |
+| Result reconciliation | Revision-aware validation and integration of a reported task outcome into current knowledge/work facts; not automatic approval or execution. |
+| Lesson / knowledge promotion | Candidate insight from evidence, reviewed before promotion into durable guidance, decision, or check; no automatic normative publication. |
+| Context quality feedback | Observations about relevant/missing/excessive supplied knowledge or handoff cost, distinct from runtime token accounting. |
 | MVR | Minimum Viable Replacement preserving existing product behavior and onboarding, not the whole future roadmap. |
 
 Class vs element kind, exact Kp/Kc nomenclature, contract semantics and change grouping remain open. Keep glossary in the final architecture, not just UX prose.
