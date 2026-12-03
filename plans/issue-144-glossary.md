@@ -49,6 +49,15 @@ Working vocabulary for #144, expanded with owner agreement on 2026-12-03. The fi
 | State | Derived facts about availability, acceptance, applicability, implementation or verification; do not collapse into one compliance flag. |
 | Potential impact | A reachable relevant effect requiring assessment, not automatically a dirty artifact or work obligation. |
 | Confirmed checkpoint | Revision-bound comparison/assessment baseline for a particular relation and relevant projection; distinct from a contract or implementation proof. |
+| Local pending-change overview | Derived view of known outdated/pending material, precise source/dependent references and dispositions; not an interrupt or acceptance. |
+| Edge baseline | Revision-bound checkpoint of relevant source and dependent projections; compare each endpoint independently. Acceptance and compliance checkpoints may differ. |
+| Compliance baseline | Last revision-specific verified state with evidence and relevant source/dependent identities; unknown if no such evidence exists. |
+| Project continuity | Ability of a human or LLM to resume work from current facts, decisions, plans, scope and next steps without old chat history. |
+| Operational record | Authoritative editable fact, intent, work item, decision or evidence reference with explicit ownership; not a duplicated rendered summary. |
+| Current projection | Deterministic readable view of operational records and known facts; e.g. PLAN or STATE, not a second editable authority. |
+| Semantic summary | Replaceable LLM-produced synthesis of identified input revisions; can suggest grouping/archival, not silently update authoritative facts. |
+| Plan History | Navigable historical planning records and summary checkpoints, separated from current work; archive is not deletion or closure of open obligations. |
+| Methodology neutrality | Support different planning methods and authorities through minimal common semantics and optional views/adapters, without mandatory PLAN/STATE filenames. |
 | MVR | Minimum Viable Replacement preserving existing product behavior and onboarding, not the whole future roadmap. |
 
 Class vs element kind, exact Kp/Kc nomenclature, contract semantics and change grouping remain open. Keep glossary in the final architecture, not just UX prose.
