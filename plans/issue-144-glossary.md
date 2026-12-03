@@ -1,0 +1,54 @@
+# ContextCanon — working glossary
+
+Working vocabulary for #144, expanded with owner agreement on 2026-12-03. The five foundational terms Graph Node, Context Node, Edge, View and Process are agreed terminology. Other definitions are working distinctions, not a final schema, policy or new normative rule set. See [product inventory and priorities](issue-144-product-priorities.md).
+
+| Term | Meaning |
+| --- | --- |
+| Workspace | The working scope in which known/local and authorized discoverable external objects can be navigated; not a Node, directory or global registry. |
+| Graph Node / Vertex | Any addressable object in the logical graph. Prefer Object in ordinary UI prose. |
+| Context Node | Stable human-owned context scope, usually rooted in a repository directory with its own Official Context; one kind of Graph Node. Physical nesting is not semantic inheritance. |
+| Edge | Directed typed relationship between two Graph Nodes; its domain semantics determine its effect. |
+| View | Selection/projection of objects and relations, with presentation and navigation configuration; not another authoritative graph. |
+| Process | Domain workflow using and possibly changing objects/relations through domain-specific operations. |
+| Process View | View adapted to a particular user task, including appropriate actions; not necessarily a formal workflow engine. |
+| Perspective | Alternative view of the same graph, independent of Workspace and selection; Parents, Dependencies and Changes are early examples. |
+| Occurrence | One appearance of an object or relationship in a projection, with path/revision context; not another identity. |
+| Selection | One or more objects currently read/edited; does not redefine the Workspace. |
+| Parent / Child | Legacy normative provider / direct consuming Context Node relationship; several Parents possible, no precedence by order. Retain as a supported semantic profile; finer import model is under review. |
+| Reference | Legacy informational Context import, directly available but not inherited; distinct from general references/links between objects. |
+| Import | Declared consumption of Context from a provider; today Parent or Reference, finer scope/propagation/applicability/governance under review. |
+| Consumer | Known Node importing a provider, directly or transitively when explicitly qualified; not necessarily normative Child. |
+| Contract / accepted binding | Exact reviewed revision and identity of material a consumer has accepted under applicable policy; not the latest live candidate. |
+| Candidate | Available or proposed material/relation not yet accepted. |
+| Discovery boundary | Known limit of currently loaded/available graph; further relations may be unknown. |
+| Hdez | Human-defined structured authoritative authoring material; exact format remains open. |
+| Official Context | Deterministic readable published Context package, including generated read-only CONTEXT.md. |
+| Element | Addressable content object, e.g. Rule, Recommendation, Question, Decision, Resource. |
+| Address | Human shorthand (e.g. DW#17); resolves in scope to canonical identity and exact revision where required. |
+| Canonical identity | Stable machine identifier independent of name, address, location or order. |
+| Producer intent (Kp) | Candidate vocabulary for intended binding requirement, recommendation or information; not finalized enum. |
+| Consumer handling (Kc) | Applicable consumer policy/actions, independent of producer intent, delivery, acceptance and verified implementation. |
+| Artifact | User-owned document, source, test, example or other material, optionally tracked without copying it. |
+| Folder | Physical grouping, not necessarily a Context Node; no automatic normative effect. |
+| File | Ordinary project or external artifact, potentially addressable at whole-file level. |
+| Section / Fragment | Addressable sub-object or bounded excerpt of an artifact; stable identity/anchor as needed, not exhaustive indexing. |
+| Interpretation | Independently authored and revisable understanding of one or more source excerpts, distinct from original and accepted Context. |
+| Comment | Personal note or review discussion attached to an object/revision; not normally part of effective Context. |
+| Authoring History | Earlier local authoring revisions for the author's use; not distributed merely because they exist. |
+| Contract History | Previously accepted bindings, offers/decisions and recoverable exact material as required; distinct from authoring history. |
+| Git History | Repository revision history; can recover committed material when available, not uncommitted edits or inaccessible remote objects. |
+| On-demand Granularity | Address finer objects only when needed for navigation, interpretation, meaningful tracking or verification. |
+| Dependency | Explicit typed relationship (e.g. consumes, implements, verifies) between objects/artifacts; not necessarily Parent. |
+| Change | A revision difference or proposed change, qualified as observed or intended; not proof of impact. |
+| Observed change | Deterministic difference against a known baseline, not a semantic conclusion. |
+| Intent | Authored future development objective at its origin. |
+| Finding | Potential impact or obligation needing assessment; not proof of a defect. |
+| Action | Scoped proposed/authorized work, possibly addressing multiple findings. |
+| Work package | Candidate grouping of related actions/findings/intent concretizations; not a new mandatory process. |
+| Evidence | Revision-bound support for an assessment or verification; stale evidence is historical. |
+| State | Derived facts about availability, acceptance, applicability, implementation or verification; do not collapse into one compliance flag. |
+| Potential impact | A reachable relevant effect requiring assessment, not automatically a dirty artifact or work obligation. |
+| Confirmed checkpoint | Revision-bound comparison/assessment baseline for a particular relation and relevant projection; distinct from a contract or implementation proof. |
+| MVR | Minimum Viable Replacement preserving existing product behavior and onboarding, not the whole future roadmap. |
+
+Class vs element kind, exact Kp/Kc nomenclature, contract semantics and change grouping remain open. Keep glossary in the final architecture, not just UX prose.

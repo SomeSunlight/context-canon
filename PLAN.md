@@ -5,8 +5,8 @@
 Owner explicitly requested a technology-independent inventory, demand and priority analysis and the agreed terminology in GitHub. Separate documentation-only review branch `research/144-product-priorities` from accepted main `5224bc1` (#145); #142 is merged research evidence. Parallel UX PR #147 stays unchanged. No production Context, compiler, migration, UX implementation, issue closure or merge.
 
 - [x] Inspect accepted baseline, product contexts, CLI and onboarding documentation, relevant issues and actual project evidence; distinguish owner-observed benefit from supported capability and unknown usage.
-- [ ] Record agreed terminology, existing/future capabilities, process priorities and explicit non-goals; review against legacy parity and owner autonomy.
-- [ ] Present separate documentation PR, link from #144 and #147; owner reviews before architecture sign-off. Reconcile overlapping PLAN/STATE and draft glossary in #147 only when branches are integrated; do not merge automatically.
+- [x] Record agreed terminology in [working glossary](plans/issue-144-glossary.md) and [product inventory and priorities](plans/issue-144-product-priorities.md); distinguish legacy parity from proposed P0–P3 scope and Child autonomy.
+- [ ] Present separate documentation PR and link from #144 and #147; owner reviews before architecture sign-off. Reconcile overlapping PLAN/STATE and draft glossary in #147 only when branches are integrated; do not merge automatically.
 
 ## Target architecture research — #144 / #121 / #123 / #124 / #135 / #141 (2026-11-24)
 
