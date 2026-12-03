@@ -7,7 +7,9 @@ Disposable stacked experiment from #147 at `7258e5f9be3f347e5133d1eb1505fcd2a24a
 - [x] Read issue, current Context, priority allocation and prior trial structure; pin starting heads.
 - [x] Assemble source-backed fixture: all three local source files, 40 unique Rules, four Topics and four resource bodies, exact accepted pins cross-checked, 105 physical paths and three inspected artifacts; standalone DW authoring source not available in fixture.
 - [x] Build composable graph projections and playable task-to-result flow. Independent static entry, same source-backed objects, scoped simulated state, optional diamond and explicit proposals. JavaScript syntax and DOM-stub smoke passed for the first coherent build.
-- [ ] Focused checks, walkthrough and stacked draft review; owner explores before architecture approval.
+- [x] Focused connector-side JS syntax/execution and 12 DOM-stub interaction checks; document walkthrough and limitations in [Vision Preview](trials/issue-144/vision-README.md).
+- [ ] Real browser smoke on dedicated #149 CI or owner checkout; browser/layout/clipboard not yet verified. Prior #147 locator issue independent.
+- [ ] Owner explores stacked draft preview and gives feedback before thematic architecture approval; no merge.
 
 ## Active UX vision trial — #144 (2026-12-02)
 
