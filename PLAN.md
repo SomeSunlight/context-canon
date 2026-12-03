@@ -8,6 +8,7 @@ Owner explicitly requested a technology-independent inventory, demand and priori
 - [x] Record agreed terminology in [working glossary](plans/issue-144-glossary.md) and [product inventory and priorities](plans/issue-144-product-priorities.md); distinguish legacy parity from proposed P0–P3 scope and Child autonomy.
 - [x] Present separate documentation [PR #148](https://github.com/SomeSunlight/context-canon/pull/148) and link from #144 and #147.
 - [x] Integrate owner's detailed usage evidence (2026-12-03 afternoon), deterministic plan/state and local change overview as additional core pain points; revise priority proposal, methodology boundary, glossary and acceptance examples. Proposed P0 minimal continuity and basic local batching, P1/P2 broader planning; final scope awaits owner/architecture approval.
+- [ ] Challenge priorities and architectural readiness against Bearly Coding's concrete multi-assistant workflows; record source-grounded comparison, additional processes, priorities, interfaces and explicit execution boundary. No harness integration or prototype implementation.
 - [ ] Owner reviews product priorities before architecture sign-off. Reconcile overlapping PLAN/STATE and draft glossary in #147 only when branches are integrated; do not merge automatically.
 
 ## Target architecture research — #144 / #121 / #123 / #124 / #135 / #141 (2026-11-24)
