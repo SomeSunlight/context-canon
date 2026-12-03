@@ -1,5 +1,9 @@
 # Current State
 
+## Product inventory and priorities — #144 (2026-12-03)
+
+Accepted main `5224bc17636c59209a23d62147bd1197baf2a9fd`; owner squash of #145, earlier #142 research merged. New owner-authorized documentation-only branch `research/144-product-priorities`. The provisional technology direction and revised UX-before-architecture order are recorded in parallel draft #147 (head 7258e5f); owner ran and positively reviewed the second UX sketch, then requested graph/process discussion before further UI development. Current task is independent product inventory, terminology and first priority recommendation, not implementation or final architecture approval. Preserve working Context and onboarding. Do not modify #147 or real projects. See active PLAN.
+
 ## Target architecture — delivery strategy agreed; human addresses proposed (2026-12-01)
 
 **Reading order:** [illustrated architecture overview](plans/issue-144-architecture-overview.md) -> [technology trial brief](plans/issue-144-technology-trial.md) -> detailed chronological [research record](plans/issue-144-target-architecture.md) on demand. Final architecture review consolidates thematic decisions rather than appending another long history section. PR #142 is prepared as isolated storage research evidence, with its old PLAN/STATE entries archived separately; no production storage decision. Recommended owner squash order: #142 research evidence, then #145 current direction, after each applicable exact-head gate. Reconcile actual merges at the next session; no merge is claimed here.
