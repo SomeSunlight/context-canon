@@ -91,12 +91,12 @@ function renderTree(){let q=S.search.trim().toLowerCase();const items=q?[...obje
 $("tree").innerHTML="<ul>"+(html||'<li class="muted">No matching objects in this lens / scope.</li>')+"</ul>";
 refreshVisible()}
 function refreshVisible(){visible=[...$("tree").querySelectorAll("[data-occ]")].filter(el=>{let p=el.parentElement;while(p&&p!==$("tree")){if(p.tagName==="DETAILS"&&!p.open&&!p.firstElementChild.contains(el))return false;p=p.parentElement}return true}).map(el=>({id:el.dataset.select,key:el.dataset.occ}))}
-function projections(name){const taskRows=tasks.map(t=>t.title+" — "+status(t.id));const table={
+function projections(name){if(name==="TASK")return brief(tasks[1]);const taskRows=tasks.map(t=>t.title+" — "+status(t.id));const table={
  CONTEXT:"Frozen Llama_Dispatcher "+F.snapshot+"\nAccepted imports: "+F.nodes.map(n=>n.title+" "+n.revision).join("; ")+"\n"+F.rules.filter(r=>r.origin_node_id===LD||r.origin_node_id===DC).map(r=>r.id+" — "+r.title).join("\n"),
  PLAN:taskRows.map((x,i)=>i+1+". "+x).join("\n"),
  STATE:"Contract: "+(S.contract?"accepted (mock)":"proposed")+"\nCounter decision: "+status("decision:counter")+"\nMapping result: "+status("result:B")+"\nLesson: "+S.lesson+"\nNo execution or production changes.",
  HISTORY:S.history.join("\n")||"No session changes yet.",
- TASK:brief(tasks[1]),
+ TASK:"",
  CHANGES:"Proposed S04 contract clarification\nPotential mapping impact: "+status("finding:mapping")+"\nPotential docs/tests impact: "+status("finding:tests")+"\nUnrelated objects are not dirty.",
  DECISIONS:"Counter semantics: "+(S.answer||"unanswered")+"\nApplied: "+S.applied,
  REVIEW:"Spec: "+status("review:spec")+"\nStandards: "+status("review:standards")+"\nOwner acceptance: "+S.accepted,
