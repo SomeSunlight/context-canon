@@ -1,5 +1,14 @@
 # Plan
 
+## Active Vision Preview — #149 (2026-12-03)
+
+Disposable stacked experiment from #147 at `7258e5f9be3f347e5133d1eb1505fcd2a24afdf3`; demand #148 at `ffbb7d81ef6b6cb511f2b0343e4dffabe66281d7`. Scope: new files under `trials/issue-144/vision*`, PLAN/STATE. Preserve both existing entries, no production or real project writes, no merge. Prefer dependency-free local preview so owner can explore without installing or rebuilding.
+
+- [x] Read issue, current Context, priority allocation and prior trial structure; pin starting heads.
+- [ ] Assemble source-backed fixture and report coverage/gaps.
+- [ ] Build composable graph projections and playable task-to-result flow.
+- [ ] Focused checks, walkthrough and stacked draft review; owner explores before architecture approval.
+
 ## Active UX vision trial — #144 (2026-12-02)
 
 Owner confirmed the technical trial works in practice, including DW#17, and chooses to retain the stack provisionally. **New owner-approved order:** technology trial → disposable UX vision trial → consolidated architecture review / approval → explicitly authorized MVR Incremental Track → conventional RC / pilot. The UX precedes architecture sign-off because it may expose missing domain concepts. No production implementation, migration or automatic merge. Continue PR #147 on the existing review branch. Scope: trial-only UI, fixtures, tests, docs, PLAN/STATE and architecture overview; no production Context changes.
