@@ -1,6 +1,7 @@
 """Standalone #149 owner/browser smoke. No production data or prior trial API."""
 from pathlib import Path
 import os
+import re
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -47,7 +48,7 @@ with sync_playwright() as p:
     expect(doc.locator("#brief")).to_have_value(page.evaluate("document.getElementById('brief').value"))
     assert "9b3ede3ce209f81d72c5db16b798add6424eefde" in doc.locator("#brief").input_value()
     action("copy-brief")
-    expect(page.locator("#toast")).to_contain_text("Copied", timeout=3000) if "Copied" in page.locator("#toast").inner_text() else expect(page.locator("#toast")).to_contain_text("selected text", timeout=3000)
+    expect(page.locator("#toast")).to_contain_text(re.compile("Copied|selected text"), timeout=5000)
     choose("decision:counter")
     action("answer-unknown")
     expect(doc).to_contain_text("answered, not applied")
