@@ -68,6 +68,9 @@ Working vocabulary for #144, expanded with owner agreement on 2026-12-03. The fi
 | Result reconciliation | Revision-aware validation and integration of a reported task outcome into current knowledge/work facts; not automatic approval or execution. |
 | Lesson / knowledge promotion | Candidate insight from evidence, reviewed before promotion into durable guidance, decision, or check; no automatic normative publication. |
 | Context quality feedback | Observations about relevant/missing/excessive supplied knowledge or handoff cost, distinct from runtime token accounting. |
+| Deterministic operation | Explicitly specified, model-independent operation over declared inputs/revisions/policy; no inference calls, predictable results and independently testable behavior. See the seven quality goals in the product analysis. |
+| Projection over duplication | Product principle: maintain a fact at its authoritative source and derive appropriate working documents/views instead of maintaining competing copies. |
+| Working document | Task- or audience-specific human/machine-readable projection (Context, State, Plan, Task Brief, Review, Result, etc.); neither a mandatory filename nor a separate authority. |
 | MVR | Minimum Viable Replacement preserving existing product behavior and onboarding, not the whole future roadmap. |
 
 Class vs element kind, exact Kp/Kc nomenclature, contract semantics and change grouping remain open. Keep glossary in the final architecture, not just UX prose.

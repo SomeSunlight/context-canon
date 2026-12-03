@@ -9,6 +9,7 @@ Owner explicitly requested a technology-independent inventory, demand and priori
 - [x] Present separate documentation [PR #148](https://github.com/SomeSunlight/context-canon/pull/148) and link from #144 and #147.
 - [x] Integrate owner's detailed usage evidence (2026-12-03 afternoon), deterministic plan/state and local change overview as additional core pain points; revise priority proposal, methodology boundary, glossary and acceptance examples. Proposed P0 minimal continuity and basic local batching, P1/P2 broader planning; final scope awaits owner/architecture approval.
 - [x] Challenge priorities and architectural readiness against Bearly Coding's concrete multi-assistant workflows; [practitioner outlook](plans/issue-144-practitioner-outlook.md), main priority table and glossary updated. Source pinned; demo inaccessible, repo source inspected. P0 seams/minimal continuity vs P1 optional processes/P2 integrations; no runtime implementation.
+- [x] Record owner-confirmed five product principles and seven deterministic quality goals prominently in main demand analysis section 0; connect to architecture/MVR acceptance, glossary and practitioner outlook. No additional implementation scope.
 - [ ] Owner reviews product priorities before architecture sign-off. Reconcile overlapping PLAN/STATE and draft glossary in #147 only when branches are integrated; do not merge automatically.
 
 ## Target architecture research — #144 / #121 / #123 / #124 / #135 / #141 (2026-11-24)

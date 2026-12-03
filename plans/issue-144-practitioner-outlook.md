@@ -64,4 +64,6 @@ Small architecture demonstration: one prepared task in two equivalent external/m
 
 ## 6. Decision and scope
 
+Apply the owner-confirmed [five product principles and seven deterministic quality goals](issue-144-product-priorities.md#0-product-principles-and-non-negotiable-quality-goals) to these seams. A hypothetical lighter external workflow could replace procedural LLM administration with ContextCanon's safe, repeatable, testable, model-independent, token-free, fast and extensible operations and working-document projections. Execution and semantic decisions remain external; this is a direction, not a commitment to build or fork Bearly Coding.
+
 This outlook increases urgency of cold-start task context, independent work readiness, human input management, evidence reconciliation and deliberate knowledge improvement. It does not authorize adopting Bearly's sprint rules, auto-landing, local-only verification, file conventions or Claude-specific commands. Keep ContextCanon Light and minimal continuity the first product gate; P1 features optional; P2 concrete integration only after user need. Final architecture review should explicitly validate the seams above and decide a modest P0 subset. No production code, new engine, role hierarchy, agent runtime, changes to the existing UX trial or merge.
