@@ -71,6 +71,8 @@ Working vocabulary for #144, expanded with owner agreement on 2026-12-03. The fi
 | Deterministic operation | Explicitly specified, model-independent operation over declared inputs/revisions/policy; no inference calls, predictable results and independently testable behavior. See the seven quality goals in the product analysis. |
 | Projection over duplication | Product principle: maintain a fact at its authoritative source and derive appropriate working documents/views instead of maintaining competing copies. |
 | Working document | Task- or audience-specific human/machine-readable projection (Context, State, Plan, Task Brief, Review, Result, etc.); neither a mandatory filename nor a separate authority. |
+| Process lens | Composable projection preset of object/edge kinds and task-relevant actions over the shared graph; can be combined with other lenses, no duplicate data. |
+| Continuation brief | Generated copyable task handoff for a fresh session, with goal, exact known baseline, applicable Context, current state, scope, constraints, criteria and next step; not an assistant launch. |
 | MVR | Minimum Viable Replacement preserving existing product behavior and onboarding, not the whole future roadmap. |
 
 Class vs element kind, exact Kp/Kc nomenclature, contract semantics and change grouping remain open. Keep glossary in the final architecture, not just UX prose.
