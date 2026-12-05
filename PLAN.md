@@ -1,6 +1,8 @@
 # Plan
 
-## Active Vision Preview — #149 (2026-12-03)
+## Active Vision Preview — #149 (2026-12-05)
+
+Second owner review: main drivers and Bearly coverage checkpoint at start of architecture overview; prioritize cockpit, object-local attention, linked projections, one Issue authority, shared learning and sources. Explore in preview; defer exact external adapter/propagation contracts and final architecture approval. No runtime orchestration or merge.
 
 Disposable stacked experiment from #147 at `7258e5f9be3f347e5133d1eb1505fcd2a24afdf3`; demand #148 at `ffbb7d81ef6b6cb511f2b0343e4dffabe66281d7`. Scope: new files under `trials/issue-144/vision*`, PLAN/STATE and, if connector permits, a standalone #149 browser-check workflow (not the previous trial workflow). Preserve both existing entries, no production or real project writes, no merge. Prefer dependency-free local preview so owner can explore without installing or rebuilding.
 
