@@ -1,0 +1,82 @@
+# ContextCanon — Vision Preview (#149)
+
+**Disposable owner experiment.** One typed graph, composable lenses, a long document/editor and one in-memory simulation. No actual project writes, production implementation, migration, generated Context change or merge. The previous `index.html` and `ux.html` remain unchanged. The prototype itself is deliberately plain HTML/CSS/JS, no npm/build step or backend, because this round evaluates product vision rather than frontend technology. It does not overturn the provisional React/Ant Design technology decision.
+
+## Launch
+
+From a separate checkout of `research/149-vision-preview`:
+
+    git fetch origin research/149-vision-preview
+    git switch --track origin/research/149-vision-preview
+    cd trials/issue-144
+
+Open `vision.html` directly in your browser (double click; in PowerShell `Start-Process .\vision.html`). Alternatively:
+
+    python -m http.server 8765 --bind 127.0.0.1
+
+Then open **http://127.0.0.1:8765/vision.html**. Stop the optional server with Ctrl+C. No network needed in the browser unless you deliberately open a source link. Reset clears everything in memory. The prior Vite entry points and trial API are not involved; the new entry is not part of their npm build.
+
+## Owner tour
+
+1. **Light.** Start with Llama Dispatcher, six local rules and inherited material on demand. Expand Dispatcher Code (17 local rules), Defaults (actual Child, zero local rules), GitHub and Development Workflow. Select a rule to read its exact content and rationale, then Ctrl/Cmd-click another; normal click replaces selection. Gray short aliases are illustrative, exact IDs in the document. Try a local rule edit/proposal or a personal note. Nothing writes files or changes effective inherited material.
+2. **Combine.** Toggle Artifacts and Impact alongside Knowledge. Browse actual folders, including ones without Context, and selected section-level dependencies. Select a Parent edge to inspect its exact accepted digest; propose a different profile/selection/handling, but do not silently accept it. Show mock diamond adds an illustrative path from DW directly to Dispatcher; the real accepted graph remains unchanged. Use Raw with object/edge filters and upstream/downstream inspection. Scope is independent of selection. Physical containment is not semantic inheritance.
+3. **Play.** The top story strip is a shortcut into the same graph, enabling the relevant lens and opening local groups. Start with Change, then accept the simulated contract A. C becomes ready; B still waits for the counter decision. B and C have shared contract / test-file scope; D has unknown write scope. Answer the decision (unknown is not zero), observe that B remains blocked until Apply. Copy a generated task brief or short Issue reference. No assistant launches.
+4. **Result.** Try a stale result, record/import the current sample result, then try its duplicate. No automatic verification. Independently record mock specification and standards reviews, then explicitly accept the result. Compare PLAN, STATE, HISTORY, TASK, CHANGES, DECISIONS, REVIEW and RESULT projections under Work/Tasks/Learning. These all derive from the same state. The graph does not mark all reachable objects dirty.
+5. **Learn.** Open the candidate lesson, propose a rule/check, approve a local draft; inspect its new Rule in Dispatcher Code. No automatic publication. Explore variant selection, multi-source interpretation and external-harness sketch in Learning. Reopen the original Light view, then Reset to start over.
+
+## Fixture provenance and coverage
+
+Frozen Llama_Dispatcher commit [9b3ede3](https://github.com/SomeSunlight/Llama_Dispatcher/tree/9b3ede3ce209f81d72c5db16b798add6424eefde), identical to #147. Source data in `vision-data.js`: three complete local authoring sources, exact local and inherited rule records from package manifests, known direct imports, resource-origin maps, resource bodies, paths and selected document bodies. No production converter. All known pin digests in the four manifests were cross-checked (GitHub carrier against root; Development Workflow against GitHub/root; both children against root).
+
+| Context Node | Rules (local origin) | Topics | Topic resources | Source |
+| --- | ---: | ---: | ---: | --- |
+| Llama Dispatcher 0.1.4-draft | 6 | 0 | 0 | CONTEXT.src.md |
+| Dispatcher Code 0.1.3-draft | 17 | 1 | 1 | src/CONTEXT.src.md |
+| Defaults 0.1.3-draft | 0 | 0 | 0 | defaults/CONTEXT.src.md |
+| GitHub 0.1.9-draft | 1 | 0 | 0 | .context/versions/dbdfd1055f0f7f14/CONTEXT.md and package manifest |
+| Development Workflow 0.3.8-draft | 16 | 3 | 3 | exact inherited material in accepted GitHub package manifest |
+| Total | 40 | 4 | 4 | |
+
+The actual direct Parent chain is Development Workflow → GitHub → Llama Dispatcher → Dispatcher Code and Defaults. There is no actual diamond in this snapshot; the extra edge is explicitly mock. Foundation is not an implicit Parent. Exact DW standalone authoring source/overview is not present in this fixture; the accepted inherited statements, rationale, groups, topic targets and digests are retained. We do not claim that further external discovery is complete. No explicit overrides/removes occur in these manifests. Raw local overview/state IDs and unresolved questions remain available, not reinterpreted as current live facts. The package manifest records resource SHA-256; connector text retrieval is not independent byte-for-byte hash verification. Four Topic resource bodies and their origin records are included; not all historical carrier resources. 105 tracked path entries excluding generated/internal directories and private instance contents. Three inspected documents (S03, S04 and runtime ownership contract) are embedded with heading-level sections; other files are path/blob identity only, linked to frozen GitHub sources. Eleven artifact edges are taken from prior inspected fixture; observed imports vs proposed semantic edges distinguished. All operational task, result, review, lesson, status and variant examples are simulated. The snapshot may differ from current Dispatcher operational state.
+
+## Priority map
+
+| Lens | Visible demand (PR #148, head ffbb7d8) | Deliberately not implemented |
+| --- | --- | --- |
+| Knowledge | P0 local authoring, exact IDs, rules/topics/resources, imports, history cues, local draft, Light | Actual CLI/API/source persistence, publication, onboarding parity, migration |
+| Impact | P0 pending local changes, independent baselines, exact Parent/Reference profiles, proposal, autonomy; P1 lineage/impact | Real change detection, policy, version diff engine, generalized propagation |
+| Artifacts | P1 actual physical folders, selected files/sections, typed edges, proposed dependency | Full artifact catalog or stable production section anchors |
+| Work | P0 continuity, PLAN/STATE/HISTORY and local grouping; P1 coordination | External authority sync, general work engine |
+| Tasks | P0 goal, reads, scope/readiness, decision answer/apply, brief, mock structured result/reconciliation | Real task enforcement, semantic context selection, execution, complete result schema |
+| Learning | P0 independent reviews, explicit lesson promotion, P1 comments, variants, skill/check guidance; P2 interpretation and adapter sketch | Actual verification, collaborative history, runtime telemetry, model/agent management |
+
+## Checks
+
+Connector environment: JavaScript syntax parsed and executed from the committed files with a minimal DOM stub. Internal integrity smoke returned 511 graph objects (including selectable edge records), 283 edges, zero unresolved endpoints. Twelve focused checks passed: integrity/readiness, entry links, combined lenses, modifier/ordinary selection, mock diamond, brief, stale/duplicate handling, lesson promotion, shared state and reset. This is **not** a real browser/layout/clipboard test. Shift-range and actual clipboard/browser accessibility still need real browser evidence.
+
+Separate browser smoke (`vision-smoke.py`) and dedicated CI (`.github/workflows/issue-149-vision.yml`) were added without changing the old trial workflow. Run locally with the existing optional test dependencies:
+
+    uv sync
+    uv run playwright install chromium
+    uv run python vision-smoke.py
+
+Optional screenshot: set VISION_SCREENSHOT to an output PNG path. No build step for the new entry; syntax checks are `node --check vision-data.js` and `node --check vision.js`. No npm install/audit or security-setting change is necessary to run it. Old #147 checks remain independent and may still show their previously known locator issue.
+
+## Review questions — not acceptance criteria for production
+
+- Does switching layers on the same tree feel like changing what you see rather than entering a new module?
+- Does Light feel complete enough alone? Which overlays should be one click away, or merged?
+- Are the left-hand object graph and right-hand document a sufficient primary UI, or do tasks/decisions need another compact projection?
+- Does local work remain autonomous while cross-Context obligations are understandable? Is the distinction between change, finding and work obvious?
+- Does the generated handoff replace the hand-written continuation prompt in practice? What is missing for real work?
+- Which interactions create unnecessary bureaucracy? Which would materially improve daily work?
+
+Next gate: owner explores and revises the vision; consolidate thematic architecture only after feedback. No production implementation or merge authorized.
+
+## Owner review — focused workspace (2026-12-05)
+
+Start in Llama Dispatcher. The context selector and Imports from / Used by strip switch focus; Full context graph restores the hierarchy. Files shows frozen physical paths; src and defaults have folder icons. Overview sits immediately below each context; Rules and Knowledge are separate. CONTEXT, PLAN, STATE, CHANGES and HISTORY are always available in the Llama Dispatcher Working documents group. Other views still follow their lenses. Clearing search reveals the selected item; a breadcrumb shows its location. Inherited rules uses original identities grouped by owner; Go to original rule switches focus. Local override drafts are not effective. No source rules moved or rewritten. The uv rule and small-change wording remain editorial examples. Open questions: live filesystem browsing, progressive loading, relation authoring, override semantics and consistent plain English throughout. No production change or migration.
+
+## Second owner review (2026-12-05)
+
+Harness-independent, inspectable project memory is the main driver; see architecture overview. Issues are the concrete units (internal Task IDs remain unchanged); Plans group them; Decisions are separate. Overview appears once below every Context title; missing source text stays visibly missing. Inherited rules precede local rules. Working documents have linked information and a separate copyable file preview (illustrative, not a complete generator). Files shows related files and their containing folders; raw inventory remains. Small warning markers on affected source/code/test objects link to underlying change records in their details; not a policy engine. Raw offers session-only recent changes, not repository history. Learning shows a clearly invented chat, source excerpts, a group, two independent interpretations and a shared candidate lesson. Links can be followed upstream/downstream in successive bounded steps in the detail pane, not yet drawn across the tree. The chat is not evidence; no private transcript or actual skill exported. See architecture overview for remaining work, including external Issue authority, general propagation and portable skill authoring.

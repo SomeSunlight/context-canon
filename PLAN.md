@@ -1,5 +1,18 @@
 # Plan
 
+## Active Vision Preview — #149 (2026-12-05)
+
+Second owner review: main drivers and Bearly coverage checkpoint at start of architecture overview; prioritize cockpit, object-local attention, linked projections, one Issue authority, shared learning and sources. Explore in preview; defer exact external adapter/propagation contracts and final architecture approval. No runtime orchestration or merge.
+
+Disposable stacked experiment from #147 at `7258e5f9be3f347e5133d1eb1505fcd2a24afdf3`; demand #148 at `ffbb7d81ef6b6cb511f2b0343e4dffabe66281d7`. Scope: new files under `trials/issue-144/vision*`, PLAN/STATE and, if connector permits, a standalone #149 browser-check workflow (not the previous trial workflow). Preserve both existing entries, no production or real project writes, no merge. Prefer dependency-free local preview so owner can explore without installing or rebuilding.
+
+- [x] Read issue, current Context, priority allocation and prior trial structure; pin starting heads.
+- [x] Assemble source-backed fixture: all three local source files, 40 unique Rules, four Topics and four resource bodies, exact accepted pins cross-checked, 105 physical paths and three inspected artifacts; standalone DW authoring source not available in fixture.
+- [x] Build composable graph projections and playable task-to-result flow. Independent static entry, same source-backed objects, scoped simulated state, optional diamond and explicit proposals. JavaScript syntax and DOM-stub smoke passed for the first coherent build.
+- [x] Focused connector-side JS syntax/execution and 12 DOM-stub interaction checks; document walkthrough and limitations in [Vision Preview](trials/issue-144/vision-README.md).
+- [ ] Real browser smoke on dedicated #149 CI or owner checkout; browser/layout/clipboard not yet verified. Prior #147 locator issue independent.
+- [ ] Owner explores stacked draft preview and gives feedback before thematic architecture approval; no merge.
+
 ## Active UX vision trial — #144 (2026-12-02)
 
 Owner confirmed the technical trial works in practice, including DW#17, and chooses to retain the stack provisionally. **New owner-approved order:** technology trial → disposable UX vision trial → consolidated architecture review / approval → explicitly authorized MVR Incremental Track → conventional RC / pilot. The UX precedes architecture sign-off because it may expose missing domain concepts. No production implementation, migration or automatic merge. Continue PR #147 on the existing review branch. Scope: trial-only UI, fixtures, tests, docs, PLAN/STATE and architecture overview; no production Context changes.

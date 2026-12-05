@@ -2,6 +2,31 @@
 
 **Start here.** Product/architecture walkthrough, 2026-12-01. Read in 5–10 minutes, then follow links for details. This is a synthesis of the UX discussion, not a new authoritative schema or an implementation specification. The [research and decision history](issue-144-target-architecture.md) preserves detailed rationale, older alternatives and exact gates. The agreed directions and remaining choices are explicitly separated below.
 
+## 0. Main drivers — owner direction 2026-12-05
+
+1. **Harness-independent project memory.** All durable project knowledge, governing instructions, plans/issues, decisions, evidence, changes and learning must survive a change from Hermes to Claude Code, Copilot, a local model or a human. ContextCanon is useful without any agent or orchestrator. A future Bearly-Light / ContextBearly may consume the same portable briefs, references and results; no dependency on that product.
+2. **Understandable, inspectable, deterministic.** No intelligent black box as the sole authority. Show where information comes from, why it applies, what is missing, and what to do next. Every generated value should be traceable to authoritative elements and exact revisions. LLMs may propose interpretations; explicit authority decides. Plain language and progressive disclosure are core quality criteria, not polish. Cockpit: show actionable attention on the affected object, details on demand, never hide mandatory blockers.
+3. **Scale without copying.** One identity and authority per fact; relations, views, explicit selections/versions and local adaptations, not duplicate knowledge per project, role, agent or harness. Shared intent, changes, lessons and skills should reuse common origin/consumer/concretization patterns where semantics permit: local relevance/acceptance and evidence remain distinct. Hundreds of projects must not require global manual re-review or a synchronous avalanche.
+4. **Open human/agent collaboration, not agent management.** A human or authorized assistant may create folders and propose new Context Nodes and portable skill guidance during work (including a long-running Hermes environment). Reuse existing onboarding, scoped authority and review; no automatic publication or permission grants. Harness-specific extensions may reference/export shared instructions; they do not become another authority. Execution, credentials, sandbox, models, schedules, worktrees, retries, merge/deploy remain external.
+5. **One understandable work model.** Issue is the user-facing unit of concrete work, whether GitHub, GitHub-Local or native. Plans group/link Issues; prerequisites connect Issues; decisions may block them; results/evidence close them under policy. Do not duplicate an external Issue into a competing Task board. Authority/mapping, external ID, version, freshness, offline behavior and conflict handling must be settled in design. Sprint/wave are optional external views, not mandatory entities.
+
+These directions refine the architecture, not a new approved schema. Overview belongs to each Context (empty/missing explicitly shown); separate navigable generated information from the exact LLM export, with provenance down to individual values. Keep change/finding records for history and audit, but primary UX is affected objects, warnings and necessary work. Source references may address an immutable file or chat segment, groups of references, and independently authored interpretations (#143). The graph remains authoritative; tree projections, recent changes, bounded predecessor/successor traversal and future query views are navigational tools.
+
+### Bearly coverage checkpoint (pinned practitioner analysis #148)
+
+| Capability | Vision status after second review |
+| --- | --- |
+| Cold-start task brief, explicit prerequisites, scope/overlap, blocked/ready | Playable; exact external adapter and portable contract not implemented |
+| Owner questions, answer vs applied; handoff, stale/duplicate result | Playable |
+| Independent specification/standards review; explicit acceptance | Playable mock evidence, not external verification |
+| Retrospective and promotion | Playable local draft; general cross-project lesson/skill distribution only sketched |
+| Skill authoring from versioned sources, new Contexts on demand | Source/interpretation example only; portable authoring/export and onboarding flow outstanding |
+| Context budget/quality, Inspector, project review, retry history, parked/rejected choices | Partial or not shown; retain P1/P2 and bounded P0 requirements from #148; no runtime telemetry claims |
+| Work authority, GitHub/GitHub-Local, issue sync | UI naming aligned; authority/mapping not implemented |
+| Execution coordination, agents, worktrees, waves, autopilot, commands, deployment | Deliberately outside ContextCanon; optional external layer |
+
+Reference: [PR #148 demand §8](https://github.com/SomeSunlight/context-canon/blob/research/144-product-priorities/plans/issue-144-product-priorities.md#8-multi-assistant-outlook--knowledge-infrastructure-not-orchestration), [pinned practitioner analysis](https://github.com/SomeSunlight/context-canon/blob/research/144-product-priorities/plans/issue-144-practitioner-outlook.md), [Bearly README](https://github.com/spatialsparks/bearly-coding/blob/3ee4a78dc28d6b2b0585fdf49938fd17b94f1200/README.md). Full feature parity is not claimed; architectural seams and open questions remain to be approved before MVR. Follow-ups: [#151 one Issue model](https://github.com/SomeSunlight/context-canon/issues/151), [#152 shared learning and portable skills](https://github.com/SomeSunlight/context-canon/issues/152), [#153 cockpit and traceability](https://github.com/SomeSunlight/context-canon/issues/153). Existing [#143](https://github.com/SomeSunlight/context-canon/issues/143) remains the original-source/interpretation design.
+
 ## 1. The product in one picture
 
 ContextCanon already gives any harness an excellent, readable, offline CONTEXT.md. Keep that strength. Make authoring and navigation dramatically simpler, and make the administration of changes proportional to their importance.
