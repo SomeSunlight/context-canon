@@ -1,6 +1,8 @@
 # Current State
 
-## Active Vision Preview — #149 (2026-12-03)
+## Active Vision Preview — #149 (2026-12-05)
+
+First owner review: conceptual direction confirmed, ease of use now primary risk. Preview starts in one focused context (LD), full graph remains available; small relation navigator, stronger indentation, Overview first, Rules separate from Knowledge, clearer labels/icons, core working documents always visible in LD, inherited rules by origin, draft-only local override and search reveal. Real rules and frozen dataset untouched. See vision README for limitations and follow-up questions. JS/DOM-stub checks passed; browser smoke expanded, actual CI pending. No merge, migration or production change.
 
 Isolated review branch `research/149-vision-preview` stacked on #147 exact `7258e5f9be3f347e5133d1eb1505fcd2a24afdf3`, informed by #148 exact `ffbb7d81ef6b6cb511f2b0343e4dffabe66281d7`. Both prior branches and production remain unchanged. Open [vision.html](trials/issue-144/vision.html) directly in a local browser; [walkthrough, coverage, checks and open questions](trials/issue-144/vision-README.md). Source fixture uses Llama_Dispatcher `9b3ede3ce209f81d72c5db16b798add6424eefde`: 5 Contexts, 40 Rules, 4 Topics/Resources, three complete local sources and exact known pins. DW standalone source unavailable in fixture. All operational states are simulated. Shared graph with composable lenses, explicit import/diamond proposal, local draft, task readiness, decision, brief, result, independent review and lesson promotion. JS syntax and 12 DOM-stub checks passed, not a real browser test. Dedicated CI and local smoke added; browser/clipboard/layout not yet verified. No dependencies or build required for preview itself. Existing trial and UX entries preserved; no production implementation, migration, execution or merge. Next: owner exploration, review evidence, then consolidate the thematic architecture under #144. See active PLAN.
 
