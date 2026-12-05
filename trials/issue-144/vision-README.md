@@ -72,3 +72,7 @@ Optional screenshot: set VISION_SCREENSHOT to an output PNG path. No build step 
 - Which interactions create unnecessary bureaucracy? Which would materially improve daily work?
 
 Next gate: owner explores and revises the vision; consolidate thematic architecture only after feedback. No production implementation or merge authorized.
+
+## Owner review — focused workspace (2026-12-05)
+
+Start in Llama Dispatcher. The context selector and Imports from / Used by strip switch focus; Full context graph restores the hierarchy. Files shows frozen physical paths; src and defaults have folder icons. Overview sits immediately below each context; Rules and Knowledge are separate. CONTEXT, PLAN, STATE, CHANGES and HISTORY are always available in the Llama Dispatcher Working documents group. Other views still follow their lenses. Clearing search reveals the selected item; a breadcrumb shows its location. Inherited rules uses original identities grouped by owner; Go to original rule switches focus. Local override drafts are not effective. No source rules moved or rewritten. The uv rule and small-change wording remain editorial examples. Open questions: live filesystem browsing, progressive loading, relation authoring, override semantics and consistent plain English throughout. No production change or migration.
