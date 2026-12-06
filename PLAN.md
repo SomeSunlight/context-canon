@@ -1,6 +1,8 @@
 # Plan
 
-## Active Vision Preview — #149 (2026-12-05)
+## Active Vision Preview — #149 (2026-12-06)
+
+Third review: simplify detail panes and navigation; preserve composable lenses, separate human Issue from optional Agent ticket, distinguish plan/state/archive/log, source changes from consumer updates, linked view from LLM file, decision/lesson next action. Architecture questions tracked under #151–153; no MVR or merge.
 
 Second owner review: main drivers and Bearly coverage checkpoint at start of architecture overview; prioritize cockpit, object-local attention, linked projections, one Issue authority, shared learning and sources. Explore in preview; defer exact external adapter/propagation contracts and final architecture approval. No runtime orchestration or merge.
 
