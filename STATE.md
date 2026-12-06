@@ -1,6 +1,8 @@
 # Current State
 
-## Active Vision Preview — #149 (2026-12-05)
+## Active Vision Preview — #149 (2026-12-06)
+
+Third owner review: user-first document hierarchy, browser-like navigation, accepted/proposed/diff, local log vs consumer updates, human Issue vs optional Agent ticket, Plan/State/Archive views, decision requester/context and learning follow-up Issue. Architecture overview records pinned Bearly source check and exact outstanding work-model semantics. Preview only; no actual runtime, external sync or production writes.
 
 Second review: harness independence, inspectability, scale without copying and shared issue authority recorded in [architecture overview §0](plans/issue-144-architecture-overview.md). Preview updated with one Overview, inherited before local rules, Issues/Plans/Decisions, linked info vs file text, affected-object warning, linked-file filter, recent session changes, invented chat excerpts/interpretations and bounded link tracing. No production implementation; exact authority and distribution semantics remain open.
 
