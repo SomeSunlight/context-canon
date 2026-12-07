@@ -1,6 +1,8 @@
 # Current State
 
-## Active Vision Preview — #149 (2026-12-06)
+## Active Vision Preview — #149 (2026-12-07)
+
+Fourth review: browser address bar, Library, History and Favorites; read-only bundled real library and Gateway snapshots, including Gateway PLAN/STATE. Browsing does not adopt or update imports. Architecture overview records resolver and shared API/CLI/optional MCP direction. Static preview, no actual arbitrary URL/path resolution. JS/DOM-stub checks passed; browser test pending.
 
 Third owner review: user-first document hierarchy, browser-like navigation, accepted/proposed/diff, local log vs consumer updates, human Issue vs optional Agent ticket, Plan/State/Archive views, decision requester/context and learning follow-up Issue. Architecture overview records pinned Bearly source check and exact outstanding work-model semantics. Preview only; no actual runtime, external sync or production writes.
 
