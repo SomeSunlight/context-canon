@@ -1,6 +1,8 @@
 # Plan
 
-## Active Vision Preview — #149 (2026-12-06)
+## Active Vision Preview — #149 (2026-12-07)
+
+Fourth review: explore Context browser and common application interface; separate locator, revision, identity and trust. No live discovery or production work.
 
 Third review: simplify detail panes and navigation; preserve composable lenses, separate human Issue from optional Agent ticket, distinguish plan/state/archive/log, source changes from consumer updates, linked view from LLM file, decision/lesson next action. Architecture questions tracked under #151–153; no MVR or merge.
 
