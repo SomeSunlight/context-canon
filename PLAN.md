@@ -2,6 +2,8 @@
 
 ## Active Vision Preview — #149 (2026-12-07)
 
+Sixth review: [GUI Context candidate](plans/vision-contexts/gui/CONTEXT.src.md) and [GUI architecture](plans/vision-contexts/gui/docs/architecture.md), shared descriptive Process Guidance (#155), source/excerpt/interpretation viewer (#143), self-hosting design trial (#156). Consolidate architecture; owner reviews high level before any MVR. Preserve chat-mode and optional Bearly-Light. Next: self-hosting candidate graph, review Context boundaries, actual issue/plan/state/history links, process catalog and source anchor contract. No production nodes or merge.
+
 Fifth review: native browser routes, Library / Current Context, personal Workspace source registration and selection, simple contextual relationship details. No duplicate browser chrome. Record open discovery and resolver questions; no runtime or merge.
 
 Fourth review: explore Context browser and common application interface; separate locator, revision, identity and trust. No live discovery or production work.
