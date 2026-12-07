@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: '22'
       - uses: astral-sh/setup-uv@v6
-      - run: node --check vision-data.js && node --check vision.js
+      - run: node --check vision-data.js && node --check vision-guidance.js && node --check vision-selfhost-data.js && node --check vision-selfhost.js && node --check vision.js
       - run: uv sync
       - run: uv run playwright install --with-deps chromium
       - name: Isolated vision browser smoke
