@@ -2,6 +2,8 @@
 
 ## Active Vision Preview — #149 (2026-12-07)
 
+Sixth review: status-adjacent help with process paths, definitions, dynamic prerequisites and machine-readable guidance; Sources lens with illustrative chat/security originals, passages, excerpts and independent interpretations; session marking leaves originals unchanged. Draft GUI Context + architecture in plans/vision-contexts/gui, visible in Library; no published Context. #154 GUI, #155 guidance, #156 self-hosting opened; #143 reused. DOM-stub flow checks passed (663 objects, 363 edges); actual browser CI not verified. Architecture overview updated; self-hosting full fixture next. No production changes.
+
 Fifth review: remove simulated browser chrome and Last visited, native fragment routes for single-object/Library navigation, dedicated Library with session-only Workspace selection and source registrations, plain-language relationships. Unknown paths/URLs not scanned; no persistent workspace, imports or production edits. JS/stub route and membership tests passed; real browser verification pending.
 
 Fourth review: browser address bar, Library, History and Favorites; read-only bundled real library and Gateway snapshots, including Gateway PLAN/STATE. Browsing does not adopt or update imports. Architecture overview records resolver and shared API/CLI/optional MCP direction. Static preview, no actual arbitrary URL/path resolution. JS/DOM-stub checks passed; browser test pending.
