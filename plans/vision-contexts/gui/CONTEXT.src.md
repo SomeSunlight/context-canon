@@ -33,6 +33,10 @@ The GUI makes the existing ContextCanon semantics understandable and pleasant to
   Why: Avoid duplicate policy and competing state machines.
   <!-- ctx:rule id="CCGUI-005" -->
 
+- **Make explanations secondary:** Use the same quiet information disclosure throughout the interface. Foreground status text; use a restrained state color or point when useful. Do not use question marks or action-menu ellipses as the explanation trigger. Support hover/focus hints, click/keyboard disclosure and readable names; reserve playful illustrations for inside help content.
+  Why: The fact matters more than the help, but the help must be discoverable.
+  <!-- ctx:rule id="CCGUI-012" -->
+
 ### Sources and views
 
 - **Keep linked views and actual exports visible:** Show generated Markdown alongside the readable linked representation, with traceability to exact inputs.

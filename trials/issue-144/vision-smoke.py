@@ -103,7 +103,10 @@ with sync_playwright() as p:
     action("contract")
     choose("task:B")
     expect(doc).to_contain_text("blocked")
-    doc.locator('button[data-help="issue"][data-state="blocked"]').first.click()
+    help_button = doc.locator('button[data-help="issue"][data-state="blocked"]').first
+    expect(help_button.locator("svg")).to_be_visible()
+    help_button.click()
+    expect(help_button).to_have_attribute("aria-expanded", "true")
     expect(page.locator("#guidance")).to_contain_text("How can I proceed?")
     expect(page.locator("#guidance")).to_contain_text("Apply the answer to the work")
     assert page.evaluate('window.VISION_GUIDANCE("issue", "task:B", "blocked").next[0].done')
