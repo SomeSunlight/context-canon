@@ -145,6 +145,59 @@ class ContextGraphTests(unittest.TestCase):
         self.assertEqual(6, len(app.contexts(scope)["nodes"]))
         self.assertEqual(self.first.coverage, observe_workspace("project", self.workspace).coverage)
 
+    def test_explicit_aliases_keep_ambiguity_and_unknown_targets(self):
+        parent_rule = ObjectId("rule", "p", "P")
+        app = ApplicationObservation((self.first,), unavailable=(
+            Coverage("offline", Availability.UNKNOWN, reason="not loaded"),),
+            aliases=(("project", "DW#17", parent_rule),
+                     ("offline", "DW#17", ObjectId("rule", "unobserved", "P")),
+                     ("offline", "MISSING#1", ObjectId("rule", "unobserved", "Q"))))
+        result = app.lookup(app.all_loaded(), "DW#17")
+        self.assertEqual("ambiguous", result["status"])
+        self.assertEqual(3, len(result["nodes"]))
+        self.assertEqual({"project", "offline"},
+                         {t["scope"] for t in result["declared_alias_targets"]})
+        unknown = app.lookup(app.all_loaded(), "MISSING#1")
+        self.assertEqual("unknown", unknown["status"])
+        self.assertFalse(unknown["declared_alias_targets"][0]["observed"])
+        current = app.current_context(self.reader.address)
+        self.assertEqual(2, len(app.lookup(current, "DW#17")["nodes"]))
+        self.assertEqual([], app.lookup(current, "MISSING#1")["declared_alias_targets"])
+        with self.assertRaises(GraphError):
+            ApplicationObservation((self.first,), aliases=(("project", parent_rule.address,
+                                                           ObjectId("rule", "b", "B")),))
+
+    def test_topic_edge_addresses_survive_reorder_and_registered_resource_move(self):
+        current = self.app.current_context(self.reader.address)
+        def addresses(app, scope):
+            return {e["address"] for e in app.edges(scope, incident=True,
+                          kinds=frozenset(("requires",)))["edges"]}
+        original = addresses(self.app, current)
+        path = self.repo / "reader" / NODE_FILE
+        raw = path.read_bytes()
+        node = NodeAuthority.decode(raw)
+        topic = node.topics[0]
+        changed = replace(node, topics=(replace(topic, targets=tuple(reversed(topic.targets))),))
+        self.workspace.edit("reader", expected=ObjectRef.of(raw), content=changed.encode())
+        projection = observe_workspace("project", self.workspace)
+        app = ApplicationObservation((projection,))
+        current = next(c for c in projection.current if c.object == context_id("b"))
+        self.assertEqual(original, addresses(app, app.current_context(current.address)))
+        # External resource rename plus explicit typed locator edit; ID and
+        # content remain unchanged. This is not yet the resource move command.
+        (self.repo / "reader/guide.md").rename(self.repo / "reader/renamed.md")
+        relocated = replace(changed, topics=(replace(changed.topics[0], targets=tuple(
+            replace(t, locator="renamed.md") if t.resource_id == "GUIDE" else t
+            for t in changed.topics[0].targets)),))
+        self.workspace.edit("reader", expected=ObjectRef.of(path.read_bytes()),
+                            content=relocated.encode())
+        projection = observe_workspace("project", self.workspace)
+        app = ApplicationObservation((projection,))
+        current = next(c for c in projection.current if c.object == context_id("b"))
+        scope = app.current_context(current.address)
+        self.assertEqual(original, addresses(app, scope))
+        self.assertEqual("reader/renamed.md", app.lookup(scope, "GUIDE")["nodes"][0]["locator"])
+
     def test_real_cli_json_matches_shared_api_and_rejects_invalid_manifest(self):
         from contextcanon.cli import main
         manifest = self.base / "loaded.json"
