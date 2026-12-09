@@ -92,3 +92,23 @@ Review SHA/size are returned by review; consumer authority SHA/size by graph det
 ### Remaining I2 gates
 
 Local-provider review/acceptance only; do not fabricate Git transport provenance for a remote candidate. Extend candidate loading/transport review, exact historical closure and existing legacy conflict/Resource move/register/reconcile/authoring/onboarding seams; test diamond conflicts through the new operations and retained version reuse rules. Physical Resource rename test above is not a transactional Resource move command. Production workspace activation, authority-aware generated links, full onboarding/cutover and exact-head merge gate remain open. Accepted state replay is bounded and cooperative, not a security boundary against a malicious filesystem writer, nor a whole-system power-loss transaction. Stale review conservatively invalidates on any change in the declared reviewed scope; narrower relevant comparison is later optimization. No live migration or publication. I2 remains active.
+
+
+## I2 external candidates, conflict and Resource registration checkpoint
+
+Exact code head `b5e08be856deb63984f71d1c42601d6235787a07`, [CI 48419037730](https://github.com/SomeSunlight/context-canon/actions/runs/48419037730): both jobs green. 34 typed/graph/domain tests (eight additional tests) on Linux and Windows, plus six generic graph and eight storage tests on both, six capture tests, five frozen corpus cases and #158 isolated adoption. Earlier Windows run 48418461818 failed only at fixture removal (read-only Git object, WinError 5); the regression now renames the upstream checkout, proves the original path unavailable and accepts/reopens from sealed bytes. Intermediate superseded runs cancelled; do not use those as passing evidence.
+
+- `typed_candidates.py` validates an explicitly supplied immutable package directory or a clean Git checkout, using existing central source configuration and `resolve_git_package_provenance`. Git origin and Node path must match the authorized transport, exact commit and regular file blob identities are observed, and exact committed bytes (not checkout newline/filter transformations) are read. Complete package file-set, semantic and byte digest validation remain mandatory. Reject dirty checkout, wrong origin/path, unexpected files, redirects and invalid manifest. Local configured repository and Node path must match. Plain exact pinned packages can be reviewed from an explicit directory without pretending Git provenance. No implicit fetch or remote access.
+- External review seals the actual package, presentation, manifest digest and transport policy evidence. Acceptance rechecks the declared transport policy and reviewed consumer composition; original candidate directory is no longer needed. Existing exact Git accepted commit pin advances to the reviewed commit; branch/tag discovery ref stays unchanged. Git origin observation is not cryptographic publisher authentication. Explicit local checkout review is the supported external transport input; automatic discovery/fetch adapter remains to be integrated.
+- Historical provider version reuse guard checks initial sealed bindings and committed review chain for the same Node/version with differing exact content; it is not a global version registry.
+- Real diamond regression: a shared Parent arrives through two independently accepted branches; a single proposed update introducing inconsistent exact ancestor identities fails before any authority change, retaining the old deduplicated effective Rules. Compatible grouped review/acceptance is still needed for a coordinated transition that cannot be achieved by sequential valid partial updates.
+- Resource registration uses the existing allocator and exact authority revision; preserve existing IDs, reuse the ID for every occurrence of a locator in the same Node, no unnecessary write when already registered. Resource move/reconcile with closure checks, multiple semantic owners, recovery, and legacy/onboarding integration remain open.
+
+CLI examples (explicit isolated active workspace):
+
+```sh
+contextcanon typed --manifest loaded.json --scope example review-external nodes/child SOURCE-ID /path/to/verified/candidate --expected-sha256 SHA --expected-size BYTES
+contextcanon typed --manifest loaded.json --scope example register-resources nodes/child --expected-sha256 SHA --expected-size BYTES
+```
+
+Accept the returned exact review reference using the existing `typed accept` command. No production migration, publication, propagation or merge. Next: reviewed coordinated acceptance for diamond updates and typed Resource move/reconcile using the existing closure/identity safeguards; complete legacy/onboarding seams, then I3.
