@@ -12,15 +12,13 @@ import sys
 import tempfile
 from unittest.mock import patch
 
-from contextcanon.compiler import Compiler, discover_nodes
+from contextcanon.compiler import discover_nodes
 from contextcanon.outputs import expected_outputs, check_outputs
 from contextcanon.package import compiled_package, export_digest
 from contextcanon.parser import ContextCanonError, parse_node
-from contextcanon.snapshot_engine import LocalObjectStore, restore
-from contextcanon.snapshot_packages import PackageBinding, SnapshotPackageResolver, seal_package_directory
-from contextcanon.version_store import accepted_package_path
-from contextcanon.typed_nodes import NODE_FILE, NodeAuthority, convert_legacy
-from contextcanon.typed_projection import render_legacy_source
+from contextcanon.snapshot_engine import LocalObjectStore, ObjectRef, restore
+from contextcanon.typed_nodes import NODE_FILE, NodeAuthority
+from contextcanon.typed_workspace import TypedWorkspace
 
 from scripts.mvr_corpus import canonical_bytes, checkout_raw, git, verify
 from scripts.mvr_corpus_ci import REGISTRY
@@ -76,62 +74,41 @@ def prove_case(corpus, case, root):
     actual_roots = [p.relative_to(checkout).as_posix() for p in roots]
     if sorted(actual_roots) != sorted(oracle["nodes"]):
         raise AssertionError("Legacy discovery differs from frozen oracle")
-    conversions = {}
-    for path in roots:
-        original = (path / "CONTEXT.src.md").read_bytes()
-        converted = convert_legacy(path, checkout, store)
-        second = convert_legacy(path, checkout, store)
-        if converted != second:
-            raise AssertionError("Conversion not deterministic")
-        if restore(store, converted.original) != {"CONTEXT.src.md": original}:
+    control = root / "control"
+    control.mkdir()
+    paths = tuple(actual_roots)
+
+    def open_workspace():
+        return TypedWorkspace(checkout, control, LocalObjectStore(store_root),
+                              node_paths=paths)
+
+    workspace = open_workspace()
+    receipt = workspace.prepare()
+    # Preparation must not alter the checkout. Conversion receipts, including
+    # all exact accepted binding registrations, survive a fresh workspace object.
+    if git(checkout, "status", "--porcelain", "--untracked-files=all"):
+        raise AssertionError("Preparation mutated original checkout")
+    for entry in receipt.nodes:
+        original = (checkout / entry.path / "CONTEXT.src.md").read_bytes()
+        if restore(store, entry.original) != {"CONTEXT.src.md": original}:
             raise AssertionError("Cannot recover exact legacy source")
-        authority = path / NODE_FILE
-        if authority.exists():
-            raise AssertionError("Typed authoring destination already exists")
-        with authority.open("xb") as f:
-            f.write(converted.authority.encode())
-        conversions[path] = converted
-        if len(converted.warnings) > 1:
-            print(f"{name}/{path.relative_to(checkout)}: {converted.warnings}", flush=True)
+        if len(entry.warnings) > 1:
+            print(f"{name}/{entry.path}: {entry.warnings}", flush=True)
+    workspace = open_workspace()
+    workspace.activate()
 
-    # Seal each exact consumer binding from the verified existing carrier.
-    # Unpinned local imports use their explicit recovered acceptance identity;
-    # a currently published provider may supply those exact bytes if retained
-    # central storage does not yet contain them. No substitution is allowed.
-    revisions = {}
-    for path, converted in conversions.items():
-        authority = converted.authority
-        sources = (*authority.parents, *(ref for ref in authority.sources if ref.is_pinned),
-                   *authority.accepted_local)
-        for dep in sources:
-            binding = PackageBinding(dep.id, dep.version, dep.normalized_digest, dep.package_digest)
-            carrier = accepted_package_path(path, dep)
-            if not carrier.exists():
-                ref = next((r for r in authority.sources if r.id == dep.id and not r.is_pinned), None)
-                if ref is None:
-                    raise AssertionError(f"Missing pinned package {dep.id}")
-                carrier = (path / ref.locator).resolve()
-                if carrier.name == "CONTEXT.md":
-                    carrier = carrier.parent
-                if not carrier.is_relative_to(checkout):
-                    raise AssertionError("Provider escapes fixture")
-            revisions[path, binding] = seal_package_directory(store, carrier, binding)
-    resolver = SnapshotPackageResolver(store, revisions)
-
-    # Explicitly activate only inside this disposable test copy. No dual input.
-    for path in roots:
+    # Verify compatibility source independently before removing it. It is a
+    # projection, not a second authority.
+    for entry in receipt.nodes:
+        path = checkout / entry.path
+        authority = NodeAuthority.decode((path / NODE_FILE).read_bytes())
+        if parse_node(path, checkout) != authority.parsed(path, checkout):
+            raise AssertionError(f"Compatibility projection semantic mismatch: {entry.path}")
         (path / "CONTEXT.src.md").unlink()
 
-    def load():
-        return {path: NodeAuthority.decode((path / NODE_FILE).read_bytes())
-                for path in roots}
-
     def build():
-        authorities = load()
-        compiler = Compiler(checkout, node_authorities=authorities, package_resolver=resolver)
-        return {path: compiler.compile(path) for path in roots}
+        return open_workspace().build()
 
-    # The parser must not be called as an implicit typed-mode fallback.
     with (patch("contextcanon.compiler.parse_node", side_effect=AssertionError("legacy input read")),
           patch("contextcanon.compiler.accepted_package_path", side_effect=AssertionError("legacy package resolver read")),
           patch("contextcanon.compiler.load_package", side_effect=AssertionError("legacy compiler package read"))):
@@ -142,29 +119,41 @@ def prove_case(corpus, case, root):
             compare(comparable(first[path]), oracle["nodes"][rel], name + "/" + rel)
             compare(comparable(second[path]), oracle["nodes"][rel], name + "/" + rel + "/repeat")
 
-        # Direct human YAML edit to a real Rule. The compiler must consume
-        # the new wording and preserve identity with all old Markdown absent.
         editable = next(path for path in roots if first[path].local_rules)
+        rel = editable.relative_to(checkout).as_posix()
         authority_file = editable / NODE_FILE
         baseline = authority_file.read_bytes()
+        before = ObjectRef.of(baseline)
         node = NodeAuthority.decode(baseline)
         rule = node.rules[0]
         changed = replace(rule, statement=rule.statement + " I1 test edit.")
         edited = replace(node, rules=(changed, *node.rules[1:]))
-        authority_file.write_bytes(edited.encode())
+        edit = open_workspace().edit(rel, expected=before, content=edited.encode())
         new = build()[editable]
         if new.local_rules[0] != changed or new.normalized_digest == first[editable].normalized_digest:
-            raise AssertionError("Direct typed edit had no independent compiler effect")
+            raise AssertionError("Revision-checked edit had no independent compiler effect")
         if new.metadata.id != first[editable].metadata.id:
-            raise AssertionError("Direct typed edit changed Node identity")
+            raise AssertionError("Edit changed Node identity")
+        try:
+            open_workspace().edit(rel, expected=before, content=baseline)
+        except ContextCanonError:
+            pass
+        else:
+            raise AssertionError("Stale revision did not fail closed")
 
-        # Restore exact pre-edit YAML and verify the complete graph again.
-        authority_file.write_bytes(baseline)
+        # Ordinary direct YAML edits enter through the same fresh load.
+        direct_rule = replace(changed, statement=changed.statement + " Direct file edit.")
+        direct = replace(edited, rules=(direct_rule, *edited.rules[1:])).encode()
+        authority_file.write_bytes(direct)
+        if build()[editable].local_rules[0] != direct_rule:
+            raise AssertionError("Direct edit did not converge")
+        open_workspace().restore_edit(rel, expected=ObjectRef.of(direct), revision=edit.previous)
+        if authority_file.read_bytes() != baseline:
+            raise AssertionError("Typed edit rollback is not byte-exact")
         for path, compiled in build().items():
             rel = path.relative_to(checkout).as_posix()
             compare(comparable(compiled), oracle["nodes"][rel], name + "/" + rel + "/rollback")
 
-        # Invalid authority must never fall back to a legacy source.
         authority_file.write_bytes(b"schema: wrong\n")
         try:
             build()
@@ -174,24 +163,23 @@ def prove_case(corpus, case, root):
             raise AssertionError("Invalid typed source did not fail closed")
         authority_file.write_bytes(baseline)
 
-    # Compatibility is a derived read-only view, not a backup template.
-    # Check its legacy semantic representation separately, then verify it is
-    # ignored by the typed compiler even when present and deliberately invalid.
-    for path, converted in conversions.items():
-        projection = path / "CONTEXT.src.md"
-        projection.write_bytes(render_legacy_source(converted.authority))
-        if parse_node(path, checkout) != converted.authority.parsed(path, checkout):
-            raise AssertionError(f"Compatibility projection semantic mismatch: {path.relative_to(checkout)}")
-        projection.write_bytes(b"deliberately invalid legacy projection\n")
+    for entry in receipt.nodes:
+        (checkout / entry.path / "CONTEXT.src.md").write_bytes(b"deliberately invalid legacy projection\n")
     for path, compiled in build().items():
         rel = path.relative_to(checkout).as_posix()
         compare(comparable(compiled), oracle["nodes"][rel], name + "/" + rel + "/ignored-projection")
 
-    # Restore original source bytes in the disposable checkout only, then
-    # remove our created typed files. Verify Git cleanliness and exact tree.
-    for path, converted in conversions.items():
-        (path / "CONTEXT.src.md").write_bytes(restore(store, converted.original)["CONTEXT.src.md"])
-        (path / NODE_FILE).unlink()
+    # Recovery refuses unknown projection edits. Restore the exact projection
+    # explicitly before rolling back the activation using the durable receipt.
+    try:
+        open_workspace().rollback_activation()
+    except ContextCanonError:
+        pass
+    else:
+        raise AssertionError("Rollback overwrote unknown projection bytes")
+    for entry in receipt.nodes:
+        (checkout / entry.path / "CONTEXT.src.md").write_bytes(store.read(entry.projection))
+    open_workspace().rollback_activation()
     if git(checkout, "status", "--porcelain", "--untracked-files=all"):
         raise AssertionError("Disposable conversion rollback left Git changes")
     for entry in manifest["entries"]:
@@ -200,7 +188,7 @@ def prove_case(corpus, case, root):
         ):
             raise AssertionError("Disposable rollback changed committed bytes")
     verify(source, case["commit"])
-    print(f"{name}: {len(roots)} typed Nodes, sealed bindings, compatibility projection, exact oracle comparison, direct edit and rollback verified",
+    print(f"{name}: {len(roots)} typed Nodes, durable receipt/reopen, sealed bindings, exact oracle comparison, revision-checked/direct edits and rollback verified",
           flush=True)
 
 
