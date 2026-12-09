@@ -112,3 +112,38 @@ contextcanon typed --manifest loaded.json --scope example register-resources nod
 ```
 
 Accept the returned exact review reference using the existing `typed accept` command. No production migration, publication, propagation or merge. Next: reviewed coordinated acceptance for diamond updates and typed Resource move/reconcile using the existing closure/identity safeguards; complete legacy/onboarding seams, then I3.
+
+
+## I2 coordinated acceptance and reviewed Resource relocation checkpoint
+
+Exact code head `3929c4be08b8f93a50331e94e72f1bb384c598fa`, [CI 48425701519](https://github.com/SomeSunlight/context-canon/actions/runs/48425701519): both jobs green. 42 typed/graph/domain tests on Linux and Windows (two new coordinated acceptance tests and six new Resource tests), six generic Dependency Core and eight Snapshot Engine tests on both platforms, six capture tests, all five frozen corpus cases/25 Nodes, real isolated #158 adoption green. Superseded group-only CI 48424994682 was cancelled, not passing evidence. General tests workflow 48425701487 was still in progress at checkpoint; full exact-head final gate remains mandatory.
+
+### Coordinated direct pin vector
+
+- `typed_acceptance.py` accepts a deterministic v2 review vector of at least two distinct direct provider identities for **one** consumer. The existing v1 singleton receipt remains readable and uses the same preview, decision chain, historical provider version checks, pending marker, recovery/cancel and commit path. Packages, exact bindings and presentation evidence are sealed from one declared observation; candidate vector sorted by logical provider identity. Build only the complete prospective composition, not invalid intermediate pin states. Change the consumer authority once and bump its version once.
+- Shared `DomainCommands.review_group` and CLI `typed review-group` take repeated authorized local provider paths and/or explicit external candidate inputs. The compatible local Diamond, input-order determinism, stale/duplicate rejection, same-file atomic transition, interruption/cancel/resume, mixed v1/v2 replay and actual CLI/API equivalence are verified. Mixed local/external vector inputs are supported by the same implementation; dedicated mixed-vector transport regression remains to be added.
+- Real conflict test retains refusal of either singleton change while the other Parent still references the old shared ancestor. Both compatible Parent updates together succeed, preserve one deduplicated effective Rule and leave other Nodes' artifacts unchanged. No global propagation, multi-consumer atomic transaction, or implied artifact compliance.
+
+```sh
+contextcanon typed --manifest loaded.json --scope example review-group nodes/child --provider nodes/parent-a --provider nodes/parent-b --expected-sha256 SHA --expected-size BYTES
+```
+
+Accept the exact returned review using the existing `typed accept` command.
+
+### Reviewed Resource relocation
+
+- `compiler.py` reuses its existing file-overrides seam, now with explicit absent-file overrides and lazy byte access, so the real compiler sees old/new prospective files without creating or deleting either path. All existing frozen oracle comparisons remain unchanged.
+- `typed_resources.py` requires the complete explicitly authorized disposable repository Node scope, an exact source byte revision, canonical same-file-type paths, same physical Context owner, absent destination and stable Resource IDs for every affected authored reference. Reject unregistered references, redirection, incomplete scope, collisions, closure changes and unrelated Node artifact changes. Reuse existing relative Markdown closure and inbound Markdown link checks. Rewrite all affected typed locators, not generated or legacy authority. Other Markdown inbound links are advisory as observed at review time, never rewritten.
+- Seal all exact authority revisions, Resource bytes, before/after compiler fingerprints, proposed locators, identities, diffs and inbound-link report. Review is read-only with respect to project files. Apply checks exact evidence and current preconditions. A separate durable pending marker blocks build, authoring, acceptance and migration rollback while the Resource/file and multiple authority writes are in transition. Use non-clobbering hardlink staging, verify before/after bytes and actual final compilation; retain immutable attempt/outcome evidence. Recovery can resume or cancel; unknown bytes or changed reviewed observations fail closed. Cooperative filesystem boundary, not protection against hostile concurrent writers or whole-system power-loss guarantee. Hardlinks must be supported; no cross-volume fallback.
+- Explicit reconciliation of an external rename is supported **when the exact move review was sealed before the rename**. It validates old absent/new exact and updates the locators. Cancelling such reconciliation preserves the externally renamed file and restores the prior unresolved locator state; cancelling a normal move restores original file/authority bytes. Historical baseline discovery for a rename already made without prior review and candidate search/status still require integration. Cross-Node physical rehome and automatic ordinary Markdown rewrite remain unsupported. Inbound links are not automatically repaired.
+- Six focused tests use a real Git fixture with two semantic owners of one Resource, relative linked document, ordinary inbound README, and a third consumer with its retained accepted package. Verify deterministic review, both stable IDs, both locator changes, unchanged consumer package, reviewed external rename, closure/collision/stale/incomplete scope refusal, injected multi-owner partial write, pending guard/cancel/resume, refusal to overwrite unknown bytes. Windows and Linux green.
+
+```sh
+contextcanon typed --manifest loaded.json --scope example review-resource-move docs/old.md docs/new.md --expected-sha256 RESOURCE_SHA --expected-size RESOURCE_BYTES
+contextcanon typed --manifest loaded.json --scope example apply-resource-move --review-sha256 REVIEW_SHA --review-size REVIEW_BYTES
+contextcanon typed --manifest loaded.json --scope example apply-resource-move --review-sha256 REVIEW_SHA --review-size REVIEW_BYTES --reconcile
+contextcanon typed --manifest loaded.json --scope example recover-resource-move
+contextcanon typed --manifest loaded.json --scope example cancel-resource-move
+```
+
+Next: explicit typed Git discovery/fetch using existing transport, historical Resource status/reconciliation and remaining legacy/onboarding seams. Full fresh onboarding and productive publication/cutover remain I6 gates. I2 remains active. No live project mutation, publication, release or merge.
