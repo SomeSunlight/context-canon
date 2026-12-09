@@ -7,7 +7,7 @@ import os
 import posixpath
 from pathlib import Path
 import re
-from typing import Mapping, TYPE_CHECKING
+from typing import Callable, Mapping, TYPE_CHECKING
 
 from .links import local_markdown_targets, markdown_link_target
 from .model import CompiledNode, CompiledPackage, PackageDependency, ParentRef, Rule, RuleChange, RuleModification, RuleRemoval, SourceRef, Topic, TopicTarget
@@ -67,12 +67,16 @@ class Compiler:
         *,
         legacy_carriers: bool | None = None,
         node_authorities: Mapping[Path, NodeAuthority] | None = None,
+        package_resolver: Callable | None = None,
         source_overrides: dict[Path, str] | None = None,
         file_overrides: dict[Path, bytes] | None = None,
         package_overrides: dict[tuple[Path, str], tuple[CompiledPackage, dict[str, bytes]]] | None = None,
     ):
         self.repo_root = repo_root.resolve()
         self._legacy_carriers = legacy_carriers
+        if package_resolver is not None and (node_authorities is None or package_overrides):
+            raise ContextCanonError("Sealed resolution requires typed input and no package overrides")
+        self._package_resolver = package_resolver
         # Explicit closed input mode. An empty typed map is not legacy mode.
         self._node_authorities = None if node_authorities is None else {
             path.resolve(): node for path, node in node_authorities.items()
@@ -344,7 +348,7 @@ class Compiler:
     def _load_pinned_dependency(
         self,
         node_root: Path,
-        dependency: SourceRef | ParentRef,
+        dependency: SourceRef | ParentRef | PackageDependency,
         *,
         relation: str,
     ) -> tuple[CompiledPackage, dict[str, bytes]]:
@@ -354,7 +358,11 @@ class Compiler:
             )
 
         override = self._package_overrides.get((node_root.resolve(), package_key(dependency)))
-        if override is not None:
+        if self._package_resolver is not None:
+            package, files = self._package_resolver(node_root, dependency)
+            exported_paths = {file.path for file in exported_resource_files(package)}
+            resources = {path: content for path, content in files.items() if path in exported_paths}
+        elif override is not None:
             package, supplied_resources = override
             exported_paths = {file.path for file in exported_resource_files(package)}
             resources = {path: content for path, content in supplied_resources.items() if path in exported_paths}
