@@ -882,6 +882,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     from .graph_cli import add_graph_parser, handle_graph_args
     add_graph_parser(sub)
+    from .domain_cli import add_domain_parser, handle_domain_args
+    add_domain_parser(sub)
     version_parser = sub.add_parser("version", help="inspect the executable version and optionally check GitHub")
     version_sub = version_parser.add_subparsers(dest="version_command", required=True)
     version_check_parser = version_sub.add_parser("check", help="check installed commit against a GitHub branch (network; read-only)")
@@ -1378,6 +1380,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "graph":
             return handle_graph_args(args)
+        if args.command == "typed":
+            return handle_domain_args(args)
         if args.command == "version":
             from .version_check import check_remote_version
             result = check_remote_version(branch=args.branch)
