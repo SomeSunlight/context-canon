@@ -5,7 +5,7 @@ explicit; a filter cannot discover, accept, mutate or broaden authorized data.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Iterable
 
 from .context_graph import ContextProjection, current_selection, observe_workspace
@@ -52,16 +52,32 @@ class QueryScope:
 
 class ApplicationObservation:
     def __init__(self, projections: Iterable[ContextProjection], *,
-                 unavailable: Iterable[Coverage] = ()):
+                 unavailable: Iterable[Coverage] = (), aliases=()):
         projections = tuple(projections)
         unavailable = tuple(unavailable)
         if any(c.availability == Availability.KNOWN for c in unavailable):
             raise GraphError("Unavailable scope cannot claim known coverage")
         self.coverage = tuple(sorted(
             (*[p.coverage for p in projections], *unavailable), key=lambda c: c.scope))
+        # Explicit per-scope shorthand registration. No heuristic Node-name
+        # abbreviation or collapse of multiple logical/accepted occurrences.
+        declared = {c.scope for c in self.coverage}
+        by_identity = {}
+        for scope, alias, identity in aliases:
+            if scope not in declared or not isinstance(identity, ObjectId):
+                raise GraphError("Alias registration outside declared scope or invalid identity")
+            if not isinstance(alias, str) or not alias or alias != alias.strip() or any(ord(c) < 32 for c in alias):
+                raise GraphError("Invalid explicit alias")
+            by_identity.setdefault((scope, identity), set()).add(alias)
+        def decorated(v):
+            extra = by_identity.get((v.identity.scope, v.identity.object), ())
+            return replace(v, aliases=tuple(dict.fromkeys((*v.aliases, *sorted(extra)))))
         self._graph = DependencyGraph(
-            (v for p in projections for v in p.vertices),
+            (decorated(v) for p in projections for v in p.vertices),
             (e for p in projections for e in p.edges), self.coverage)
+        self._alias_targets = tuple(sorted((scope, alias, identity.address)
+                                           for (scope, identity), names in by_identity.items()
+                                           for alias in names))
         self._details = {o: d for p in projections for o, d in p.details.items()}
         self._current = frozenset(o for p in projections for o in p.current)
         self._scopes = frozenset(c.scope for c in self.coverage)
@@ -69,14 +85,14 @@ class ApplicationObservation:
             raise GraphError("No explicitly declared application scope")
 
     @classmethod
-    def load(cls, workspaces, *, unavailable=()):
+    def load(cls, workspaces, *, unavailable=(), aliases=()):
         """Explicit scope->workspace input; fail closed on a failed observation.
 
         Do not silently drop failed workspaces. The caller may explicitly
         supply unavailable coverage for a scope not observed in this cycle.
         """
         return cls((observe_workspace(scope, w) for scope, w in sorted(workspaces.items())),
-                   unavailable=unavailable)
+                   unavailable=unavailable, aliases=aliases)
 
     def all_loaded(self) -> QueryScope:
         return QueryScope(self._scopes)
@@ -126,7 +142,10 @@ class ApplicationObservation:
         return self._response(scope, view,
                               status="unknown" if not matches else
                               "unique" if len(matches) == 1 else "ambiguous",
-                              nodes=[_vertex(v, self._details[v.identity]) for v in matches])
+                              nodes=[_vertex(v, self._details[v.identity]) for v in matches],
+                              declared_alias_targets=[{"scope": s, "object": identity}
+                                  for s, alias, identity in self._alias_targets
+                                  if s in scope.loaded and alias == address_or_alias])
 
     def detail(self, scope: QueryScope, address: str):
         view = self._view(scope)
