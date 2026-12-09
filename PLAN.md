@@ -17,7 +17,9 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 
 I0 complete: [corpus and comparison contract](plans/issue-144-mvr-corpus.md), six capture regressions, all five exact cases and frozen report assertions green ([run 48349015541](https://github.com/SomeSunlight/context-canon/actions/runs/48349015541), code head `1594fdc`). Four accepted projects: 19 Nodes, 169 verified packages, zero drift; #158 expected five differences only. Existing 514-test legacy suite and generated-output check green on first I0 head. Explicit gaps are covered by retained focused fixtures or later gates. Draft integration PR #159.
 
-Current action: I1 — start the production Snapshot Engine's local immutable byte-object storage and validation seam; then typed authoring/conversion and compilation vertical proof. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
+I1 checkpoint: local immutable Snapshot Engine and exact Context package adapter implemented. [I1 contract and evidence](plans/issue-144-snapshot-engine.md). Eight storage tests green on Linux and Windows; 211 real package locations (456 unique byte objects) sealed and restored byte-exactly with full independent legacy semantics and binding checks on `51b92cc` ([CI 48350003616](https://github.com/SomeSunlight/context-canon/actions/runs/48350003616)). No live authority switch.
+
+Current action: I1 — implement typed human-owned Node model, deterministic converter and independent typed-input compilation proof. Preserve all existing semantics, report legacy loss/ambiguity, demonstrate direct edits and recovery before I2. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
 
 ## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
 
