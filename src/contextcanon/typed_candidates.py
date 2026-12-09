@@ -151,7 +151,9 @@ def read_external_candidate(repo, node, source_id, candidate):
         paths = [f["path"] for f in manifest["files"]]
     except (ValueError, TypeError, KeyError) as exc:
         raise TypedNodeError("Invalid candidate package manifest") from exc
-    if PACKAGE_MANIFEST_PATH in paths or len(paths) != len(set(paths)):
+    if (not all(isinstance(p, str) and (p in {"CONTEXT.md", ".context/resource-origins.json"}
+                or p.startswith("CONTEXT/")) for p in paths)
+            or len(paths) != len(set(paths))):
         raise TypedNodeError("Invalid candidate package file list")
     files = {PACKAGE_MANIFEST_PATH: raw, **{path: read(path) for path in paths}}
     package = load_package_files(files)
