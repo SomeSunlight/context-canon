@@ -6,7 +6,6 @@ a remote, accept an unreviewed pin, or publish to a real consumer.
 from dataclasses import replace
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -112,7 +111,9 @@ class TypedExternalCandidateTests(unittest.TestCase):
         self.assertEqual(self.second.package_digest, review["candidate"]["package_digest"])
         self.assertEqual(initial, self.rev())
         # The upstream checkout is no longer available, even at acceptance.
-        shutil.rmtree(self.provider)
+        # Rename rather than delete: Git objects can be read-only on Windows.
+        self.provider.rename(self.base / "offline-provider")
+        self.assertFalse(self.node.exists())
         self.assertEqual("accepted", self.accept(api, review)["status"])
         compiled = self.open().build()[self.consumer]
         self.assertEqual(self.second.package_digest, compiled.source_packages[0].package_digest)
