@@ -6,6 +6,8 @@ Read [`version-provenance-python.md`](version-provenance-python.md) when impleme
 
 For public contributions to third-party GitHub repositories, [`external-github-publication.md`](external-github-publication.md) offers an **optional best practice** for publishing a reviewed issue through an authenticated personal `gh` CLI when a connected GitHub App has no write access. Alternatives remain valid; it is not a mandatory Rule.
 
+Read [`operator-progress.md`](operator-progress.md) when designing or reviewing user-facing operations that can take time. It provides the feedback contract and a portable implementation/test pattern.
+
 The durable normative Rules live one level up in [`../CONTEXT.src.md`](../CONTEXT.src.md). This directory explains how to apply them in practice; it is not a second rule source.
 
 A useful mental model is:

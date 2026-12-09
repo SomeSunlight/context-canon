@@ -5,7 +5,7 @@
 Separate library change, no changes to #144/#149 research branches or consumer repositories. Owner decision 2026-12-09; real origin: [AIW Linux PR #17](https://github.com/SomeSunlight/ai-workstation-linux/pull/17), now merged.
 
 - [x] Record shared rule intent and real reconciliation use case in #157; link #144.
-- [ ] Author concise Development Workflow Rule and practical Topic Resource, with stable identities.
+- [x] Author concise Development Workflow Rule CCW-018 and practical Topic Resource, with stable identities; generated publication pending.
 - [ ] Review authored rule, then generate official package and review local propagation; exact-head check/CI, owner approval before merge.
 - [ ] Retain as real change-management sample: discover actual pinned consumers; separately track normative adoption and artifact compliance/remediation with evidence. Do not blanket-accept or modify consumers; execute via new ContextCanon when ready.
 
