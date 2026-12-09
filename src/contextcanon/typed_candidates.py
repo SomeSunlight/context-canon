@@ -10,9 +10,11 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import subprocess
+import tempfile
 
 from .config import configured_source
-from .git_transport import resolve_git_package_provenance
+from .git_transport import (resolve_git_package_provenance, _clone_location,
+                            _configured_candidate_node_root, _GIT_SHA_RE)
 from .package import PACKAGE_MANIFEST_PATH, load_package_files
 from .snapshot_engine import ObjectRef
 from .typed_nodes import TypedNodeError
@@ -206,3 +208,40 @@ def read_external_candidate(repo, node, source_id, candidate):
                 "manifest": {"sha256": ObjectRef.of(raw).sha256, "size": len(raw)}}
     validate_provenance(node, package, evidence)
     return package, files, evidence
+
+
+
+def discover_external_candidate(repo, node, source_id, discovery_ref=None):
+    """Explicit discovery through the existing transport, not legacy authoring.
+
+    Temporary checkout is discarded only after its exact committed package
+    bytes have been validated. No accepted pin or candidate carrier is written.
+    """
+    policy = candidate_policy(repo, node, source_id)
+    if policy["kind"] == "package":
+        raise TypedNodeError("Configure a Git or local repository for candidate discovery")
+    if policy["kind"] == "local":
+        if discovery_ref is not None:
+            raise TypedNodeError("Discovery ref cannot be used for a configured local repository")
+        location = Path(policy["location"]).expanduser()
+        if not location.is_absolute():
+            location = repo / location
+        root = _configured_candidate_node_root(location, policy["node_path"], source_id)
+        return read_external_candidate(repo, node, source_id, root)
+
+    ref = discovery_ref
+    if ref is None:
+        ref = policy["discovery_ref"]
+        # Legacy exact accepted SHA is not the default discovery branch.
+        if configured_source(repo, source_id) is None and ref and _GIT_SHA_RE.fullmatch(ref):
+            ref = None
+    if not policy["location"] or policy["location"].startswith("-") or (ref and ref.startswith("-")):
+        raise TypedNodeError("Invalid Git discovery location or ref")
+    with tempfile.TemporaryDirectory(prefix="cct-") as temporary:
+        checkout = Path(temporary).resolve() / "r"
+        commit = _clone_location(policy["location"], checkout, ref)
+        root = _configured_candidate_node_root(checkout, policy["node_path"], source_id)
+        package, files, evidence = read_external_candidate(repo, node, source_id, root)
+        if evidence["commit"] != commit or evidence["policy"] != policy:
+            raise TypedNodeError("Candidate commit or transport policy changed during discovery")
+        return package, files, evidence
