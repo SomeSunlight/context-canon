@@ -102,6 +102,12 @@ Details: CONTEXT-format.md
   Why: Operators need a fast trustworthy check during active development without automatic network access, covert updates, or confusing an unchanged release label with the executing code revision.
   <!-- ctx:rule id="CCW-017" -->
 
+### Operator experience
+
+- **Keep operators informed during long-running operations (practical sample for new contextcanon, to be implemented everywhere):** Announce potentially slow user-facing operations before starting them and flush the message immediately. If an operation is still pending after two seconds, provide visible, meaningful status or elapsed-time feedback; repeat at reasonable intervals until completion, failure or cancellation. Prefer actual progress when measurable, never invent percentages or claim success before verification, and preserve quiet/machine-readable output and interactive prompts.
+  Why: An operator must be able to distinguish normal waiting from a stalled application and understand what is happening without inspecting logs or process monitors.
+  <!-- ctx:rule id="CCW-018" -->
+
 ### Human review gate
 
 - **Expand change scope explicitly:** Applicable Context constrains a task; it does not silently expand its writable scope.
@@ -163,3 +169,14 @@ Required:
 - Resource: `docs/filesystem-cleanup.md`
   <!-- ctx:resource id="RESOURCE-CCW-FS-001" -->
 <!-- ctx:topic id="CCW-TOPIC-FILESYSTEM-CLEANUP" -->
+
+
+### Progress feedback for long-running operations
+
+When designing, implementing or reviewing a user-facing action that may block, including startup, network calls, downloads, builds, backup, verification, or shutdown:
+
+Required:
+- Resource: `docs/operator-progress.md`
+  Why: A reusable implementation and verification pattern for immediate stage messages, elapsed-time feedback, cancellation and output contracts.
+  <!-- ctx:resource id="RESOURCE-CCW-OPERATOR-PROGRESS" -->
+<!-- ctx:topic id="CCW-TOPIC-OPERATOR-PROGRESS" -->
