@@ -30,13 +30,13 @@ Current I1 block — typed authoring vertical proof (owner continuation 2026-12-
 
 Current I2 block — Dependency Core and shared Application API (#144):
 
-- [ ] Generic dependency graph: typed stable logical identities vs occurrences, exact edge binding, declared coverage, deterministic bounded traversal and explicit unknown endpoints; graph algorithms independent of Context-specific types.
+- [x] Generic dependency graph: typed stable logical identities vs occurrences, independent endpoint binding baselines, declared coverage, deterministic bounded traversal and explicit unknown endpoints; graph algorithms independent of Context-specific types. `dependency_core.py`, six focused tests green on Linux and Windows at `647fe556c413e711c5732e0c7acc928f7e1e31c6` ([CI 48373080520](https://github.com/SomeSunlight/context-canon/actions/runs/48373080520)); full I1 focused parity rerun also green.
 - [ ] Context adapter projects real typed Nodes, local knowledge, exact accepted Parent/Reference occurrences, Topic targets and Resources; keep containment/navigation separate from normative imports; preserve ambiguity and explicit loaded scope.
 - [ ] Shared headless query API and CLI for scope, search, raw Nodes/Edges, navigation/impact and stable addresses; no GUI-specific authority.
 - [ ] Revision-checked domain authoring, explicit acceptance/review/exception and resource/legacy/onboarding seams; proof of offline closure, conflict and retained exact acceptance.
 - [ ] Automated focused real-corpus and platform evidence; checkpoint before I3.
 
-Current action: I2 — generic Dependency Core first, then Context adapter and shared API/CLI. I1 safety contracts remain in force; live migration, new productive package layout/links and full onboarding/cutover verification remain integration gates. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
+Current action: I2 — project Context adapter from actual typed workspaces and sealed accepted packages, then shared headless API/CLI. Refine exact owner-occurrence membership for Current Context (generic logical owner selection alone is not sufficient across revisions); verify loaded/unknown boundaries, aliases and real-project parity. I1 safety contracts remain in force; live migration, new productive package layout/links and full onboarding/cutover verification remain integration gates. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
 
 ## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
 
