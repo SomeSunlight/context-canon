@@ -16,7 +16,7 @@ from .typed_candidates import candidate_policy, read_external_candidate, validat
 from .snapshot_engine import ObjectRef
 from .snapshot_packages import PackageBinding, seal_package, resolve_package, seal_presentation
 from .typed_nodes import NODE_FILE, NodeAuthority, TypedNodeError
-from .typed_workspace import PackageReceipt, _binding, _bindings, _canonical, _read, _write
+from .typed_workspace import PackageReceipt, RESOURCE_PENDING, _binding, _bindings, _canonical, _read, _write
 from .versioning import minimum_patch_bump
 
 STATE = "acceptance-state.json"
@@ -55,6 +55,8 @@ def _state(w):
 
 
 def require_pristine_activation(w):
+    if _read(w.control / RESOURCE_PENDING) is not None:
+        raise TypedNodeError("Resource move pending; explicit recovery or cancellation required")
     _, state = _state(w)
     if state["head"] is not None or state["pending"] is not None:
         raise TypedNodeError("Reviewed acceptance history exists; explicit decision recovery required before migration rollback")
@@ -193,8 +195,10 @@ def _apply(w, receipt, approved, registrations, review):
     return baseline, updated
 
 
-def accepted_state(w, receipt, *, allow_pending=False, head_override=None):
+def accepted_state(w, receipt, *, allow_pending=False, head_override=None, allow_resource_pending=False):
     """Replay immutable evidence; never infer approval from edited YAML."""
+    if not allow_resource_pending and _read(w.control / RESOURCE_PENDING) is not None:
+        raise TypedNodeError("Resource move pending; explicit recovery or cancellation required")
     _, state = _state(w)
     if state["pending"] is not None and not allow_pending:
         raise TypedNodeError("Acceptance interrupted or pending; run explicit acceptance recovery")
