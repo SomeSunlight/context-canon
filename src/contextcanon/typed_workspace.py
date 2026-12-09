@@ -19,7 +19,7 @@ from typing import Iterable
 from .compiler import Compiler
 from .snapshot_engine import LocalObjectStore, ObjectRef, restore
 from .snapshot_packages import (PackageBinding, SnapshotPackageResolver,
-                                seal_package_directory, resolve_package)
+                                seal_package_directory, resolve_package, seal_presentation)
 from .typed_nodes import NODE_FILE, NodeAuthority, TypedNodeError, convert_legacy
 from .typed_projection import render_legacy_source, MARKER
 from .version_store import accepted_package_path
@@ -125,6 +125,7 @@ class PackageReceipt:
     consumer: str
     binding: PackageBinding
     revision: ObjectRef
+    presentation: ObjectRef
 
 
 @dataclass(frozen=True)
@@ -147,7 +148,8 @@ class ConversionReceipt:
                           for n in raw["nodes"])
             packages = tuple(PackageReceipt(_relative(p["consumer"]),
                                             PackageBinding(**p["binding"]),
-                                            ObjectRef(**p["revision"]))
+                                            ObjectRef(**p["revision"]),
+                                            ObjectRef(**p["presentation"]))
                              for p in raw["packages"])
             result = cls(nodes, packages)
             if result.encode() != content:
@@ -279,6 +281,8 @@ class TypedWorkspace:
     def _resolver(self, receipt: ConversionReceipt) -> SnapshotPackageResolver:
         return SnapshotPackageResolver(self.store, {
             (self._node(p.consumer), p.binding): p.revision for p in receipt.packages
+        }, presentations={
+            (self._node(p.consumer), p.binding): p.presentation for p in receipt.packages
         })
 
     def _compile(self, authorities, receipt):
@@ -292,7 +296,7 @@ class TypedWorkspace:
             if _read(self.control / RECEIPT) is not None or _read(self.control / ACTIVE) is not None:
                 raise TypedNodeError("Conversion already prepared; use explicit recovery/activation")
             self._check_fixture()
-            entries, packages, authorities = [], [], {}
+            entries, registrations, authorities = [], [], {}
             for rel in self.paths:
                 path = self._node(rel)
                 if _read(path / NODE_FILE) is not None:
@@ -323,7 +327,23 @@ class TypedWorkspace:
                     if not carrier.resolve().is_relative_to(self.repo):
                         raise TypedNodeError("Legacy carrier escapes authorized repository")
                     revision = seal_package_directory(self.store, carrier, binding)
-                    packages.append(PackageReceipt(rel, binding, revision))
+                    registrations.append((rel, binding, revision))
+            # A serialized legacy manifest sorts targets, whereas an accepted
+            # local live provider can preserve authored order. Capture the
+            # prior compiler input presentation only during conversion; the
+            # normal typed build below resolves all imports from sealed data.
+            preview = Compiler(self.repo, node_authorities=authorities)
+            observed = {path: preview.compile(path) for path in authorities}
+            packages = []
+            for rel, binding, revision in registrations:
+                node = observed[self._node(rel)]
+                matches = [p for p in (*node.parent_packages, *node.source_packages)
+                           if PackageBinding.of(p) == binding]
+                if len(matches) != 1:
+                    raise TypedNodeError(f"Ambiguous or missing observed binding: {rel}/{binding.node_id}")
+                canonical, _ = resolve_package(self.store, revision, binding)
+                presentation = seal_presentation(self.store, canonical, matches[0])
+                packages.append(PackageReceipt(rel, binding, revision, presentation))
             receipt = ConversionReceipt(tuple(entries), tuple(packages))
             if len({e.node_id for e in entries}) != len(entries):
                 raise TypedNodeError("Duplicate Node identity in conversion")
@@ -357,8 +377,10 @@ class TypedWorkspace:
             receipt = self._receipt()
             active = self._active(receipt, required=False)
             files = self._activation_files(receipt)
-            for package in receipt.packages:
-                resolve_package(self.store, package.revision, package.binding)
+            resolver = self._resolver(receipt)
+            for entry in receipt.nodes:
+                for dep in _bindings(self._initial(entry)):
+                    resolver(self._node(entry.path), dep)
             self._compile({self._node(e.path): self._initial(e) for e in receipt.nodes}, receipt)
             for node, original, typed, projection, current, legacy in files:
                 _write(node / NODE_FILE, current, typed)
