@@ -6,7 +6,8 @@ then checks the caller's full reviewed identity on every resolution.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
+import json
 from typing import Mapping
 from pathlib import Path
 
@@ -50,16 +51,85 @@ def resolve_package(store: LocalObjectStore, revision: ObjectRef,
     return _verified(files, expected), files
 
 
+PRESENTATION_SCHEMA = "contextcanon/package-presentation/v1"
+
+
+def _presentation_bytes(binding, permutations):
+    return (json.dumps({"schema": PRESENTATION_SCHEMA, "binding": asdict(binding),
+                        "target_order": permutations}, ensure_ascii=False, sort_keys=True,
+                       separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def seal_presentation(store: LocalObjectStore, package: CompiledPackage,
+                      observed: CompiledPackage) -> ObjectRef:
+    """Capture only a verified permutation of Topic targets.
+
+    Legacy package manifests canonicalize target order. A live legacy Parent
+    can retain authored order in memory although its exact serialized package
+    has sorted targets. Preserve the actual accepted presentation separately;
+    never relax semantic or byte verification, invent a missing order, or
+    change the original package.
+    """
+    if len(package.topics) != len(observed.topics):
+        raise SnapshotError("Observed package presentation differs from sealed Topics")
+    permutations = []
+    for canonical, presented in zip(package.topics, observed.topics):
+        if replace(presented, targets=canonical.targets) != canonical:
+            raise SnapshotError("Observed package Topic differs from sealed semantics")
+        remaining = list(enumerate(canonical.targets))
+        order = []
+        for target in presented.targets:
+            match = next((i for i, (_, value) in enumerate(remaining) if value == target), None)
+            if match is None:
+                raise SnapshotError("Observed Topic target is not in sealed package")
+            index, _ = remaining.pop(match)
+            order.append(index)
+        if remaining:
+            raise SnapshotError("Observed package presentation omitted a Topic target")
+        permutations.append(order)
+    if replace(observed, topics=package.topics) != package:
+        raise SnapshotError("Observed package differs beyond Topic target presentation")
+    return store.put(_presentation_bytes(PackageBinding.of(package), permutations))
+
+
+def resolve_presentation(store: LocalObjectStore, revision: ObjectRef,
+                         package: CompiledPackage) -> CompiledPackage:
+    """Interpret only exact, complete Topic target permutations of verified bytes."""
+    content = store.read(revision)
+    binding = PackageBinding.of(package)
+    try:
+        raw = json.loads(content)
+        order = raw["target_order"]
+        if (not isinstance(order, list) or len(order) != len(package.topics)
+                or _presentation_bytes(binding, order) != content):
+            raise ValueError("wrong presentation schema, package binding or encoding")
+        topics = []
+        for topic, indices in zip(package.topics, order):
+            if (not isinstance(indices, list) or any(type(i) is not int for i in indices)
+                    or sorted(indices) != list(range(len(topic.targets)))):
+                raise ValueError("target order is not an exact permutation")
+            topics.append(replace(topic, targets=tuple(topic.targets[i] for i in indices)))
+        return replace(package, topics=tuple(topics))
+    except (TypeError, ValueError, KeyError, UnicodeError) as exc:
+        raise SnapshotError(f"Invalid sealed package presentation: {exc}") from exc
+
+
 class SnapshotPackageResolver:
     """Explicit consumer-scoped revision index, not an acceptance mechanism."""
 
     def __init__(self, store: LocalObjectStore,
-                 revisions: Mapping[tuple[Path, PackageBinding], ObjectRef]):
+                 revisions: Mapping[tuple[Path, PackageBinding], ObjectRef], *,
+                 presentations: Mapping[tuple[Path, PackageBinding], ObjectRef] | None = None):
         self.store = store
         self._revisions = {(path.resolve(), binding): revision
                            for (path, binding), revision in revisions.items()}
         if len(self._revisions) != len(revisions):
             raise SnapshotError("Aliased consumer roots in package snapshot index")
+        self._presentations = {(path.resolve(), binding): revision
+                               for (path, binding), revision in (presentations or {}).items()}
+        if (len(self._presentations) != len(presentations or {})
+                or not self._presentations.keys() <= self._revisions.keys()):
+            raise SnapshotError("Invalid consumer-scoped presentation registration")
 
     def __call__(self, consumer: Path, dependency: PackageDependency | SourceRef | ParentRef):
         if dependency.normalized_digest is None or dependency.package_digest is None:
@@ -69,7 +139,11 @@ class SnapshotPackageResolver:
         revision = self._revisions.get((consumer.resolve(), binding))
         if revision is None:
             raise SnapshotError(f"No sealed package revision for consumer {consumer}: {binding.node_id}")
-        return resolve_package(self.store, revision, binding)
+        package, files = resolve_package(self.store, revision, binding)
+        presentation = self._presentations.get((consumer.resolve(), binding))
+        if presentation is not None:
+            package = resolve_presentation(self.store, presentation, package)
+        return package, files
 
 
 def seal_package_directory(store: LocalObjectStore, root: Path,
