@@ -179,6 +179,35 @@ class TypedAcceptanceTests(unittest.TestCase):
                 operation()
         self.assertEqual(b"unrecognized outside edit", target.read_bytes())
 
+    def test_cli_review_and_accept_share_domain_commands(self):
+        import contextlib
+        import io
+        import json
+        from contextcanon.cli import main
+        manifest = self.base / "loaded.json"
+        manifest.write_text(json.dumps({"schema": "contextcanon/loaded-workspaces/v1",
+            "workspaces": [{"scope": "fixture", "repo": "r", "control": "c",
+                            "store": "s", "node_paths": list(self.paths)}],
+            "unavailable": []}), encoding="utf-8")
+        prefix = ["typed", "--manifest", str(manifest), "--scope", "fixture"]
+        self.change_provider()
+        expected = self.rev("reader")
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            self.assertEqual(0, main(prefix + ["review", "reader", "parent",
+                "--expected-sha256", expected.sha256, "--expected-size", str(expected.size),
+                "--consumer-version", "2"]))
+        reviewed = json.loads(stdout.getvalue())
+        self.assertEqual(json.loads(json.dumps(self.review())), reviewed)
+        ref = reviewed["review"]
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0, main(prefix + ["accept", "--review-sha256", ref["sha256"],
+                "--review-size", str(ref["size"]), "--actor", "fixture owner",
+                "--rationale", "Explicit CLI decision"]))
+        self.assertEqual("accepted", json.loads(stdout.getvalue())["status"])
+        self.assertEqual("2", self.open().build()[self.repo / "reader"].metadata.version)
+
     def test_domain_authoring_and_normative_exceptions(self):
         self.api.put_rule("reader", expected=self.rev("reader"), rule_id="NEW", title="New",
                           statement="Do this.", why="Reason.", group="General", create=True)
