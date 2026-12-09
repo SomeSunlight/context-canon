@@ -6,6 +6,7 @@ on:
       - 'scripts/mvr_*'
       - 'tests/test_mvr_corpus.py'
       - 'src/contextcanon/snapshot_engine.py'
+      - 'src/contextcanon/snapshot_packages.py'
       - 'tests/test_snapshot_engine.py'
       - '.github/workflows/issue-144-mvr-corpus.yml'
   workflow_dispatch:
@@ -44,6 +45,10 @@ jobs:
           python -m pip install -e "$RUNNER_TEMP/mvr-legacy"
       - name: Verify published packages and characterize legacy output twice
         run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus"
+      - name: Prove candidate immutable package resolution against the independent oracle
+        env:
+          PYTHONPATH: src
+        run: python -m scripts.mvr_snapshot_parity "$RUNNER_TEMP/mvr-corpus"
       # No raw source, package, or report uploads. Logs contain only summaries.
 
   snapshot-windows:
