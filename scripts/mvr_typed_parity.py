@@ -17,6 +17,8 @@ from contextcanon.outputs import expected_outputs, check_outputs
 from contextcanon.package import compiled_package, export_digest
 from contextcanon.parser import ContextCanonError
 from contextcanon.snapshot_engine import LocalObjectStore, restore
+from contextcanon.snapshot_packages import PackageBinding, SnapshotPackageResolver, seal_package_directory
+from contextcanon.version_store import accepted_package_path
 from contextcanon.typed_nodes import NODE_FILE, NodeAuthority, convert_legacy
 
 from scripts.mvr_corpus import canonical_bytes, checkout_raw, git, verify
@@ -91,6 +93,30 @@ def prove_case(corpus, case, root):
         if len(converted.warnings) > 1:
             print(f"{name}/{path.relative_to(checkout)}: {converted.warnings}", flush=True)
 
+    # Seal each exact consumer binding from the verified existing carrier.
+    # Unpinned local imports use their explicit recovered acceptance identity;
+    # a currently published provider may supply those exact bytes if retained
+    # central storage does not yet contain them. No substitution is allowed.
+    revisions = {}
+    for path, converted in conversions.items():
+        authority = converted.authority
+        sources = (*authority.parents, *(ref for ref in authority.sources if ref.is_pinned),
+                   *authority.accepted_local)
+        for dep in sources:
+            binding = PackageBinding(dep.id, dep.version, dep.normalized_digest, dep.package_digest)
+            carrier = accepted_package_path(path, dep)
+            if not carrier.exists():
+                ref = next((r for r in authority.sources if r.id == dep.id and not r.is_pinned), None)
+                if ref is None:
+                    raise AssertionError(f"Missing pinned package {dep.id}")
+                carrier = (path / ref.locator).resolve()
+                if carrier.name == "CONTEXT.md":
+                    carrier = carrier.parent
+                if not carrier.is_relative_to(checkout):
+                    raise AssertionError("Provider escapes fixture")
+            revisions[path, binding] = seal_package_directory(store, carrier, binding)
+    resolver = SnapshotPackageResolver(store, revisions)
+
     # Explicitly activate only inside this disposable test copy. No dual input.
     for path in roots:
         (path / "CONTEXT.src.md").unlink()
@@ -101,11 +127,13 @@ def prove_case(corpus, case, root):
 
     def build():
         authorities = load()
-        compiler = Compiler(checkout, node_authorities=authorities)
+        compiler = Compiler(checkout, node_authorities=authorities, package_resolver=resolver)
         return {path: compiler.compile(path) for path in roots}
 
     # The parser must not be called as an implicit typed-mode fallback.
-    with patch("contextcanon.compiler.parse_node", side_effect=AssertionError("legacy input read")):
+    with (patch("contextcanon.compiler.parse_node", side_effect=AssertionError("legacy input read")),
+          patch("contextcanon.compiler.accepted_package_path", side_effect=AssertionError("legacy package resolver read")),
+          patch("contextcanon.compiler.load_package", side_effect=AssertionError("legacy compiler package read"))):
         first = build()
         second = build()
         for path in roots:
@@ -158,7 +186,7 @@ def prove_case(corpus, case, root):
         ):
             raise AssertionError("Disposable rollback changed committed bytes")
     verify(source, case["commit"])
-    print(f"{name}: {len(roots)} typed Nodes, exact oracle comparison, direct edit and rollback verified",
+    print(f"{name}: {len(roots)} typed Nodes, sealed bindings, exact oracle comparison, direct edit and rollback verified",
           flush=True)
 
 
