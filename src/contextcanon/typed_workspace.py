@@ -58,8 +58,8 @@ def _relative(value: str) -> str:
         return value
     if (not isinstance(value, str) or not value or "\\" in value or ":" in value
             or "\0" in value or value.startswith("/")
-            or any(p in {"", ".", "..", ".git", ".context", "CONTEXT",
-                         ".contextcanon-handoff"} for p in value.split("/"))
+            or any(p.casefold() in {"", ".", "..", ".git", ".context", "context",
+                                    ".contextcanon-handoff"} for p in value.split("/"))
             or PurePosixPath(value).as_posix() != value):
         raise TypedNodeError(f"Invalid authorized Node path: {value!r}")
     return value
@@ -86,6 +86,8 @@ def _write(path: Path, expected: bytes | None, content: bytes) -> None:
             raise TypedNodeError("Staged workspace file verification failed")
         if _read(path) != expected:
             raise TypedNodeError(f"Stale workspace revision: {path}")
+        if expected is not None:
+            os.chmod(stage, stat.S_IMODE(path.stat().st_mode))
         if expected is None:
             os.link(stage, path)
         else:
@@ -219,7 +221,10 @@ class TypedWorkspace:
     def _check_fixture(self):
         # Legacy resolution is authorized only inside this disposable repository.
         # Reject redirects before using its existing parser/package loader.
-        for directory, dirs, files in os.walk(self.repo, followlinks=False):
+        def failed(exc):
+            raise TypedNodeError(f"Cannot inspect authorized fixture: {exc}") from exc
+
+        for directory, dirs, files in os.walk(self.repo, followlinks=False, onerror=failed):
             root = Path(directory)
             if root == self.repo and ".git" in dirs:
                 dirs.remove(".git")
