@@ -1,5 +1,16 @@
 # Plan
 
+## Close vision research and prepare architecture approval — #144 / #149 (2026-12-09)
+
+Owner accepts latest Vision Preview as sufficient and explicitly requests integration into main after normal verification. No production implementation or final architecture approval yet. Consolidate #147/#148/#150 into one coherent research review; preserve previous trials, no additional demo functionality. #158 remains a separate unaccepted real adoption/CLI regression sample. Writable scope: PLAN/STATE, research docs/priority/glossary, candidate GUI draft and its references, isolated trial test/CI fixes only; no production runtime or generated accepted packages.
+
+- [x] Verify current heads, accepted Context and workflow, review latest owner feedback and identify actual CI failures.
+- [ ] Consolidate thematic architecture, priority evidence and explicit owner decisions/questions; capture final UX findings and MVR breadth.
+- [ ] Resolve mechanical trial verification without publishing GUI candidate; integrate priority documents; retarget combined PR to main.
+- [ ] Exact-head full CI; merge only on green and owner authorization; reconcile accepted baseline and retire superseded PRs.
+- [ ] Obtain explicit final architecture/scope approval before Incremental Track implementation.
+
+
 ## Active Vision Preview — #149 (2026-12-07)
 
 **Seventh owner review:** Owner completed Phase 1 review on 2026-12-07; no final architecture approval. Phase 2 self-hosting first slice now available in Library → ContextCanon Framework Development. Accepted package evidence at `5224bc17636c59209a23d62147bd1197baf2a9fd`, research documents at `2a5f849471bf56f4d38cc26f2a98ac5b50f8ea2f`, actual Issues #143/#144/#149/#151–156. Distinguish actual GitHub state from readiness; parent/dependency design links are proposed, not external truth. Gateway Topic routes to Framework Development, whose two accepted Parents are verified against frozen manifests. GUI is a draft, other responsibilities remain design areas pending owner review. Quiet information disclosure replaces question marks in status help. Dedicated previous-head browser smoke green; new-head browser verification pending. No production changes, publication, migration or merge. See [self-hosting evidence](plans/issue-156-self-hosting-fixture.md). Next: owner explores self-hosting, then refine candidate boundaries, scoped work/decision/history projections and portable handoff; qualify immutable real-project regression fixtures before MVR.
