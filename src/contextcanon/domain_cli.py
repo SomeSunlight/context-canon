@@ -94,7 +94,7 @@ def handle_domain_args(args):
     try:
         print("Validating authorized typed workspace and exact operation scope...",
               file=sys.stderr, flush=True)
-        workspaces, _ = load_workspaces(args.manifest)
+        workspaces, _, _ = load_workspaces(args.manifest)
         if args.scope not in workspaces:
             raise TypedNodeError("Operation scope is not an explicitly authorized loaded workspace")
         api = DomainCommands(workspaces[args.scope])
