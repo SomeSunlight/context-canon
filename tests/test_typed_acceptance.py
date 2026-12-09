@@ -28,7 +28,7 @@ class TypedAcceptanceTests(unittest.TestCase):
         for root in (self.repo, self.control, self.store):
             root.mkdir()
         (self.repo / ".git").mkdir()
-        self.paths = ("parent", "ref", "reader", "other")
+        self.paths = ("parent", "ref", "reader", "other", "diamond")
         inputs = {
             "parent": source("p", "Parent", "P"),
             "ref": source("r", "Reference", "R"),
@@ -36,6 +36,8 @@ class TypedAcceptanceTests(unittest.TestCase):
                              edge("Parent", "../parent", "p") + "\n\n"
                              + edge("Reference", "../ref", "r", "reference")),
             "other": source("o", "Other", "O", edge("Parent", "../parent", "p")),
+            "diamond": source("d", "Diamond", "D", edge("Reader", "../reader", "b") + "\n\n"
+                              + edge("Other", "../other", "o")),
         }
         for rel, content in inputs.items():
             root = self.repo / rel
@@ -115,6 +117,23 @@ class TypedAcceptanceTests(unittest.TestCase):
             statement="Edited local rule.", why="Reason.", group="General")
         self.assertEqual(self.rev("reader"), ObjectRef(**result["replacement"]))
         self.assertEqual("Edited local rule.", self.open().build()[self.repo / "reader"].local_rules[0].statement)
+
+    def test_diamond_conflict_rejects_partial_acceptance_without_pin_changes(self):
+        from contextcanon.parser import ContextCanonError
+        self.change_provider()
+        old_diamond = self.raw("diamond")
+        old_compiled = artifact_files(self.before[self.repo / "diamond"])
+        reviewed = self.review()
+        self.accept(reviewed)
+        state_before = (self.control / STATE).read_bytes()
+        with self.assertRaisesRegex(ContextCanonError, "multiple composition paths|conflicting inherited Rule"):
+            self.api.review("diamond", "reader", expected=self.rev("diamond"),
+                            consumer_version="2")
+        self.assertEqual(state_before, (self.control / STATE).read_bytes())
+        self.assertEqual(old_diamond, self.raw("diamond"))
+        self.assertEqual(old_compiled, artifact_files(self.open().build()[self.repo / "diamond"]))
+        # The same shared normative origin is deduplicated, never chosen by order.
+        self.assertEqual(1, sum(r.id == "P" for r in self.open().build()[self.repo / "diamond"].inherited_rules))
 
     def test_stale_review_and_version_reuse_refused(self):
         self.change_provider(version="1")
