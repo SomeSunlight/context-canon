@@ -117,7 +117,7 @@ class NodeAuthority:
 
     def parsed(self, node_root: Path, repo_root: Path) -> ParsedNode:
         self.validate()
-        return ParsedNode(root=node_root, repo_root=repo_root,
+        return ParsedNode(root=node_root.resolve(), repo_root=repo_root.resolve(),
                           metadata=self.metadata, sources=self.sources,
                           rules=self.rules, topics=self.topics, parents=self.parents,
                           changes=self.changes, overview=self.overview,
