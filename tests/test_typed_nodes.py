@@ -49,7 +49,7 @@ class TypedNodeTests(unittest.TestCase):
 
     def test_reuses_real_legacy_fixture_with_override_remove_and_resources(self):
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
+            base = Path(tmp).resolve()
             repo = base / "repo"
             repo.mkdir()
             (repo / ".git").mkdir()
@@ -109,7 +109,7 @@ class TypedNodeTests(unittest.TestCase):
 
     def test_generated_compatibility_view_and_unrepresentable_edit(self):
         with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
+            repo = Path(tmp).resolve()
             node = minimal()
             content = render_legacy_source(node)
             self.assertTrue(content.startswith(MARKER.encode()))
@@ -122,7 +122,7 @@ class TypedNodeTests(unittest.TestCase):
     def test_snapshot_resolver_scope_and_corruption_fail_closed(self):
         from contextcanon.model import PackageDependency
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            root = Path(tmp).resolve()
             repo = root / "repo"
             repo.mkdir()
             store_path = root / "sealed"
@@ -149,7 +149,7 @@ class TypedNodeTests(unittest.TestCase):
 
     def test_no_implicit_fallback_even_with_legacy_file(self):
         with tempfile.TemporaryDirectory() as tmp:
-            repo = Path(tmp)
+            repo = Path(tmp).resolve()
             (repo / "CONTEXT.src.md").write_text(GATEWAY, encoding="utf-8")
             with self.assertRaisesRegex(ContextCanonError, "No typed Node authority"):
                 Compiler(repo, node_authorities={}).compile(repo)
