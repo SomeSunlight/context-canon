@@ -77,10 +77,11 @@ def main() -> None:
         expected = case.get("expected_node_paths")
         if expected is not None and sorted(info["live_nodes"]) != sorted(expected):
             raise ValueError(f"{case['id']}: discovered live Nodes differ from pinned inventory")
-        if case["role"] == "accepted-self-hosting" and info["drift"]:
-            raise ValueError("Accepted baseline's compiler does not reproduce its own output")
-        # Consumer releases may predate the legacy oracle. Their observed
-        # drift is recorded, not silently fixed or misreported as parity.
+        if info["drift"] != case["expected_drift"]:
+            raise ValueError(f"{case['id']}: published output drift differs from frozen oracle")
+        if info["report_sha256"] != case["expected_oracle_report_sha256"]:
+            raise ValueError(f"{case['id']}: semantic/byte report differs from frozen oracle")
+        # Candidate drift is deliberately expected and never repaired here.
         path = output / (case["id"] + ".oracle.json")
         if path.exists():
             raise ValueError("Refusing to overwrite existing oracle report")
