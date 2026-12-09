@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 from .application_api import ApplicationObservation
-from .dependency_core import Availability, Coverage, Direction, GraphError
+from .dependency_core import Availability, Coverage, Direction, GraphError, ObjectId
 from .parser import ContextCanonError
 from .snapshot_engine import LocalObjectStore
 from .typed_workspace import TypedWorkspace
@@ -31,10 +31,12 @@ def load_workspaces(manifest: Path):
     """
     manifest = manifest.resolve(strict=True)
     raw = json.loads(manifest.read_text(encoding="utf-8"), object_pairs_hook=_mapping)
-    if (not isinstance(raw, dict) or set(raw) != {"schema", "workspaces", "unavailable"}
+    if (not isinstance(raw, dict) or not {"schema", "workspaces", "unavailable"} <= raw.keys()
+            or not raw.keys() <= {"schema", "workspaces", "unavailable", "aliases"}
             or raw["schema"] != MANIFEST_SCHEMA
             or not isinstance(raw["workspaces"], list)
-            or not isinstance(raw["unavailable"], list)):
+            or not isinstance(raw["unavailable"], list)
+            or not isinstance(raw.get("aliases", []), list)):
         raise GraphError("Invalid explicit loaded-workspaces manifest")
     workspaces = {}
     unavailable = []
@@ -71,12 +73,19 @@ def load_workspaces(manifest: Path):
         claim(u["scope"])
         unavailable.append(Coverage(u["scope"], Availability(u["availability"]),
                                     reason=u["reason"]))
-    return workspaces, tuple(unavailable)
+    aliases = []
+    for entry in raw.get("aliases", []):
+        if (not isinstance(entry, dict) or set(entry) != {"scope", "alias", "object"}
+                or not isinstance(entry["scope"], str) or entry["scope"] not in seen
+                or not isinstance(entry["alias"], str)):
+            raise GraphError("Invalid explicit scope alias declaration")
+        aliases.append((entry["scope"], entry["alias"], ObjectId.parse(entry["object"])))
+    return workspaces, tuple(unavailable), tuple(aliases)
 
 
 def load_observation(manifest: Path):
-    workspaces, unavailable = load_workspaces(manifest)
-    return ApplicationObservation.load(workspaces, unavailable=unavailable)
+    workspaces, unavailable, aliases = load_workspaces(manifest)
+    return ApplicationObservation.load(workspaces, unavailable=unavailable, aliases=aliases)
 
 
 def add_graph_parser(sub):
