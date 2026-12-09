@@ -19,6 +19,13 @@ I0 complete: [corpus and comparison contract](plans/issue-144-mvr-corpus.md), si
 
 I1 checkpoint: local immutable Snapshot Engine and exact Context package adapter implemented. [I1 contract and evidence](plans/issue-144-snapshot-engine.md). Eight storage tests green on Linux and Windows; 211 real package locations (456 unique byte objects) sealed and restored byte-exactly with full independent legacy semantics and binding checks on `51b92cc` ([CI 48350003616](https://github.com/SomeSunlight/context-canon/actions/runs/48350003616)). No live authority switch.
 
+Current I1 block — typed authoring vertical proof (owner continuation 2026-12-09; #144):
+
+- [ ] Introduce strict versioned YAML Node input and deterministic legacy converter, preserve exact original bytes in the Snapshot Engine and record conversion limitations.
+- [ ] Decouple the compiler and Context Node target rendering from Markdown input through a closed typed input seam; no implicit fallback.
+- [ ] Compare every frozen case against the independent oracle after removing the legacy authoring files from disposable copies; prove direct YAML editing, exact bindings and rollback/recovery in that isolated scope.
+- [ ] Record focused CI evidence and outstanding compatibility/activation gates before advancing.
+
 Current action: I1 — implement typed human-owned Node model, deterministic converter and independent typed-input compilation proof. Preserve all existing semantics, report legacy loss/ambiguity, demonstrate direct edits and recovery before I2. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
 
 ## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
