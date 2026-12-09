@@ -1,6 +1,14 @@
 # Current State
 
-## Current focus — research closure and architecture review (2026-12-09)
+## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
+
+Accepted main is `0eaaa94366105c2612a75a3036026abdc9945d25` (owner squash of #150). All three exact-head PR workflows passed at `a8b39b3ec7b54767c8910ff71275d4bf56c157c7`. #147 and #148 closed unmerged; original research heads `7258e5f9be3f347e5133d1eb1505fcd2a24afdf3` and `ffbb7d81ef6b6cb511f2b0343e4dffabe66281d7` remain provenance. Historical preview failures below are superseded by the green final head.
+
+Owner explicitly approved the consolidated architecture, full MVR scope, Q1–Q4, headless reconciliation §5A and project-local Incremental Track. Active review branch: `integration/144-mvr`; [PLAN](PLAN.md) owns the execution checklist and exit gate. I0 is the first implementation block; no production engine change or corpus parity proof yet. #146 remains a separate reusable workflow proposal. #157 / draft #158 remain unpublished and must not propagate to consumers. #143 and #151–155 remain implementation references; #144 is the umbrella for MVR. Existing manual PLAN/STATE remain authoritative until explicit cutover.
+
+Direct Git checkout in this chat runtime is unavailable (DNS/network); GitHub connector writes are possible. Actual repository verification needs isolated GitHub CI or a separate authorized checkout. No live migration, consumer writes, release, publication or automatic merge.
+
+## Historical research closure and architecture review (2026-12-09)
 
 **Latest owner decision:** Q1–Q4 explicitly accepted. Owner asks how change management remains current with GUI closed or only some Nodes loaded. Proposed [headless reconciliation contract §5A](plans/issue-144-architecture.md#5a-headless-reconciliation-independent-of-the-gui-owner-question-proposed-operational-contract): processing scope independent of personal GUI scope; shared headless cycle, local observation and explicit remote refresh, optional scheduler, durable findings and consistent GUI/CLI/Markdown projections; accepted Context unchanged until explicit acceptance. Unknown coverage and freshness explicit. No mandatory daemon or GUI dependency, no implied universal remote freshness or automatic publication. Add GUI-closed and partial-workspace regression to #158. Architecture choices accepted; operational refinement and implementation start remain distinct. At exact head `a5d6ed245f253ab65d703d37ecf08bc44c0d0b92` [Vision CI](https://github.com/SomeSunlight/context-canon/actions/runs/48337617130) and [repository CI](https://github.com/SomeSunlight/context-canon/actions/runs/48337617176) passed. [Older trial CI](https://github.com/SomeSunlight/context-canon/actions/runs/48337617157) reached the form but timed out on a hidden ARIA virtualized option; correct locator to actual visible option, retain full test and verification. No merge until new exact head green.
 
