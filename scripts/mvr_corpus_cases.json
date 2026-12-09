@@ -22,7 +22,9 @@
       "expected_package_manifests": 42,
       "fixture_paths": [
         "examples/onboarding/hello-world-extended"
-      ]
+      ],
+      "expected_tree": "6e55d499b5f5e8fde948d39a947844e16ebf0197",
+      "expected_manifest_sha256": "e44cf491bf10ab1aa120f824bd1eb555b97ed54b70e3ef7001f34a374d62a283"
     },
     {
       "id": "llama-dispatcher",
@@ -35,7 +37,9 @@
         "defaults",
         "src"
       ],
-      "expected_package_manifests": 22
+      "expected_package_manifests": 22,
+      "expected_tree": "7cab2742aa9e32635ba30a9aa47a7c86768d9d29",
+      "expected_manifest_sha256": "eec4e8183e3241a86e55a66682c45578812846db9a02707d219a9be7b686971e"
     },
     {
       "id": "ai-workstation",
@@ -54,7 +58,9 @@
         "compose/goose",
         "compose/open-webui"
       ],
-      "expected_package_manifests": 101
+      "expected_package_manifests": 101,
+      "expected_tree": "a5462ca8252a9e7b61fc0491bf077ecc317f91ee",
+      "expected_manifest_sha256": "7fdb188d7d48414ddb1a20512d561dfa958c44d9600c10f5ba4dda240ce3ff96"
     },
     {
       "id": "ai-workstation-linux",
@@ -65,7 +71,9 @@
       "expected_node_paths": [
         "."
       ],
-      "expected_package_manifests": 4
+      "expected_package_manifests": 4,
+      "expected_tree": "85f92a073930282f2d45991c160a60628149d0c7",
+      "expected_manifest_sha256": "9ab1e8e94ddbcc67800308f27d4869a49090b4f2b1d6c72e747dd717799e8b78"
     },
     {
       "id": "operator-progress-candidate",
@@ -73,7 +81,11 @@
       "commit": "527a823c491246053addacfa30e68da7d48397e5",
       "role": "unaccepted-candidate",
       "issue": 157,
-      "pull_request": 158
+      "pull_request": 158,
+      "expected_tree": "3261ecc62397da2edfd72279690acd2649371d26",
+      "expected_manifest_sha256": "0aa73e7ddb7d8f1eb402cf03ca432def03a3e7355a3f579d03675f69dd25fec9",
+      "expected_tracked_entries": 820,
+      "expected_package_manifests": 42
     }
   ]
 }
