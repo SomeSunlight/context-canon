@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Mapping
+from pathlib import Path
 
-from .model import CompiledPackage
-from .package import load_package_files
+from .model import CompiledPackage, PackageDependency, ParentRef, SourceRef
+from .package import load_package_files, PACKAGE_MANIFEST_PATH, load_package
 from .snapshot_engine import LocalObjectStore, ObjectRef, SnapshotError, capture, restore
 
 
@@ -47,3 +48,36 @@ def resolve_package(store: LocalObjectStore, revision: ObjectRef,
     """Resolve exactly the supplied snapshot and binding, never a substitute."""
     files = restore(store, revision)
     return _verified(files, expected), files
+
+
+class SnapshotPackageResolver:
+    """Explicit consumer-scoped revision index, not an acceptance mechanism."""
+
+    def __init__(self, store: LocalObjectStore,
+                 revisions: Mapping[tuple[Path, PackageBinding], ObjectRef]):
+        self.store = store
+        self._revisions = {(path.resolve(), binding): revision
+                           for (path, binding), revision in revisions.items()}
+        if len(self._revisions) != len(revisions):
+            raise SnapshotError("Aliased consumer roots in package snapshot index")
+
+    def __call__(self, consumer: Path, dependency: PackageDependency | SourceRef | ParentRef):
+        if dependency.normalized_digest is None or dependency.package_digest is None:
+            raise SnapshotError("Snapshot resolution requires an exact dependency binding")
+        binding = PackageBinding(dependency.id, dependency.version,
+                                 dependency.normalized_digest, dependency.package_digest)
+        revision = self._revisions.get((consumer.resolve(), binding))
+        if revision is None:
+            raise SnapshotError(f"No sealed package revision for consumer {consumer}: {binding.node_id}")
+        return resolve_package(self.store, revision, binding)
+
+
+def seal_package_directory(store: LocalObjectStore, root: Path,
+                           binding: PackageBinding) -> ObjectRef:
+    """Capture an existing exact package without publishing or accepting it."""
+    package = load_package(root)
+    if PackageBinding.of(package) != binding:
+        raise SnapshotError("Package directory does not match required binding")
+    files = {path: (root / path).read_bytes()
+             for path in (PACKAGE_MANIFEST_PATH, *(f.path for f in package.files))}
+    return seal_package(store, files, binding)
