@@ -245,7 +245,10 @@ def _finish(w, receipt, marker, raw, *, cancel=False):
                            "review": asdict(ref), "mode": marker["mode"], "status": outcome})
     record = w.store.put(evidence)
     path = w.control / ("resource-move-" + record.sha256 + ".json")
-    _write(path, _read(path), evidence)
+    existing = _read(path)
+    if existing not in (None, evidence):
+        raise TypedNodeError("Resource move outcome evidence collision")
+    _write(path, existing, evidence)
     _remove(w.control / RESOURCE_PENDING, raw)
     return {"status": outcome, "review": asdict(ref), "evidence": asdict(record),
             "old": review["old"], "new": review["new"],
