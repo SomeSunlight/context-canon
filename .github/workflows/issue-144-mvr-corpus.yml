@@ -72,6 +72,7 @@ jobs:
         run: |
           python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance -v
           python -m scripts.mvr_typed_parity "$RUNNER_TEMP/mvr-corpus"
+          python -m scripts.mvr_acceptance_parity "$RUNNER_TEMP/mvr-corpus"
       # No raw source, package, or report uploads. Logs contain only summaries.
 
   snapshot-windows:
