@@ -43,6 +43,7 @@ def add_domain_parser(sub):
     topic.add_argument("--condition", required=True)
     topic.add_argument("--targets", type=Path, required=True, help="explicit JSON array of typed Topic targets")
 
+    node_command("register-resources", "register missing local Resource identities")
     version = node_command("version", "set explicit Node version")
     version.add_argument("version")
 
@@ -121,6 +122,8 @@ def handle_domain_args(args):
                 result = api.put_topic(args.node, expected=expected, topic_id=args.id,
                                        title=args.title, condition=args.condition,
                                        targets=_targets(args.targets), create=args.create)
+            elif op == "register-resources":
+                result = api.register_resources(args.node, expected=expected)
             elif op == "version":
                 result = api.set_version(args.node, expected=expected, version=args.version)
             elif op == "exception":
