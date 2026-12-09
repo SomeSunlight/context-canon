@@ -66,7 +66,9 @@ class ApplicationObservation:
         for scope, alias, identity in aliases:
             if scope not in declared or not isinstance(identity, ObjectId):
                 raise GraphError("Alias registration outside declared scope or invalid identity")
-            if not isinstance(alias, str) or not alias or alias != alias.strip() or any(ord(c) < 32 for c in alias):
+            if (not isinstance(alias, str) or not alias or alias != alias.strip()
+                    or any(ord(c) < 32 or ord(c) == 127 for c in alias)
+                    or alias.startswith(("cc:", "occ:", "edge:"))):
                 raise GraphError("Invalid explicit alias")
             by_identity.setdefault((scope, identity), set()).add(alias)
         def decorated(v):
@@ -139,13 +141,17 @@ class ApplicationObservation:
     def lookup(self, scope: QueryScope, address_or_alias: str):
         view = self._view(scope)
         matches = view.lookup(address_or_alias)
-        return self._response(scope, view,
-                              status="unknown" if not matches else
-                              "unique" if len(matches) == 1 else "ambiguous",
+        observed = {(v.identity.scope, v.identity.object.address) for v in matches}
+        declared = {(s, identity) for s, alias, identity in self._alias_targets
+                    if s in scope.loaded and alias == address_or_alias
+                    and (scope.current is None or (s, identity) in observed)}
+        status = ("ambiguous" if len(matches) > 1 or len(observed | declared) > 1
+                  else "unique" if matches else "unknown")
+        return self._response(scope, view, status=status,
                               nodes=[_vertex(v, self._details[v.identity]) for v in matches],
-                              declared_alias_targets=[{"scope": s, "object": identity}
-                                  for s, alias, identity in self._alias_targets
-                                  if s in scope.loaded and alias == address_or_alias])
+                              declared_alias_targets=[{"scope": s, "object": identity,
+                                                       "observed": (s, identity) in observed}
+                                                      for s, identity in sorted(declared)])
 
     def detail(self, scope: QueryScope, address: str):
         view = self._view(scope)
