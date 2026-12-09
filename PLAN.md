@@ -7,7 +7,8 @@ Owner accepts latest Vision Preview as sufficient and explicitly requests integr
 - [x] Verify current heads, accepted Context and workflow, review latest owner feedback and identify actual CI failures.
 - [x] Consolidate thematic architecture, priority evidence and explicit owner decisions/questions; capture final UX findings and MVR breadth. [Current architecture review](plans/issue-144-architecture.md).
 - [x] Author mechanical corrections: scope older Playwright Add rule locator, rename GUI candidate outside automatic build discovery, restore main trigger for Vision CI; integrate #148 priority/practitioner docs and expanded glossary. Verification pending.
-- [ ] Retarget combined PR to main and confirm all mechanical corrections with CI.
+- [x] Retarget combined PR #150 to main (preserve #147/#148 as source evidence).
+- [ ] Confirm all mechanical corrections with full exact-head CI.
 - [ ] Exact-head full CI; merge only on green and owner authorization; reconcile accepted baseline and retire superseded PRs.
 - [ ] Obtain explicit final architecture/scope approval before Incremental Track implementation.
 
