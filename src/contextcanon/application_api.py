@@ -1,0 +1,187 @@
+"""I2 shared, headless read API. GUI/CLI/HTTP adapters consume this contract.
+
+An application observation is immutable-by-interface. Loading/refresh is
+explicit; a filter cannot discover, accept, mutate or broaden authorized data.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from typing import Iterable
+
+from .context_graph import ContextProjection, current_selection, observe_workspace
+from .dependency_core import (
+    Availability, Coverage, DependencyGraph, Direction, GraphError, ObjectId,
+    OccurrenceId, Selection,
+)
+
+SCHEMA = "contextcanon/graph-query/v1"
+
+
+def _vertex(v, detail):
+    return {
+        "address": v.identity.address,
+        "object": v.identity.object.address,
+        "kind": v.identity.object.kind,
+        "scope": v.identity.scope,
+        "revision": v.identity.revision,
+        "slot": v.identity.slot,
+        "label": v.label,
+        "availability": v.availability.value,
+        "owner": v.owner.address if v.owner else None,
+        "owner_occurrence": v.owner_occurrence.address if v.owner_occurrence else None,
+        "locator": v.locator,
+        "aliases": list(v.aliases),
+        "role": detail.role,
+    }
+
+
+def _edge(e):
+    return {
+        "address": e.address, "scope": e.scope, "kind": e.kind,
+        "source": e.source.address, "target": e.target.address,
+        "binding": asdict(e.binding) if e.binding else None,
+    }
+
+
+@dataclass(frozen=True)
+class QueryScope:
+    """An independent scope selection, not a view/filter or authorization."""
+    loaded: frozenset[str]
+    current: OccurrenceId | None = None
+
+
+class ApplicationObservation:
+    def __init__(self, projections: Iterable[ContextProjection], *,
+                 unavailable: Iterable[Coverage] = ()):
+        projections = tuple(projections)
+        unavailable = tuple(unavailable)
+        if any(c.availability == Availability.KNOWN for c in unavailable):
+            raise GraphError("Unavailable scope cannot claim known coverage")
+        self.coverage = tuple(sorted(
+            (*[p.coverage for p in projections], *unavailable), key=lambda c: c.scope))
+        self._graph = DependencyGraph(
+            (v for p in projections for v in p.vertices),
+            (e for p in projections for e in p.edges), self.coverage)
+        self._details = {o: d for p in projections for o, d in p.details.items()}
+        self._current = frozenset(o for p in projections for o in p.current)
+        self._scopes = frozenset(c.scope for c in self.coverage)
+        if not self._scopes:
+            raise GraphError("No explicitly declared application scope")
+
+    @classmethod
+    def load(cls, workspaces, *, unavailable=()):
+        """Explicit scope->workspace input; fail closed on a failed observation.
+
+        Do not silently drop failed workspaces. The caller may explicitly
+        supply unavailable coverage for a scope not observed in this cycle.
+        """
+        return cls((observe_workspace(scope, w) for scope, w in sorted(workspaces.items())),
+                   unavailable=unavailable)
+
+    def all_loaded(self) -> QueryScope:
+        return QueryScope(self._scopes)
+
+    def current_context(self, address: str) -> QueryScope:
+        occurrence = OccurrenceId.parse(address)
+        if occurrence not in self._current:
+            raise GraphError("Current Context must be an exact observed authored occurrence")
+        return QueryScope(frozenset((occurrence.scope,)), occurrence)
+
+    def _view(self, scope: QueryScope):
+        if not isinstance(scope, QueryScope) or not scope.loaded <= self._scopes:
+            raise GraphError("Query scope exceeds authorized observation")
+        if scope.current is not None:
+            if scope.current not in self._current or scope.loaded != {scope.current.scope}:
+                raise GraphError("Invalid exact Current Context selection")
+            return self._graph.select(current_selection(scope.current))
+        return self._graph.select(Selection(scope.loaded))
+
+    def _response(self, scope, view, **data):
+        return {"schema": SCHEMA,
+                "scope": {"loaded": sorted(scope.loaded),
+                          "current": scope.current.address if scope.current else None},
+                "coverage": [asdict(c) for c in view.coverage],
+                **data}
+
+    def contexts(self, scope: QueryScope):
+        view = self._view(scope)
+        return self._response(scope, view, nodes=[
+            _vertex(v, self._details[v.identity]) for v in view.vertices()
+            if v.identity in self._current])
+
+    def nodes(self, scope: QueryScope, *, kinds=None, roles=None):
+        view = self._view(scope)
+        return self._response(scope, view, nodes=[
+            _vertex(v, self._details[v.identity]) for v in view.vertices(kinds=kinds)
+            if roles is None or self._details[v.identity].role in roles])
+
+    def edges(self, scope: QueryScope, *, kinds=None, incident=False):
+        view = self._view(scope)
+        return self._response(scope, view, edges=[
+            _edge(e) for e in view.edges(kinds=kinds, incident=incident)])
+
+    def lookup(self, scope: QueryScope, address_or_alias: str):
+        view = self._view(scope)
+        matches = view.lookup(address_or_alias)
+        return self._response(scope, view,
+                              status="unknown" if not matches else
+                              "unique" if len(matches) == 1 else "ambiguous",
+                              nodes=[_vertex(v, self._details[v.identity]) for v in matches])
+
+    def detail(self, scope: QueryScope, address: str):
+        view = self._view(scope)
+        occurrence = OccurrenceId.parse(address)
+        matches = [v for v in view.lookup(address) if v.identity == occurrence]
+        if len(matches) != 1:
+            raise GraphError("Exact occurrence is not in selected observation")
+        v = matches[0]
+        detail = self._details[occurrence]
+        return self._response(scope, view, node=_vertex(v, detail), detail=detail.data())
+
+    def search(self, scope: QueryScope, text: str, *, kinds=None, limit=100):
+        """Search visible labels, aliases, locators and element text."""
+        if type(limit) is not int or limit < 1 or not isinstance(text, str):
+            raise GraphError("Invalid search text or limit")
+        view = self._view(scope)
+        needle = text.strip().casefold()
+        matches = []
+        for v in view.vertices(kinds=kinds):
+            d = self._details[v.identity]
+            values = (v.label, v.identity.address, v.identity.object.address,
+                      v.identity.object.local_id, v.locator or "", *v.aliases,
+                      d.payload.decode("utf-8"))
+            if any(needle in value.casefold() for value in values):
+                matches.append(_vertex(v, d))
+                if len(matches) > limit:
+                    break
+        return self._response(scope, view, nodes=matches[:limit],
+                              truncated=len(matches) > limit)
+
+    def navigate(self, scope: QueryScope, start: str, *, direction: Direction,
+                 kinds=None, max_depth=20, max_nodes=1000, max_edges=5000):
+        view = self._view(scope)
+        walk = view.traverse(OccurrenceId.parse(start), direction=direction,
+                             kinds=kinds, max_depth=max_depth,
+                             max_nodes=max_nodes, max_edges=max_edges)
+        return self._response(
+            scope, view, visits=[{"address": v.identity.address, "depth": v.depth,
+                                  "via_edge": v.via_edge} for v in walk.visits],
+            edges=[_edge(e) for e in walk.edges],
+            boundaries=[{"edge": b.edge, "endpoint": b.endpoint.address,
+                         "reason": b.reason.value} for b in walk.boundaries],
+            truncated=walk.truncated, complete=walk.complete)
+
+    def consumers(self, scope: QueryScope, object_address: str):
+        """Known direct consumers across exact accepted occurrences of one ID.
+
+        Not transitive impact, global discovery, applicability or compliance.
+        The accepted revision is returned for each consumer independently.
+        """
+        view = self._view(scope)
+        identity = ObjectId.parse(object_address)
+        matching = {v.identity for v in view.occurrences(identity)}
+        return self._response(scope, view,
+                              edges=[_edge(e) for e in view.edges(
+                                  kinds=frozenset(("parent", "reference")))
+                                     if e.target in matching],
+                              completeness="declared-observation-only")
