@@ -29,6 +29,7 @@ LEGACY = "CONTEXT.src.md"
 RECEIPT = "conversion.json"
 ACTIVE = "active.json"
 LOCK = "workspace.lock"
+RESOURCE_PENDING = "resource-move.pending.json"
 
 
 def _canonical(value):
@@ -285,9 +286,9 @@ class TypedWorkspace:
             (self._node(p.consumer), p.binding): p.presentation for p in receipt.packages
         })
 
-    def _compile(self, authorities, receipt):
+    def _compile(self, authorities, receipt, *, file_overrides=None):
         compiler = Compiler(self.repo, node_authorities=authorities,
-                            package_resolver=self._resolver(receipt))
+                            package_resolver=self._resolver(receipt), file_overrides=file_overrides)
         return {p: compiler.compile(p) for p in authorities}
 
     def prepare(self) -> ConversionReceipt:
@@ -408,6 +409,8 @@ class TypedWorkspace:
 
     def _load(self, receipt, approved=None):
         self._active(receipt)
+        if _read(self.control / RESOURCE_PENDING) is not None:
+            raise TypedNodeError("Resource move pending; explicit recovery or cancellation required")
         if approved is None:
             from .typed_acceptance import accepted_state
             approved, _ = accepted_state(self, receipt)
