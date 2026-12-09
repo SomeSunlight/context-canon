@@ -12,6 +12,8 @@ on:
       - 'src/contextcanon/compiler.py'
       - 'src/contextcanon/render.py'
       - 'tests/test_typed_*.py'
+      - 'src/contextcanon/dependency_core.py'
+      - 'tests/test_dependency_core.py'
       - '.github/workflows/issue-144-mvr-corpus.yml'
   workflow_dispatch:
 
@@ -40,6 +42,10 @@ jobs:
         env:
           PYTHONPATH: src
         run: python -m unittest tests.test_snapshot_engine -v
+      - name: I2 generic Dependency Core contract
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_dependency_core -v
       - name: Acquire and verify exact public Git objects
         run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus" --capture-only
       - name: Install pinned independent legacy oracle
@@ -82,3 +88,7 @@ jobs:
         env:
           PYTHONPATH: src
         run: python -m unittest tests.test_typed_nodes tests.test_typed_workspace -v
+      - name: I2 generic Dependency Core contract (Windows)
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_dependency_core -v
