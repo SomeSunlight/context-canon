@@ -135,6 +135,93 @@ class TypedAcceptanceTests(unittest.TestCase):
         # The same shared normative origin is deduplicated, never chosen by order.
         self.assertEqual(1, sum(r.id == "P" for r in self.open().build()[self.repo / "diamond"].inherited_rules))
 
+    def prepare_compatible_diamond(self):
+        self.change_provider()
+        self.accept(self.review())
+        self.accept(self.api.review("other", "parent", expected=self.rev("other"),
+                                    consumer_version="2"))
+
+    def test_coordinated_diamond_review_recovery_and_history(self):
+        from contextcanon.parser import ContextCanonError
+        self.prepare_compatible_diamond()
+        old = self.raw("diamond")
+        old_artifacts = {p: artifact_files(c) for p, c in self.open().build().items()}
+        state = (self.control / STATE).read_bytes()
+        for provider in ("reader", "other"):
+            with self.assertRaisesRegex(ContextCanonError, "multiple composition paths|conflicting inherited Rule"):
+                self.api.review("diamond", provider, expected=self.rev("diamond"), consumer_version="2")
+        with self.assertRaisesRegex(TypedNodeError, "Duplicate coordinated"):
+            self.api.review_group("diamond", ("reader", "reader"),
+                                  expected=self.rev("diamond"), consumer_version="2")
+        def review(providers):
+            return self.api.review_group("diamond", providers,
+                                         expected=self.rev("diamond"), consumer_version="2")
+        reviewed = review(("reader", "other"))
+        self.assertEqual(reviewed, review(("other", "reader")))
+        self.assertEqual(2, len(reviewed["candidates"]))
+        self.assertEqual(old, self.raw("diamond"))
+        self.assertEqual(state, (self.control / STATE).read_bytes())
+        # Same durable pending protocol as a single-pin review.
+        real_write = typed_acceptance._write
+        def fail_commit(path, expected, content):
+            if path.name == NODE_FILE:
+                raise OSError("interruption before authority commit")
+            return real_write(path, expected, content)
+        with patch("contextcanon.typed_acceptance._write", side_effect=fail_commit):
+            with self.assertRaises(OSError):
+                self.accept(reviewed)
+        self.assertEqual(old, self.raw("diamond"))
+        with self.assertRaisesRegex(TypedNodeError, "pending"):
+            self.open().build()
+        self.assertEqual("cancelled", DomainCommands(self.open()).cancel()["status"])
+        self.assertEqual(state, (self.control / STATE).read_bytes())
+        with patch("contextcanon.typed_acceptance._write", side_effect=fail_commit):
+            with self.assertRaises(OSError):
+                self.accept(reviewed)
+        result = DomainCommands(self.open()).recover()
+        self.assertEqual(2, len(result["bindings"]))
+        current = self.open().build()
+        rules = [r for r in current[self.repo / "diamond"].inherited_rules if r.id == "P"]
+        self.assertEqual(1, len(rules))
+        self.assertEqual("Changed provider wording.", rules[0].statement)
+        for p in current:
+            if p != self.repo / "diamond":
+                self.assertEqual(old_artifacts[p], artifact_files(current[p]))
+        self.assertEqual("2", current[self.repo / "diamond"].metadata.version)
+        # Group history and later singleton decisions replay together.
+        self.change_provider("ref", "2", "Reference change.")
+        self.accept(self.review("ref", "3"))
+        self.assertEqual("2", self.open().build()[self.repo / "diamond"].metadata.version)
+
+    def test_group_review_cli_and_stale_vector(self):
+        import contextlib
+        import io
+        import json
+        from contextcanon.cli import main
+        self.prepare_compatible_diamond()
+        expected = self.rev("diamond")
+        manifest = self.base / "loaded.json"
+        manifest.write_text(json.dumps({"schema": "contextcanon/loaded-workspaces/v1",
+            "workspaces": [{"scope": "fixture", "repo": "r", "control": "c",
+                            "store": "s", "node_paths": list(self.paths)}],
+            "unavailable": []}), encoding="utf-8")
+        args = ["typed", "--manifest", str(manifest), "--scope", "fixture", "review-group",
+                "diamond", "--provider", "reader", "--provider", "other",
+                "--expected-sha256", expected.sha256, "--expected-size", str(expected.size),
+                "--consumer-version", "2"]
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            result = main(args)
+        self.assertEqual(0, result, stderr.getvalue())
+        reviewed = json.loads(stdout.getvalue())
+        expected_review = self.api.review_group("diamond", ("other", "reader"),
+                                                 expected=expected, consumer_version="2")
+        self.assertEqual(json.loads(json.dumps(expected_review)), reviewed)
+        self.change_provider("reader", "3", "Changed local consumer wording.")
+        with self.assertRaisesRegex(TypedNodeError, "Stale review"):
+            self.accept(reviewed)
+        self.assertEqual(expected, self.rev("diamond"))
+
     def test_stale_review_and_version_reuse_refused(self):
         self.change_provider(version="1")
         with self.assertRaisesRegex(TypedNodeError, "reused"):
