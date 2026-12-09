@@ -6,6 +6,7 @@ occurrences. A logical ID is never silently resolved to its latest revision.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
@@ -138,7 +139,8 @@ class _Builder:
             self.edge("contains" if role != "inherited" else "effective",
                       carrier, item)
             members[identity] = item
-            for index, target in enumerate(topic.targets):
+            target_counts = Counter()
+            for target in topic.targets:
                 if target.kind == "resource":
                     origin = origins.get(target.locator)
                     # Registered IDs are stable. Unregistered paths have only
@@ -172,8 +174,15 @@ class _Builder:
                             target_id, owner, _slot(carrier.object.address, carrier.slot, "navigation", target_id.address,
                                                    target.locator),
                             target.target_node_name or target.locator, target.locator)
-                self.edge("requires" if target.intent == "required" else "optional",
-                          item, target_occ, key=str(index))
+                relation = "requires" if target.intent == "required" else "optional"
+                # Distinct targets are identified independently of authored
+                # ordering. Parallel identical endpoint/intent occurrences
+                # are a multiset; no artificial identity for indistinguishable
+                # duplicates. Registered Resource moves preserve their ID.
+                key = (relation, target_occ.object, target_occ.slot)
+                duplicate = target_counts[key]
+                target_counts[key] += 1
+                self.edge(relation, item, target_occ, key=str(duplicate))
         return members
 
     def package(self, consumer, package, relationship, locator):
