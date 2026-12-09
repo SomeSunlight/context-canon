@@ -6,7 +6,7 @@ Owner explicitly authorizes the full MVR in [the consolidated architecture](plan
 
 Writable scope: project-local planning, tests and fixture tooling, production modules and UI needed by I0–I6, associated documentation and isolated test infrastructure. Do not edit consumer repositories, accepted reusable packages, live data or release artifacts. Ordinary engineering decisions delegated; escalate material architecture/semantic deviation, functional loss, scope expansion, incompatible contracts, security/data risk or failed acceptance. Focused automated checks and immediate durable checkpoints per coherent block; no mandatory intermediate owner adoption. Exit: coherent RC with demonstrated acceptance, normal owner review and exact-head complete merge gate (including zero generated drift); no automatic merge, release, migration or pilot.
 
-- [ ] Complete narrow post-merge reconciliation (STATE, approval wording, PR/Issue status; retain all evidence).
+- [x] Complete narrow post-merge reconciliation (STATE, approval wording, PR/Issue status; retain all evidence). #147/#148 branches verified, #150 exact head retained by `archive/150-vision-preview` after its original branch disappeared; research-only #149/#156 closed. #144 and #143/#146/#151–155/#157 remain open.
 - [ ] I0 — freeze immutable real corpus: exact commits and complete tracked bytes, manifest/ID/pin and Resource coverage, old compiler/CLI/onboarding oracle, repeatability, offline runs, explicit gaps. Start with fixture inventory and executable capture; no real project mutation.
 - [ ] I1 — Snapshot Engine, authoritative typed storage and deterministic converter/compile vertical proof; preserve IDs and exact bindings, report ambiguity/loss, compare effective semantics and specified bytes, independent new-authority edit/rebuild, corruption and rollback.
 - [ ] I2 — Dependency Core, shared Application API and CLI; safe scope, offline closure, authoring, review/acceptance/exception operations, stable human addresses, full legacy/onboarding seams.
@@ -15,7 +15,7 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 - [ ] I5 — Work/continuity/knowledge evolution: native and external Issue authority, Decisions, grouped work, Plan/State/History, portable handoffs, review/evidence, Source/Interpretation, Process Guidance and Learning; restricted human/Copilot workflow.
 - [ ] I6 — Integrate, verify fresh onboarding and real-project parity, safety/privacy/recovery, Windows/Linux, no dual authority, full exact-head CI, coherent RC and owner review; pilot only by explicit owner approval.
 
-Current action: finish baseline closure, then implement I0. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
+Current action: I0 — implement exact local Git snapshot capture and qualification tooling, with pinned real cases and focused tests. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
 
 ## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
 
