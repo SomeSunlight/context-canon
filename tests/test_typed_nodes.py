@@ -9,9 +9,11 @@ from contextcanon.compiler import Compiler, discover_nodes
 from contextcanon.model import NodeMetadata, Rule
 from contextcanon.outputs import write_outputs
 from contextcanon.package import artifact_files, compiled_package
-from contextcanon.parser import ContextCanonError
-from contextcanon.snapshot_engine import LocalObjectStore, restore
+from contextcanon.parser import ContextCanonError, parse_node
+from contextcanon.snapshot_engine import LocalObjectStore, SnapshotError, restore
+from contextcanon.snapshot_packages import PackageBinding, SnapshotPackageResolver, seal_package
 from contextcanon.typed_nodes import NodeAuthority, TypedNodeError, convert_legacy
+from contextcanon.typed_projection import MARKER, render_legacy_source
 
 from tests.test_walking_skeleton import GATEWAY, FOUNDATION, DEVELOPMENT, CHANGES
 
@@ -104,6 +106,46 @@ class TypedNodeTests(unittest.TestCase):
                 self.assertNotEqual(expected[provider].package_digest,
                                     fresh.compile(provider).package_digest)
                 self.assertEqual(artifact_files(expected[child]), artifact_files(fresh.compile(child)))
+
+    def test_generated_compatibility_view_and_unrepresentable_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            node = minimal()
+            content = render_legacy_source(node)
+            self.assertTrue(content.startswith(MARKER.encode()))
+            (repo / "CONTEXT.src.md").write_bytes(content)
+            self.assertEqual(node.parsed(repo, repo), parse_node(repo, repo))
+            changed = replace(node, rules=(replace(node.rules[0], statement="Line one\nLine two"),))
+            with self.assertRaisesRegex(TypedNodeError, "single-line"):
+                render_legacy_source(changed)
+
+    def test_snapshot_resolver_scope_and_corruption_fail_closed(self):
+        from contextcanon.model import PackageDependency
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            repo = root / "repo"
+            repo.mkdir()
+            store_path = root / "sealed"
+            store_path.mkdir()
+            store = LocalObjectStore(store_path)
+            authority = minimal()
+            compiled = Compiler(repo, node_authorities={repo: authority}).compile(repo)
+            package = compiled_package(compiled)
+            binding = PackageBinding.of(package)
+            dep = PackageDependency(binding.node_id, "Name", binding.version,
+                                    binding.normalized_digest, binding.package_digest)
+            files = artifact_files(compiled)
+            revision = seal_package(store, files, binding)
+            resolver = SnapshotPackageResolver(store, {(repo, binding): revision})
+            self.assertEqual((package, files), resolver(repo, dep))
+            with self.assertRaisesRegex(SnapshotError, "No sealed package revision"):
+                resolver(root / "another-consumer", dep)
+            with self.assertRaisesRegex(SnapshotError, "No sealed package revision"):
+                resolver(repo, replace(dep, version="other"))
+            manifest = store_path / "objects" / revision.sha256[:2] / revision.sha256[2:]
+            manifest.write_bytes(b"corrupted")
+            with self.assertRaises(SnapshotError):
+                resolver(repo, dep)
 
     def test_no_implicit_fallback_even_with_legacy_file(self):
         with tempfile.TemporaryDirectory() as tmp:
