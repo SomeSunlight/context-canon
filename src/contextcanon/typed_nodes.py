@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass, fields, is_dataclass
 from pathlib import Path, PurePosixPath
 import re
 from types import UnionType
-from typing import Literal, get_args, get_origin, get_type_hints
+from typing import Literal, Union, get_args, get_origin, get_type_hints
 
 import yaml
 
@@ -53,7 +53,7 @@ class _StrictLoader(yaml.SafeLoader):
 def _decode(kind, value, path):
     """Strict structural decoding of existing domain dataclasses; no coercion."""
     origin, args = get_origin(kind), get_args(kind)
-    if origin is UnionType and type(None) in args:
+    if origin in (UnionType, Union) and type(None) in args:
         return None if value is None else _decode(
             next(arg for arg in args if arg is not type(None)), value, path)
     if origin is Literal:
