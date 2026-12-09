@@ -16,6 +16,8 @@ on:
       - 'tests/test_dependency_core.py'
       - 'src/contextcanon/context_graph.py'
       - 'src/contextcanon/application_api.py'
+      - 'src/contextcanon/domain_commands.py'
+      - 'src/contextcanon/domain_cli.py'
       - 'src/contextcanon/graph_cli.py'
       - 'src/contextcanon/cli.py'
       - 'tests/test_context_graph.py'
@@ -68,7 +70,7 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph -v
+          python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance -v
           python -m scripts.mvr_typed_parity "$RUNNER_TEMP/mvr-corpus"
       # No raw source, package, or report uploads. Logs contain only summaries.
 
@@ -92,7 +94,7 @@ jobs:
       - name: I1 typed workspace recovery and authority (Windows)
         env:
           PYTHONPATH: src
-        run: python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph -v
+        run: python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance -v
       - name: I2 generic Dependency Core contract (Windows)
         env:
           PYTHONPATH: src
