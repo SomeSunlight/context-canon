@@ -58,7 +58,7 @@ def main() -> None:
             snapshot = output / case["id"]
             data = freeze(source, snapshot, case["commit"])
             info = summary(data)
-            for key in ("tracked_entries", "package_manifests"):
+            for key in ("tracked_entries", "package_manifests", "tree", "manifest_sha256"):
                 expected = case.get("expected_" + key)
                 if expected is not None and info[key] != expected:
                     raise ValueError(f"{case['id']}: {key} {info[key]} != {expected}")
