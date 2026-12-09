@@ -23,7 +23,7 @@ def _mapping(pairs):
     return result
 
 
-def load_observation(manifest: Path):
+def load_workspaces(manifest: Path):
     """The user explicitly authorizes the roots in this manifest.
 
     Only already-activated isolated typed workspaces are supported at I2.
@@ -71,6 +71,11 @@ def load_observation(manifest: Path):
         claim(u["scope"])
         unavailable.append(Coverage(u["scope"], Availability(u["availability"]),
                                     reason=u["reason"]))
+    return workspaces, tuple(unavailable)
+
+
+def load_observation(manifest: Path):
+    workspaces, unavailable = load_workspaces(manifest)
     return ApplicationObservation.load(workspaces, unavailable=unavailable)
 
 
