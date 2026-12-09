@@ -51,7 +51,10 @@ def test_ux_standard_tree_document_and_rule_form(tmp_path):
             dialog.get_by_label("Title").fill("A new UX rule")
             dialog.get_by_label("Rule", exact=True).fill("Example text, no Markdown grammar.")
             dialog.get_by_text("Binding requirement", exact=True).click()
-            page.get_by_role("option", name="Recommendation").click()
+            # Ant Design virtualizes an invisible ARIA option proxy; click the actual visible option.
+            option = page.locator(".ant-select-dropdown:visible .ant-select-item-option").filter(has_text="Recommendation")
+            expect(option).to_be_visible()
+            option.click()
             dialog.get_by_role("button", name="Apply to sketch").click()
             expect(page.get_by_role("heading", name="A new UX rule", exact=False)).to_be_visible()
             # Standard relationship dialog; inspect only, do not edit existing binding.

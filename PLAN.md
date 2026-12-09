@@ -2,15 +2,17 @@
 
 ## Close vision research and prepare architecture approval — #144 / #149 (2026-12-09)
 
-Owner accepts latest Vision Preview as sufficient and explicitly requests integration into main after normal verification. No production implementation or final architecture approval yet. Consolidate #147/#148/#150 into one coherent research review; preserve previous trials, no additional demo functionality. #158 remains a separate unaccepted real adoption/CLI regression sample. Writable scope: PLAN/STATE, research docs/priority/glossary, candidate GUI draft and its references, isolated trial test/CI fixes only; no production runtime or generated accepted packages.
+Owner accepts latest Vision Preview as sufficient and explicitly requests integration into main after normal verification. No production implementation yet; owner subsequently accepted Q1–Q4, see checkpoints below. Consolidate #147/#148/#150 into one coherent research review; preserve previous trials, no additional demo functionality. #158 remains a separate unaccepted real adoption/CLI regression sample. Writable scope: PLAN/STATE, research docs/priority/glossary, candidate GUI draft and its references, isolated trial test/CI fixes only; no production runtime or generated accepted packages.
 
 - [x] Verify current heads, accepted Context and workflow, review latest owner feedback and identify actual CI failures.
 - [x] Consolidate thematic architecture, priority evidence and explicit owner decisions/questions; capture final UX findings and MVR breadth. [Current architecture review](plans/issue-144-architecture.md).
 - [x] Author mechanical corrections: scope older Playwright Add rule locator, rename GUI candidate outside automatic build discovery, restore main trigger for Vision CI; integrate #148 priority/practitioner docs and expanded glossary. Verification pending.
 - [x] Retarget combined PR #150 to main (preserve #147/#148 as source evidence).
-- [ ] Confirm all mechanical corrections with full exact-head CI.
+- [ ] Confirm all mechanical corrections with full exact-head CI. At a5d6ed2 Vision and repository checks passed, but older UX test timed out on a hidden virtualized option; scope its click to the visible dropdown option, not the ARIA proxy. New exact-head checks required.
 - [ ] Exact-head full CI; merge only on green and owner authorization; reconcile accepted baseline and retire superseded PRs.
-- [ ] Obtain explicit final architecture/scope approval before Incremental Track implementation.
+- [x] Owner explicitly approves Q1–Q4 (storage, acceptance, MVR breadth, Issue authority).
+- [x] Record owner question and proposed GUI-independent reconciliation contract, including headless coverage, Markdown projections and #158 acceptance tests ([architecture §5A](plans/issue-144-architecture.md#5a-headless-reconciliation-independent-of-the-gui-owner-question-proposed-operational-contract)).
+- [ ] Confirm operational refinement and explicitly start Incremental Track after research closure; no implementation yet.
 
 
 ## Historical Vision Preview — #149 (2026-12-07; owner accepted 2026-12-09)
