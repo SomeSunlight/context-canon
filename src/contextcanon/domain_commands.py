@@ -46,6 +46,38 @@ class DomainCommands:
         topics = (*node.topics, topic) if create else tuple(topic if t.id == topic_id else t for t in node.topics)
         return self._write(path, expected, replace(node, topics=topics))
 
+    def register_resources(self, path, *, expected):
+        """Register missing local Resource identities using the existing allocator.
+
+        All occurrences of one authored locator share its already registered
+        ID or one new ID. Never replace an existing identity or publish.
+        """
+        from .resources import _new_resource_id
+        node = self._node(path, expected)
+        ids = {t.locator: t.resource_id for topic in node.topics for t in topic.targets
+               if t.kind == "resource" and t.resource_id is not None}
+        used = set(ids.values())
+        added = []
+        topics = []
+        for topic in node.topics:
+            targets = []
+            for t in topic.targets:
+                if t.kind == "resource" and t.resource_id is None:
+                    identity = ids.get(t.locator)
+                    if identity is None:
+                        identity = _new_resource_id(used)
+                        used.add(identity)
+                        ids[t.locator] = identity
+                        added.append(identity)
+                    t = replace(t, resource_id=identity)
+                targets.append(t)
+            topics.append(replace(topic, targets=tuple(targets)))
+        updated = replace(node, topics=tuple(topics))
+        if updated == node:
+            return {"status": "unchanged", "revision": asdict(expected), "added": []}
+        return {"status": "registered", "added": added,
+                "edit": self._write(path, expected, updated)}
+
     def set_version(self, path, *, expected, version):
         node = self._node(path, expected)
         if not isinstance(version, str) or not version.strip() or version == node.metadata.version:
