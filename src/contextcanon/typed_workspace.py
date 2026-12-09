@@ -431,6 +431,22 @@ class TypedWorkspace:
             receipt = self._receipt()
             return self._load(receipt)
 
+    def observe(self):
+        """One bounded read for shared graph/API projections; no publication.
+
+        Reject authority edits during compilation instead of labeling a mixed
+        observation as current. External Resource edits remain subject to the
+        cooperative filesystem boundary, not a whole-repository transaction.
+        """
+        with self._locked():
+            receipt = self._receipt()
+            authorities, revisions = self._load(receipt)
+            compiled = self._compile(authorities, receipt)
+            _, after = self._load(receipt)
+            if revisions != after:
+                raise TypedNodeError("Authority changed during observation; refresh explicitly")
+            return compiled, revisions
+
     def build(self):
         """Read active typed authority and compile using sealed dependencies only."""
         with self._locked():
