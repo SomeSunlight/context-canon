@@ -77,6 +77,11 @@ def add_domain_parser(sub):
     external.add_argument("candidate", type=Path)
     external.add_argument("--consumer-version")
 
+    discovered = node_command("review-discovered", "explicitly discover and review configured Git/local source")
+    discovered.add_argument("source_id")
+    discovered.add_argument("--ref", help="explicit discovery ref (Git only)")
+    discovered.add_argument("--consumer-version")
+
     group = node_command("review-group", "review compatible direct pin vector for one consumer")
     group.add_argument("--provider", action="append", default=[], help="authorized local provider Node path; repeatable")
     group.add_argument("--external", nargs=2, action="append", default=[], metavar=("SOURCE_ID", "CANDIDATE"),
@@ -166,6 +171,10 @@ def handle_domain_args(args):
             elif op == "review-external":
                 result = api.review_external(args.node, args.source_id, args.candidate,
                                              expected=expected, consumer_version=args.consumer_version)
+            elif op == "review-discovered":
+                print("Discovering candidate through configured transport; no pins will change...", file=sys.stderr, flush=True)
+                result = api.review_discovered(args.node, args.source_id, expected=expected,
+                                               discovery_ref=args.ref, consumer_version=args.consumer_version)
             elif op == "review-group":
                 result = api.review_group(args.node, args.provider, expected=expected,
                                           consumer_version=args.consumer_version,
