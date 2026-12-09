@@ -1,7 +1,7 @@
 name: Issue 149 vision preview
 on:
   pull_request:
-    branches: ['research/144-technology-trial']
+    branches: ['main', 'research/144-technology-trial']
     paths:
       - 'trials/issue-144/vision*'
       - '.github/workflows/issue-149-vision.yml'

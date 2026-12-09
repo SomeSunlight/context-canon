@@ -38,3 +38,7 @@ Complete trees returned without truncation; counts are source-path inventory onl
 - [Technology trial](https://github.com/SomeSunlight/context-canon/actions/runs/47873016324): failure; ambiguous Add rule locator (Linux/Windows).
 - [Repository tests](https://github.com/SomeSunlight/context-canon/actions/runs/47873016335): generated drift failure; unpublished GUI candidate discovered by existing build/check, plus root drift. Windows portability passed. Do not publish/build the candidate merely to make CI green. Resolve trial fixture isolation separately before architecture approval.
 - Integration commit `c74db84849b896db62b3fc9a15ebd28fb5bf3e84`: JS syntax and DOM-stub smoke passed; 884 objects, 503 edges, no missing endpoints; Framework and Issue #156 detail render, two accepted Framework Parents. New head verification must be read from live CI; no claim of green before it completes.
+
+## Final owner review (2026-12-09)
+
+First slice accepted as sufficient, no additional mock history/dependency/handoff work requested. Full functionality belongs in the product, including cross-Context find, scoped decision/issue views and portable continuation. The real project corpus is accepted in principle; qualification is an early engineering coverage exercise, not another preview gate. #157/#158 provides the first real shared-rule/adoption/artifact-reconciliation example for GUI and CLI regression. Keep the candidate unpublished and separate from live rollout. See [consolidated architecture](issue-144-architecture.md).

@@ -1,7 +1,7 @@
 # ContextCanon GUI — candidate Context
 <!-- ctx:node id="36ee5b9e-84c7-4c3c-a774-567e8f46110d" name="ContextCanon GUI" version="0.1.0-draft" -->
 
-<!-- Research candidate only. Not a published or accepted Node; no generated package or active import. -->
+<!-- Research candidate only. The filename CONTEXT.src.candidate.md deliberately excludes it from legacy automatic build discovery. Not a published or accepted Node; no generated package or active import. -->
 
 ## Local Overview
 
@@ -23,6 +23,10 @@ The GUI makes the existing ContextCanon semantics understandable and pleasant to
   Why: The GUI should explain the domain, not display a database.
   <!-- ctx:rule id="CCGUI-003" -->
 
+- **Separate scope from views:** Offer Current Context and All loaded Contexts independently of composable semantic views and Raw Nodes/Raw Edges. Find an Issue or Decision across authorized loaded Contexts without knowing its owner; report incomplete coverage and preserve revision-specific occurrences.
+  Why: The user should not need to know where knowledge lives before looking for it.
+  <!-- ctx:rule id="CCGUI-013" -->
+
 ### Actionable help
 
 - **Explain every actionable state:** Provide a discoverable explanation of the current state, other relevant states and how to move forward, with real prerequisite links and explicit authority or unavailable information.
@@ -36,6 +40,10 @@ The GUI makes the existing ContextCanon semantics understandable and pleasant to
 - **Make explanations secondary:** Use the same quiet information disclosure throughout the interface. Foreground status text; use a restrained state color or point when useful. Do not use question marks or action-menu ellipses as the explanation trigger. Support hover/focus hints, click/keyboard disclosure and readable names; reserve playful illustrations for inside help content.
   Why: The fact matters more than the help, but the help must be discoverable.
   <!-- ctx:rule id="CCGUI-012" -->
+
+- **Explain difficult rules without changing them:** Offer optional plain-language explanations or examples linked to the precise Rule and revision, distinct from its Why and normative statement. Keep the compact export uncluttered.
+  Why: People should understand governing knowledge quickly without weakening its precision or creating a second authority.
+  <!-- ctx:rule id="CCGUI-014" -->
 
 ### Sources and views
 

@@ -44,7 +44,8 @@ def test_ux_standard_tree_document_and_rule_form(tmp_path):
             tree.get_by_text("Dispatcher Code", exact=False).first.click()
             expect(page.get_by_role("heading", name="Dispatcher Code DC")).to_be_visible()
             expect(page.get_by_text("Needs attention", exact=True)).to_be_visible()
-            page.get_by_role("button", name="Add rule").click()
+            # A document can contain multiple Context sections. Target the selected owner.
+            page.get_by_role("heading", name="Dispatcher Code DC", exact=True).locator("..").get_by_role("button", name="Add rule", exact=True).click()
             dialog = page.get_by_role("dialog")
             expect(dialog).to_be_visible()
             dialog.get_by_label("Title").fill("A new UX rule")

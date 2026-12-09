@@ -5,17 +5,18 @@
 Owner accepts latest Vision Preview as sufficient and explicitly requests integration into main after normal verification. No production implementation or final architecture approval yet. Consolidate #147/#148/#150 into one coherent research review; preserve previous trials, no additional demo functionality. #158 remains a separate unaccepted real adoption/CLI regression sample. Writable scope: PLAN/STATE, research docs/priority/glossary, candidate GUI draft and its references, isolated trial test/CI fixes only; no production runtime or generated accepted packages.
 
 - [x] Verify current heads, accepted Context and workflow, review latest owner feedback and identify actual CI failures.
-- [ ] Consolidate thematic architecture, priority evidence and explicit owner decisions/questions; capture final UX findings and MVR breadth.
-- [ ] Resolve mechanical trial verification without publishing GUI candidate; integrate priority documents; retarget combined PR to main.
+- [x] Consolidate thematic architecture, priority evidence and explicit owner decisions/questions; capture final UX findings and MVR breadth. [Current architecture review](plans/issue-144-architecture.md).
+- [x] Author mechanical corrections: scope older Playwright Add rule locator, rename GUI candidate outside automatic build discovery, restore main trigger for Vision CI; integrate #148 priority/practitioner docs and expanded glossary. Verification pending.
+- [ ] Retarget combined PR to main and confirm all mechanical corrections with CI.
 - [ ] Exact-head full CI; merge only on green and owner authorization; reconcile accepted baseline and retire superseded PRs.
 - [ ] Obtain explicit final architecture/scope approval before Incremental Track implementation.
 
 
-## Active Vision Preview — #149 (2026-12-07)
+## Historical Vision Preview — #149 (2026-12-07; owner accepted 2026-12-09)
 
 **Seventh owner review:** Owner completed Phase 1 review on 2026-12-07; no final architecture approval. Phase 2 self-hosting first slice now available in Library → ContextCanon Framework Development. Accepted package evidence at `5224bc17636c59209a23d62147bd1197baf2a9fd`, research documents at `2a5f849471bf56f4d38cc26f2a98ac5b50f8ea2f`, actual Issues #143/#144/#149/#151–156. Distinguish actual GitHub state from readiness; parent/dependency design links are proposed, not external truth. Gateway Topic routes to Framework Development, whose two accepted Parents are verified against frozen manifests. GUI is a draft, other responsibilities remain design areas pending owner review. Quiet information disclosure replaces question marks in status help. Dedicated previous-head browser smoke green; new-head browser verification pending. No production changes, publication, migration or merge. See [self-hosting evidence](plans/issue-156-self-hosting-fixture.md). Next: owner explores self-hosting, then refine candidate boundaries, scoped work/decision/history projections and portable handoff; qualify immutable real-project regression fixtures before MVR.
 
-Sixth review: [GUI Context candidate](plans/vision-contexts/gui/CONTEXT.src.md) and [GUI architecture](plans/vision-contexts/gui/docs/architecture.md), shared descriptive Process Guidance (#155), source/excerpt/interpretation viewer (#143), self-hosting design trial (#156). Consolidate architecture; owner reviews high level before any MVR. Preserve chat-mode and optional Bearly-Light. Next: self-hosting candidate graph, review Context boundaries, actual issue/plan/state/history links, process catalog and source anchor contract. No production nodes or merge.
+Sixth review: [GUI Context candidate](plans/vision-contexts/gui/CONTEXT.src.candidate.md) and [GUI architecture](plans/vision-contexts/gui/docs/architecture.md), shared descriptive Process Guidance (#155), source/excerpt/interpretation viewer (#143), self-hosting design trial (#156). Consolidate architecture; owner reviews high level before any MVR. Preserve chat-mode and optional Bearly-Light. Next: self-hosting candidate graph, review Context boundaries, actual issue/plan/state/history links, process catalog and source anchor contract. No production nodes or merge.
 
 Fifth review: native browser routes, Library / Current Context, personal Workspace source registration and selection, simple contextual relationship details. No duplicate browser chrome. Record open discovery and resolver questions; no runtime or merge.
 
@@ -34,7 +35,7 @@ Disposable stacked experiment from #147 at `7258e5f9be3f347e5133d1eb1505fcd2a24a
 - [ ] Real browser smoke on dedicated #149 CI or owner checkout; browser/layout/clipboard not yet verified. Prior #147 locator issue independent.
 - [ ] Owner explores stacked draft preview and gives feedback before thematic architecture approval; no merge.
 
-## Active UX vision trial — #144 (2026-12-02)
+## Historical UX vision trial — #144 (2026-12-02)
 
 Owner confirmed the technical trial works in practice, including DW#17, and chooses to retain the stack provisionally. **New owner-approved order:** technology trial → disposable UX vision trial → consolidated architecture review / approval → explicitly authorized MVR Incremental Track → conventional RC / pilot. The UX precedes architecture sign-off because it may expose missing domain concepts. No production implementation, migration or automatic merge. Continue PR #147 on the existing review branch. Scope: trial-only UI, fixtures, tests, docs, PLAN/STATE and architecture overview; no production Context changes.
 
