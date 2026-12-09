@@ -5,6 +5,8 @@ on:
     paths:
       - 'scripts/mvr_*'
       - 'tests/test_mvr_corpus.py'
+      - 'src/contextcanon/snapshot_engine.py'
+      - 'tests/test_snapshot_engine.py'
       - '.github/workflows/issue-144-mvr-corpus.yml'
   workflow_dispatch:
 
@@ -29,6 +31,10 @@ jobs:
           python-version: '3.12'
       - name: Focused local capture regressions
         run: python -m unittest tests.test_mvr_corpus -v
+      - name: I1 focused Snapshot Engine contract (candidate source)
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_snapshot_engine -v
       - name: Acquire and verify exact public Git objects
         run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus" --capture-only
       - name: Install pinned independent legacy oracle
@@ -39,3 +45,19 @@ jobs:
       - name: Verify published packages and characterize legacy output twice
         run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus"
       # No raw source, package, or report uploads. Logs contain only summaries.
+
+  snapshot-windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: I1 focused Snapshot Engine contract (Windows)
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_snapshot_engine -v
