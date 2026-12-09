@@ -1,5 +1,63 @@
 # Plan
 
+## Close vision research and prepare architecture approval — #144 / #149 (2026-12-09)
+
+Owner accepts latest Vision Preview as sufficient and explicitly requests integration into main after normal verification. No production implementation yet; owner subsequently accepted Q1–Q4, see checkpoints below. Consolidate #147/#148/#150 into one coherent research review; preserve previous trials, no additional demo functionality. #158 remains a separate unaccepted real adoption/CLI regression sample. Writable scope: PLAN/STATE, research docs/priority/glossary, candidate GUI draft and its references, isolated trial test/CI fixes only; no production runtime or generated accepted packages.
+
+- [x] Verify current heads, accepted Context and workflow, review latest owner feedback and identify actual CI failures.
+- [x] Consolidate thematic architecture, priority evidence and explicit owner decisions/questions; capture final UX findings and MVR breadth. [Current architecture review](plans/issue-144-architecture.md).
+- [x] Author mechanical corrections: scope older Playwright Add rule locator, rename GUI candidate outside automatic build discovery, restore main trigger for Vision CI; integrate #148 priority/practitioner docs and expanded glossary. Verification pending.
+- [x] Retarget combined PR #150 to main (preserve #147/#148 as source evidence).
+- [ ] Confirm all mechanical corrections with full exact-head CI. At a5d6ed2 Vision and repository checks passed, but older UX test timed out on a hidden virtualized option; scope its click to the visible dropdown option, not the ARIA proxy. New exact-head checks required.
+- [ ] Exact-head full CI; merge only on green and owner authorization; reconcile accepted baseline and retire superseded PRs.
+- [x] Owner explicitly approves Q1–Q4 (storage, acceptance, MVR breadth, Issue authority).
+- [x] Record owner question and proposed GUI-independent reconciliation contract, including headless coverage, Markdown projections and #158 acceptance tests ([architecture §5A](plans/issue-144-architecture.md#5a-headless-reconciliation-independent-of-the-gui-owner-question-proposed-operational-contract)).
+- [ ] Confirm operational refinement and explicitly start Incremental Track after research closure; no implementation yet.
+
+
+## Historical Vision Preview — #149 (2026-12-07; owner accepted 2026-12-09)
+
+**Seventh owner review:** Owner completed Phase 1 review on 2026-12-07; no final architecture approval. Phase 2 self-hosting first slice now available in Library → ContextCanon Framework Development. Accepted package evidence at `5224bc17636c59209a23d62147bd1197baf2a9fd`, research documents at `2a5f849471bf56f4d38cc26f2a98ac5b50f8ea2f`, actual Issues #143/#144/#149/#151–156. Distinguish actual GitHub state from readiness; parent/dependency design links are proposed, not external truth. Gateway Topic routes to Framework Development, whose two accepted Parents are verified against frozen manifests. GUI is a draft, other responsibilities remain design areas pending owner review. Quiet information disclosure replaces question marks in status help. Dedicated previous-head browser smoke green; new-head browser verification pending. No production changes, publication, migration or merge. See [self-hosting evidence](plans/issue-156-self-hosting-fixture.md). Next: owner explores self-hosting, then refine candidate boundaries, scoped work/decision/history projections and portable handoff; qualify immutable real-project regression fixtures before MVR.
+
+Sixth review: [GUI Context candidate](plans/vision-contexts/gui/CONTEXT.src.candidate.md) and [GUI architecture](plans/vision-contexts/gui/docs/architecture.md), shared descriptive Process Guidance (#155), source/excerpt/interpretation viewer (#143), self-hosting design trial (#156). Consolidate architecture; owner reviews high level before any MVR. Preserve chat-mode and optional Bearly-Light. Next: self-hosting candidate graph, review Context boundaries, actual issue/plan/state/history links, process catalog and source anchor contract. No production nodes or merge.
+
+Fifth review: native browser routes, Library / Current Context, personal Workspace source registration and selection, simple contextual relationship details. No duplicate browser chrome. Record open discovery and resolver questions; no runtime or merge.
+
+Fourth review: explore Context browser and common application interface; separate locator, revision, identity and trust. No live discovery or production work.
+
+Third review: simplify detail panes and navigation; preserve composable lenses, separate human Issue from optional Agent ticket, distinguish plan/state/archive/log, source changes from consumer updates, linked view from LLM file, decision/lesson next action. Architecture questions tracked under #151–153; no MVR or merge.
+
+Second owner review: main drivers and Bearly coverage checkpoint at start of architecture overview; prioritize cockpit, object-local attention, linked projections, one Issue authority, shared learning and sources. Explore in preview; defer exact external adapter/propagation contracts and final architecture approval. No runtime orchestration or merge.
+
+Disposable stacked experiment from #147 at `7258e5f9be3f347e5133d1eb1505fcd2a24afdf3`; demand #148 at `ffbb7d81ef6b6cb511f2b0343e4dffabe66281d7`. Scope: new files under `trials/issue-144/vision*`, PLAN/STATE and, if connector permits, a standalone #149 browser-check workflow (not the previous trial workflow). Preserve both existing entries, no production or real project writes, no merge. Prefer dependency-free local preview so owner can explore without installing or rebuilding.
+
+- [x] Read issue, current Context, priority allocation and prior trial structure; pin starting heads.
+- [x] Assemble source-backed fixture: all three local source files, 40 unique Rules, four Topics and four resource bodies, exact accepted pins cross-checked, 105 physical paths and three inspected artifacts; standalone DW authoring source not available in fixture.
+- [x] Build composable graph projections and playable task-to-result flow. Independent static entry, same source-backed objects, scoped simulated state, optional diamond and explicit proposals. JavaScript syntax and DOM-stub smoke passed for the first coherent build.
+- [x] Focused connector-side JS syntax/execution and 12 DOM-stub interaction checks; document walkthrough and limitations in [Vision Preview](trials/issue-144/vision-README.md).
+- [ ] Real browser smoke on dedicated #149 CI or owner checkout; browser/layout/clipboard not yet verified. Prior #147 locator issue independent.
+- [ ] Owner explores stacked draft preview and gives feedback before thematic architecture approval; no merge.
+
+## Historical UX vision trial — #144 (2026-12-02)
+
+Owner confirmed the technical trial works in practice, including DW#17, and chooses to retain the stack provisionally. **New owner-approved order:** technology trial → disposable UX vision trial → consolidated architecture review / approval → explicitly authorized MVR Incremental Track → conventional RC / pilot. The UX precedes architecture sign-off because it may expose missing domain concepts. No production implementation, migration or automatic merge. Continue PR #147 on the existing review branch. Scope: trial-only UI, fixtures, tests, docs, PLAN/STATE and architecture overview; no production Context changes.
+
+- [x] Verify technical trial exact-head CI (both [trial](https://github.com/SomeSunlight/context-canon/actions/runs/46685021489) and [repository](https://github.com/SomeSunlight/context-canon/actions/runs/46685021980) green at 98d4d5b) and record owner practical technology acceptance.
+- [x] Record revised sequence, owner feedback, [UX brief](plans/issue-144-ux-trial.md) and [working glossary](plans/issue-144-glossary.md); inspect actual Dispatcher topology and rules and choose high-level tree candidate.
+- [x] Build a disposable second UI with Ant Design and source-derived Dispatcher fixture; original technical trial remains available. Relationship proposals, classes and changes are session-only examples. Execution verification is still pending.
+- [ ] Close owner-reported npm findings: upgrade the known-vulnerable Vite pin within v6, filter only expected Ant Design client directives in this browser-only build, add explicit high-severity npm audit to trial CI, confirm remaining audit findings and secure local TLS; document script policy and leave lockfile reproducibility for an explicit verified follow-up.
+- [ ] Run focused build/browser checks and present meaningful owner walkthrough; record UX findings and iterate cheaply until owner accepts the general interaction vision.
+- [ ] Consolidate architecture with the UX findings and glossary, explicit class/state semantics, Markdown authority boundary, migration, history and MVR parity; obtain architecture sign-off before implementation.
+
+## Completed technology trial — #144 (2026-12-01)
+
+Conventional review; owner explicitly authorized the disposable trial, not production migration. Accepted main `5224bc17636c59209a23d62147bd1197baf2a9fd` is the owner squash of #145; #142 was squash-merged as `4930c23c678dbd768bc1d647c0202add62b80bf2` (research evidence only). #144 remains open. Separate branch `research/144-technology-trial`; scope: `trials/issue-144/`, trial-only CI if needed, PLAN/STATE. No changes to production compiler, generated context, real projects or accepted bindings.
+
+- [x] Verify actual baseline, read the architecture overview and trial brief, record the authorized scope.
+- [x] Implement isolated file-backed typed API, CLI and interactive GUI with synthetic graph and explicit bindings.
+- [x] Verify focused vertical interactions: corrected exact-head trial and ordinary repository CI green at 98d4d5b; see live evidence in #147.
+- [x] Owner ran the GUI locally and confirmed DW#17 resolution; technology direction accepted provisionally. UX vision still open; no merge authorization.
+
 ## Target architecture research — #144 / #121 / #123 / #124 / #135 / #141 (2026-11-24)
 
 Research and owner decision only. Preserve the successful official Context contract and the entire onboarding flow. No production code, package rewrite, project migration, automatic merge or new storage/schema commitment is authorized.
@@ -18,8 +76,9 @@ Accepted main at `5e872f417a3a390dbd0b701506150dd8bcbef6c8` includes owner squas
 - [x] Owner approved delivery course on 2026-12-01: conventional technology trial and architecture review, Incremental Track for the MVR, conventional RC/pilot. Record separate [#146](https://github.com/SomeSunlight/context-canon/issues/146) for reusable Development Workflow guidance; no library publication in #145.
 - [x] Capture new requirement for human-readable stable addresses alongside canonical IDs, scoped alias resolution, migration and concurrency safety; candidate design in section 0E, exact syntax/namespace unresolved.
 - [x] Add [illustrated architecture overview](plans/issue-144-architecture-overview.md) and [bounded technology trial brief](plans/issue-144-technology-trial.md); preserve chronological study and require thematic consolidation at final architecture review. Preserve #142 as isolated research evidence, not production adoption.
-- [ ] Owner reviews this documentation-only research checkpoint; exact-head merge gate before owner squash. No implementation or migration in #145; #144 and related issues stay open.
-- [ ] Separately authorize and execute disposable technology trial; review authoring/navigation, shared API, human addresses and conflict/reload behavior with owner.
+- [x] Owner squash-merged this documentation-only research checkpoint (#145); see active baseline above. No implementation or migration in #145; #144 and related issues stay open.
+- [x] Separately authorize and execute disposable technology trial; owner confirms technology direction and address resolution.
+- [ ] New owner gate: disposable UX vision trial, including standard tree, real example and change/class/status views; owner reviews before architecture sign-off.
 - [ ] Consolidate final target architecture, identity/schema/policy choices (including #121 acceptance vs verification), MVR scope, real fixtures, parity/rollback gates; owner approves Incremental Track explicitly.
 - [ ] Execute MVR in bounded technical increments on review/integration branch: early converter, snapshot/dependency seams, existing semantic/compiler/update/onboarding parity, shared API and basic UI. Automated comparisons in real-project copies; no repeated mandatory owner product adoption.
 - [ ] Conventional RC review, exact-head verification, explicit migration/pilot authorization; preserve offline, historical recovery, existing acceptance and full onboarding; owner reviews regenerated source/effective Context, ergonomics and exceptions. No automatic merge or legacy removal.

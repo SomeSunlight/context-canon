@@ -1,0 +1,38 @@
+name: Issue 149 vision preview
+on:
+  pull_request:
+    branches: ['main', 'research/144-technology-trial']
+    paths:
+      - 'trials/issue-144/vision*'
+      - '.github/workflows/issue-149-vision.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: trials/issue-144
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: astral-sh/setup-uv@v6
+      - run: node --check vision-data.js && node --check vision-guidance.js && node --check vision-selfhost-data.js && node --check vision-selfhost.js && node --check vision.js
+      - run: uv sync
+      - run: uv run playwright install --with-deps chromium
+      - name: Isolated vision browser smoke
+        env:
+          VISION_SCREENSHOT: vision-screen.png
+        run: uv run python vision-smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vision-screen
+          path: trials/issue-144/vision-screen.png
+          if-no-files-found: ignore
