@@ -78,6 +78,18 @@ class DomainCommands:
         return {"status": "registered", "added": added,
                 "edit": self._write(path, expected, updated)}
 
+    def review_resource_move(self, old, new, *, expected):
+        from .typed_resources import review_move
+        return review_move(self.workspace, old, new, expected=expected)
+
+    def apply_resource_move(self, review, *, reconcile=False):
+        from .typed_resources import apply_move
+        return apply_move(self.workspace, review, reconcile=reconcile)
+
+    def recover_resource_move(self, *, cancel=False):
+        from .typed_resources import recover_move
+        return recover_move(self.workspace, cancel=cancel)
+
     def set_version(self, path, *, expected, version):
         node = self._node(path, expected)
         if not isinstance(version, str) or not version.strip() or version == node.metadata.version:
