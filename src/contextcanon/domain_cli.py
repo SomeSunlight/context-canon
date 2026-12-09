@@ -44,6 +44,16 @@ def add_domain_parser(sub):
     topic.add_argument("--targets", type=Path, required=True, help="explicit JSON array of typed Topic targets")
 
     node_command("register-resources", "register missing local Resource identities")
+    move = commands.add_parser("review-resource-move", help="review exact Resource relocation and all owner locator changes")
+    move.add_argument("old")
+    move.add_argument("new")
+    _expected(move)
+    apply_move = commands.add_parser("apply-resource-move", help="apply reviewed Resource move or reconcile reviewed external rename")
+    apply_move.add_argument("--review-sha256", required=True)
+    apply_move.add_argument("--review-size", required=True, type=int)
+    apply_move.add_argument("--reconcile", action="store_true")
+    commands.add_parser("recover-resource-move", help="resume pending Resource move")
+    commands.add_parser("cancel-resource-move", help="cancel pending Resource move")
     version = node_command("version", "set explicit Node version")
     version.add_argument("version")
 
@@ -114,6 +124,13 @@ def handle_domain_args(args):
         if op == "accept":
             result = api.accept(ObjectRef(args.review_sha256, args.review_size),
                                 actor=args.actor, rationale=args.rationale)
+        elif op == "apply-resource-move":
+            result = api.apply_resource_move(ObjectRef(args.review_sha256, args.review_size),
+                                             reconcile=args.reconcile)
+        elif op == "recover-resource-move":
+            result = api.recover_resource_move()
+        elif op == "cancel-resource-move":
+            result = api.recover_resource_move(cancel=True)
         elif op == "recover":
             result = api.recover()
         elif op == "cancel":
@@ -128,6 +145,8 @@ def handle_domain_args(args):
                 result = api.put_topic(args.node, expected=expected, topic_id=args.id,
                                        title=args.title, condition=args.condition,
                                        targets=_targets(args.targets), create=args.create)
+            elif op == "review-resource-move":
+                result = api.review_resource_move(args.old, args.new, expected=expected)
             elif op == "register-resources":
                 result = api.register_resources(args.node, expected=expected)
             elif op == "version":
