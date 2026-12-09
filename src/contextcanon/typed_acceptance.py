@@ -12,7 +12,8 @@ import json
 
 from .diff import diff_compiled
 from .package import artifact_files, compiled_package, PACKAGE_MANIFEST_PATH
-from .typed_candidates import candidate_policy, read_external_candidate, validate_provenance
+from .typed_candidates import (candidate_policy, read_external_candidate, validate_provenance,
+                               discover_external_candidate)
 from .snapshot_engine import ObjectRef
 from .snapshot_packages import PackageBinding, seal_package, resolve_package, seal_presentation
 from .typed_nodes import NODE_FILE, NodeAuthority, TypedNodeError
@@ -293,6 +294,12 @@ def review_external(w, consumer, source_id, candidate, *, expected, consumer_ver
                              external=(source_id, candidate))
 
 
+def review_discovered(w, consumer, source_id, *, expected, discovery_ref=None, consumer_version=None):
+    """Explicitly discover and review through the configured repository."""
+    return _review_candidates(w, consumer, [(None, (source_id, None, discovery_ref))],
+                              expected=expected, consumer_version=consumer_version, group=False)
+
+
 def review_group(w, consumer, providers, *, expected, consumer_version=None, external=()):
     """Review a vector of direct candidates together for exactly one consumer.
 
@@ -339,7 +346,10 @@ def _review_candidates(w, consumer, specs, *, expected, consumer_version, group)
                 observed = compiled_package(before[upstream])
                 files = artifact_files(before[upstream])
             else:
-                observed, files, provenance = read_external_candidate(w.repo, node, *external)
+                if len(external) == 3 and external[1] is None:
+                    observed, files, provenance = discover_external_candidate(w.repo, node, external[0], external[2])
+                else:
+                    observed, files, provenance = read_external_candidate(w.repo, node, *external)
                 provider = provenance
             binding = PackageBinding.of(observed)
             if binding.node_id in selected:
