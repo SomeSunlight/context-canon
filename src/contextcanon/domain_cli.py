@@ -1,0 +1,139 @@
+"""CLI adapter for shared revision-checked typed domain commands (isolated I2)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+
+from .domain_commands import DomainCommands
+from .graph_cli import load_workspaces, _mapping
+from .model import TopicTarget
+from .parser import ContextCanonError
+from .snapshot_engine import ObjectRef
+from .typed_nodes import TypedNodeError
+
+
+def _expected(parser):
+    parser.add_argument("--expected-sha256", required=True)
+    parser.add_argument("--expected-size", required=True, type=int)
+
+
+def add_domain_parser(sub):
+    parser = sub.add_parser("typed", help="explicit isolated typed-workspace domain operations")
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--scope", required=True, help="one authorized workspace scope")
+    commands = parser.add_subparsers(dest="typed_command", required=True)
+
+    def node_command(name, help):
+        cmd = commands.add_parser(name, help=help)
+        cmd.add_argument("node", help="exact authorized repository-relative Node path")
+        _expected(cmd)
+        return cmd
+
+    rule = node_command("rule", "create or edit one local Rule with exact revision")
+    rule.add_argument("id")
+    rule.add_argument("--create", action="store_true")
+    for field in ("title", "statement", "why", "group"):
+        rule.add_argument("--" + field, required=True)
+
+    topic = node_command("topic", "create or edit one local Topic with exact revision")
+    topic.add_argument("id")
+    topic.add_argument("--create", action="store_true")
+    topic.add_argument("--title", required=True)
+    topic.add_argument("--condition", required=True)
+    topic.add_argument("--targets", type=Path, required=True, help="explicit JSON array of typed Topic targets")
+
+    version = node_command("version", "set explicit Node version")
+    version.add_argument("version")
+
+    exc = node_command("exception", "set an explicit local normative Rule exception")
+    exc.add_argument("target_node_id")
+    exc.add_argument("target_rule_id")
+    exc.add_argument("--kind", choices=("override", "remove"), required=True)
+    exc.add_argument("--why", required=True)
+    exc.add_argument("--statement")
+
+    clear = node_command("clear-exception", "clear one exact local Rule exception")
+    clear.add_argument("target_node_id")
+    clear.add_argument("target_rule_id")
+
+    review = node_command("review", "seal local provider candidate and preview consumer effect (no acceptance)")
+    review.add_argument("provider", help="exact authorized local provider Node path")
+    review.add_argument("--consumer-version")
+
+    accept = commands.add_parser("accept", help="explicitly accept one exact reviewed candidate")
+    accept.add_argument("--review-sha256", required=True)
+    accept.add_argument("--review-size", type=int, required=True)
+    accept.add_argument("--actor", required=True)
+    accept.add_argument("--rationale", required=True)
+
+    commands.add_parser("recover", help="resume a pending acceptance with exact evidence")
+    commands.add_parser("cancel", help="cancel a pending acceptance and restore known prior bytes")
+
+
+def _targets(path):
+    value = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_mapping)
+    if not isinstance(value, list):
+        raise TypedNodeError("Expected JSON array of Topic targets")
+    targets = []
+    for item in value:
+        if (not isinstance(item, dict)
+                or not {"kind", "locator", "intent"} <= item.keys()
+                or not item.keys() <= {"kind", "locator", "intent", "resource_id", "why"}
+                or item["kind"] not in ("resource", "context-node")
+                or item["intent"] not in ("required", "optional")
+                or not isinstance(item["locator"], str)
+                or any(item.get(k) is not None and not isinstance(item[k], str)
+                       for k in ("resource_id", "why"))):
+            raise TypedNodeError("Invalid typed Topic target")
+        targets.append(TopicTarget(**item))
+    return tuple(targets)
+
+
+def handle_domain_args(args):
+    try:
+        print("Validating authorized typed workspace and exact operation scope...",
+              file=sys.stderr, flush=True)
+        workspaces, _ = load_workspaces(args.manifest)
+        if args.scope not in workspaces:
+            raise TypedNodeError("Operation scope is not an explicitly authorized loaded workspace")
+        api = DomainCommands(workspaces[args.scope])
+        op = args.typed_command
+        if op == "accept":
+            result = api.accept(ObjectRef(args.review_sha256, args.review_size),
+                                actor=args.actor, rationale=args.rationale)
+        elif op == "recover":
+            result = api.recover()
+        elif op == "cancel":
+            result = api.cancel()
+        else:
+            expected = ObjectRef(args.expected_sha256, args.expected_size)
+            if op == "rule":
+                result = api.put_rule(args.node, expected=expected, rule_id=args.id,
+                                      title=args.title, statement=args.statement,
+                                      why=args.why, group=args.group, create=args.create)
+            elif op == "topic":
+                result = api.put_topic(args.node, expected=expected, topic_id=args.id,
+                                       title=args.title, condition=args.condition,
+                                       targets=_targets(args.targets), create=args.create)
+            elif op == "version":
+                result = api.set_version(args.node, expected=expected, version=args.version)
+            elif op == "exception":
+                result = api.set_exception(args.node, expected=expected,
+                                           target_node_id=args.target_node_id,
+                                           target_rule_id=args.target_rule_id, kind=args.kind,
+                                           why=args.why, statement=args.statement)
+            elif op == "clear-exception":
+                result = api.clear_exception(args.node, expected=expected,
+                                             target_node_id=args.target_node_id,
+                                             target_rule_id=args.target_rule_id)
+            elif op == "review":
+                result = api.review(args.node, args.provider, expected=expected,
+                                    consumer_version=args.consumer_version)
+            else:
+                raise TypedNodeError("Unknown typed operation")
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+        return 0
+    except (OSError, ValueError, ContextCanonError) as exc:
+        print(f"contextcanon typed: error: {exc}", file=sys.stderr)
+        return 2
