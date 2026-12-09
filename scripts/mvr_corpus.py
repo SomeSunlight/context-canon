@@ -130,6 +130,25 @@ def freeze(source: Path, destination: Path, commit: str) -> dict:
     return data
 
 
+def checkout_raw(repo: Path, destination: Path, commit: str) -> None:
+    """Materialize regular tracked blobs in a new disposable clone without conversion."""
+    entries = manifest(repo, commit)["entries"]
+    if any(e["mode"] not in {"100644", "100755"} for e in entries):
+        raise ValueError("Raw checkout requires regular tracked blobs only")
+    if destination.exists() or destination.is_symlink():
+        raise ValueError("Raw checkout destination already exists")
+    git(destination.parent, "clone", "--no-local", "--no-checkout",
+        "--no-recurse-submodules", "--template=", repo.resolve().as_uri(),
+        str(destination.resolve()))
+    # Repository .gitattributes can explicitly request CRLF even with
+    # core.autocrlf=false. Override conversion only inside this clone.
+    info = destination / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "attributes").write_bytes(
+        b"* -text -eol -filter -ident -working-tree-encoding\n")
+    git(destination, "-c", "core.autocrlf=false", "checkout", "--detach", commit)
+
+
 def summary(data: dict) -> dict:
     entries = data["entries"]
     # These are path inventories, not the semantic live-Node discovery result.
