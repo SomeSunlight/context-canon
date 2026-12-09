@@ -174,15 +174,31 @@ class Compiler:
                     imported_origins.append((package, package_resources))
                     continue
 
-                source_root = self._resolve_source_root(node_root, source.locator)
-                source_node = self.compile(source_root)
-                if source_node.metadata.id != source.id:
-                    raise ContextCanonError(
-                        f"{node_root}: Source {source.name} expects Node ID {source.id}, got {source_node.metadata.id}"
+                if self._package_resolver is not None:
+                    # The accepted snapshot is sufficient even when the live
+                    # provider is unavailable. A locator is not an acceptance.
+                    source_root = (node_root / source.locator).resolve()
+                    if source_root.name == "CONTEXT.md":
+                        source_root = source_root.parent
+                    if not self._is_within_repo(source_root):
+                        raise ContextCanonError(f"Source locator escapes repository: {source.locator}")
+                    available = self._node_authorities.get(source_root)
+                    if available is not None and available.metadata.id != source.id:
+                        raise ContextCanonError(f"{node_root}: Source locator has a different Node identity")
+                    accepted = next(b for b in self._node_authorities[node_root].accepted_local
+                                    if b.id == source.id)
+                    source_package, source_resources = self._load_pinned_dependency(
+                        node_root, accepted, relation="accepted typed local import")
+                else:
+                    source_root = self._resolve_source_root(node_root, source.locator)
+                    source_node = self.compile(source_root)
+                    if source_node.metadata.id != source.id:
+                        raise ContextCanonError(
+                            f"{node_root}: Source {source.name} expects Node ID {source.id}, got {source_node.metadata.id}"
+                        )
+                    source_package, source_resources = self._local_source_package(
+                        node_root, compiled.metadata.id, source, source_node
                     )
-                source_package, source_resources = self._local_source_package(
-                    node_root, compiled.metadata.id, source, source_node
-                )
                 compiled.source_packages.append(source_package)
                 if source.relationship == "parent":
                     composition_packages.append(source_package)
