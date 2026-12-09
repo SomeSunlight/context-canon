@@ -1,0 +1,214 @@
+"""I1 durable workspace receipt, recovery, scope and Reference regressions."""
+from dataclasses import replace
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from contextcanon.compiler import Compiler
+from contextcanon.outputs import write_outputs
+from contextcanon.package import artifact_files
+from contextcanon.snapshot_engine import LocalObjectStore, ObjectRef
+from contextcanon.typed_nodes import NODE_FILE, NodeAuthority, TypedNodeError
+from contextcanon.typed_workspace import (
+    ACTIVE, LEGACY, LOCK, RECEIPT, TypedWorkspace,
+)
+from contextcanon import typed_workspace
+
+
+def source(identity, name, rule, imports="", topic=""):
+    return (f'# {name}\n<!-- ctx:node id="{identity}" name="{name}" version="1" -->\n\n'
+            + ("## Context Imports\n\n" + imports + "\n\n" if imports else "")
+            + f'## Local Rules\n\n- **{rule}:** Apply {rule}.\n'
+              f'  Why: Regression fixture.\n  <!-- ctx:rule id="{rule}" -->\n'
+            + topic).encode()
+
+
+def edge(name, path, identity, relationship="parent"):
+    return (f'- [{name}]({path}/) — \x601\x60 — \x60relationship={relationship}\x60\n'
+            f'  <!-- ctx:source id="{identity}" version="1" -->')
+
+
+class TypedWorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="ccw-")
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name).resolve()
+        self.repo = self.base / "r"
+        self.control = self.base / "c"
+        self.objects = self.base / "s"
+        for p in (self.repo, self.control, self.objects):
+            p.mkdir()
+        (self.repo / ".git").mkdir()
+        self.paths = ("parent", "ref", "reader", "descendant")
+        self.originals = {
+            "parent": source("p", "Parent", "P"),
+            "ref": source("r", "Reference", "R", topic=(
+                '\n## Local Topics\n\n### Background\n\nWhen useful:\n\n'
+                'Required:\n- Resource: \x60guide.md\x60\n'
+                '<!-- ctx:topic id="RT" -->\n')),
+            "reader": source("b", "Reader", "B",
+                             edge("Parent", "../parent", "p") + "\n\n"
+                             + edge("Reference", "../ref", "r", "reference")),
+            "descendant": source("d", "Descendant", "D", edge("Reader", "../reader", "b")),
+        }
+        for path, content in self.originals.items():
+            root = self.repo / path
+            root.mkdir()
+            (root / LEGACY).write_bytes(content)
+        (self.repo / "ref/guide.md").write_bytes(b"# Informational guide\n")
+        compiler = Compiler(self.repo)
+        self.expected = {p: compiler.compile(self.repo / p) for p in self.paths}
+        for c in self.expected.values():
+            write_outputs(c)
+
+    def open(self, paths=None):
+        return TypedWorkspace(self.repo, self.control, LocalObjectStore(self.objects),
+                              node_paths=self.paths if paths is None else paths)
+
+    def activate(self):
+        w = self.open()
+        w.prepare()
+        w.activate()
+        return self.open()  # restart from disk, no in-memory conversion state
+
+    def test_reopen_exact_reference_semantics_and_offline_binding(self):
+        w = self.activate()
+        for p, c in w.build().items():
+            self.assertEqual(artifact_files(self.expected[p.name]), artifact_files(c))
+        reader = w.build()[self.repo / "reader"]
+        descendant = w.build()[self.repo / "descendant"]
+        self.assertEqual({"P"}, {r.id for r in reader.inherited_rules})
+        self.assertEqual({"B", "P"}, {r.id for r in descendant.inherited_rules})
+        self.assertIn("Informational Topics", reader.official_markdown)
+        self.assertNotIn("Informational Topics", descendant.official_markdown)
+        self.assertTrue(any(path.endswith("guide.md") for path in reader.resources))
+        self.assertFalse(any(path.endswith("guide.md") for path in descendant.resources))
+        authorities, revisions = w.read_authorities()
+        ref = self.repo / "ref"
+        current = authorities[ref]
+        changed = replace(current, rules=(replace(current.rules[0], statement="Changed reference."),))
+        w.edit("ref", expected=revisions[ref], content=changed.encode())
+        self.assertEqual(artifact_files(reader), artifact_files(w.build()[self.repo / "reader"]))
+        # Lower-level compilation of the reader alone needs no live provider.
+        receipt = w._receipt()
+        with patch("contextcanon.compiler.parse_node", side_effect=AssertionError("legacy parser")), \
+             patch("contextcanon.compiler.load_package", side_effect=AssertionError("legacy package")):
+            offline = Compiler(self.repo, node_authorities={self.repo / "reader": authorities[self.repo / "reader"]},
+                               package_resolver=w._resolver(receipt))
+            self.assertEqual(artifact_files(reader), artifact_files(offline.compile(self.repo / "reader")))
+
+    def test_atomic_edit_stale_precondition_direct_edits_and_recovery(self):
+        w = self.activate()
+        path = self.repo / "reader" / NODE_FILE
+        original = path.read_bytes()
+        before = ObjectRef.of(original)
+        node = NodeAuthority.decode(original)
+        edited = replace(node, rules=(replace(node.rules[0], statement="New rule."),))
+        record = w.edit("reader", expected=before, content=edited.encode())
+        self.assertEqual(before, record.previous)
+        self.assertEqual(ObjectRef.of(path.read_bytes()), record.replacement)
+        self.assertTrue((self.control / ("edit-" + record.record.sha256 + ".json")).is_file())
+        with self.assertRaisesRegex(TypedNodeError, "Stale"):
+            self.open().edit("reader", expected=before, content=original)
+        with self.assertRaisesRegex(TypedNodeError, "Changed or unknown"):
+            self.open().rollback_activation()
+        with self.assertRaisesRegex(TypedNodeError, "outside authorized scope"):
+            self.open().edit("../outside", expected=before, content=original)
+        # Direct edits converge through the same fresh validation and compile.
+        direct = replace(edited, rules=(replace(edited.rules[0], statement="Direct edit."),))
+        path.write_bytes(direct.encode())
+        self.assertEqual("Direct edit.", self.open().build()[path.parent].local_rules[0].statement)
+        with self.assertRaisesRegex(TypedNodeError, "Stale"):
+            self.open().restore_edit("reader", expected=record.replacement, revision=before)
+        self.open().restore_edit("reader", expected=ObjectRef.of(direct.encode()), revision=before)
+        self.assertEqual(original, path.read_bytes())
+        self.open().rollback_activation()
+        for p, content in self.originals.items():
+            self.assertEqual(content, (self.repo / p / LEGACY).read_bytes())
+            self.assertFalse((self.repo / p / NODE_FILE).exists())
+        self.assertTrue((self.control / RECEIPT).is_file())
+        self.assertFalse((self.control / ACTIVE).exists())
+        with self.assertRaisesRegex(TypedNodeError, "not active"):
+            self.open().build()
+
+    def test_interrupted_activation_resume_and_interrupted_rollback(self):
+        w = self.open()
+        prepared = w.prepare()
+        self.assertEqual(prepared, self.open()._receipt())
+        self.assertFalse((self.control / ACTIVE).exists())
+        for p in self.paths:
+            self.assertFalse((self.repo / p / NODE_FILE).exists())
+        original_write = typed_workspace._write
+
+        def fail_projection(path, expected, content):
+            if path.name == LEGACY:
+                raise OSError("simulated interruption")
+            return original_write(path, expected, content)
+
+        with patch("contextcanon.typed_workspace._write", side_effect=fail_projection):
+            with self.assertRaisesRegex(OSError, "interruption"):
+                w.activate()
+        self.assertFalse((self.control / ACTIVE).exists())
+        with self.assertRaisesRegex(TypedNodeError, "not active"):
+            self.open().build()
+        self.open().activate()
+        self.assertTrue((self.control / ACTIVE).is_file())
+        with patch("contextcanon.typed_workspace._write", side_effect=fail_projection):
+            with self.assertRaisesRegex(OSError, "interruption"):
+                self.open().rollback_activation()
+        self.assertFalse((self.control / ACTIVE).exists())
+        self.open().rollback_activation()
+        for p, content in self.originals.items():
+            self.assertEqual(content, (self.repo / p / LEGACY).read_bytes())
+
+    def test_preflight_conflict_scope_lock_and_receipt_integrity(self):
+        w = self.open()
+        w.prepare()
+        path = self.repo / "reader" / LEGACY
+        path.write_bytes(b"Unknown external edit")
+        with self.assertRaisesRegex(TypedNodeError, "Changed or unknown"):
+            w.activate()
+        self.assertFalse((self.repo / "descendant" / NODE_FILE).exists())
+        path.write_bytes(self.originals["reader"])
+        w.activate()
+        with self.assertRaisesRegex(TypedNodeError, "authorized Node scope"):
+            self.open(("reader",)).build()
+        (self.control / LOCK).mkdir()
+        with self.assertRaisesRegex(TypedNodeError, "locked"):
+            self.open().build()
+        (self.control / LOCK).rmdir()
+        authority = self.repo / "reader" / NODE_FILE
+        node = NodeAuthority.decode(authority.read_bytes())
+        changed = replace(node, sources=(), accepted_local=())
+        authority.write_bytes(changed.encode())
+        with self.assertRaisesRegex(TypedNodeError, "separate reviewed operation"):
+            self.open().build()
+
+    def test_receipt_and_marker_corruption_refuse_to_open(self):
+        w = self.activate()
+        marker = self.control / ACTIVE
+        old = marker.read_bytes()
+        marker.write_bytes(b"{}")
+        with self.assertRaisesRegex(TypedNodeError, "activation receipt differs"):
+            self.open().build()
+        marker.write_bytes(old)
+        receipt = self.control / RECEIPT
+        receipt.write_bytes(b"{}")
+        with self.assertRaises(ValueError):
+            self.open().build()
+
+    def test_redirected_node_path_is_rejected(self):
+        outside = self.base / "outside"
+        outside.mkdir()
+        link = self.repo / "alias"
+        try:
+            link.symlink_to(outside, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(f"Symlink privilege unavailable: {exc}")
+        with self.assertRaisesRegex(TypedNodeError, "Redirected"):
+            self.open(("alias",))
+
+
+if __name__ == "__main__":
+    unittest.main()
