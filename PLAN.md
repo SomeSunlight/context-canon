@@ -1,6 +1,23 @@
 # Plan
 
-## Close vision research and prepare architecture approval — #144 / #149 (2026-12-09)
+## MVR Incremental Track — ACTIVE (#144; project-local authorization, 2026-12-09)
+
+Owner explicitly authorizes the full MVR in [the consolidated architecture](plans/issue-144-architecture.md), including Q1–Q4 and §5A. Accepted main: `0eaaa94366105c2612a75a3036026abdc9945d25`. Work only on `integration/144-mvr`; main stays usable. #146 remains separate; no reusable Context publication or propagation. Existing authored Nodes, IDs, pins, exact historical bytes, Parent/Reference, exceptions, Resources, offline builds and all twelve onboarding steps must survive. Light plus bounded management/work breadth, all essential operations headless; ordinary chat and Copilot first-class. #157/#158 remain an unpublished real scenario.
+
+Writable scope: project-local planning, tests and fixture tooling, production modules and UI needed by I0–I6, associated documentation and isolated test infrastructure. Do not edit consumer repositories, accepted reusable packages, live data or release artifacts. Ordinary engineering decisions delegated; escalate material architecture/semantic deviation, functional loss, scope expansion, incompatible contracts, security/data risk or failed acceptance. Focused automated checks and immediate durable checkpoints per coherent block; no mandatory intermediate owner adoption. Exit: coherent RC with demonstrated acceptance, normal owner review and exact-head complete merge gate (including zero generated drift); no automatic merge, release, migration or pilot.
+
+- [ ] Complete narrow post-merge reconciliation (STATE, approval wording, PR/Issue status; retain all evidence).
+- [ ] I0 — freeze immutable real corpus: exact commits and complete tracked bytes, manifest/ID/pin and Resource coverage, old compiler/CLI/onboarding oracle, repeatability, offline runs, explicit gaps. Start with fixture inventory and executable capture; no real project mutation.
+- [ ] I1 — Snapshot Engine, authoritative typed storage and deterministic converter/compile vertical proof; preserve IDs and exact bindings, report ambiguity/loss, compare effective semantics and specified bytes, independent new-authority edit/rebuild, corruption and rollback.
+- [ ] I2 — Dependency Core, shared Application API and CLI; safe scope, offline closure, authoring, review/acceptance/exception operations, stable human addresses, full legacy/onboarding seams.
+- [ ] I3 — Light GUI using shared API: Library, independent Current Context / All loaded Contexts scope, composable views, raw Nodes/Edges, search, stable routes, editing and export, explanations, accessibility and measured performance.
+- [ ] I4 — Change Management and Artifact Tracker; headless reconciliation with independent processing scope, durable findings and consistent local Markdown/GUI/CLI; #157/#158 adoption vs artifact compliance, independent revision baselines, deduplication and explicit decisions/evidence.
+- [ ] I5 — Work/continuity/knowledge evolution: native and external Issue authority, Decisions, grouped work, Plan/State/History, portable handoffs, review/evidence, Source/Interpretation, Process Guidance and Learning; restricted human/Copilot workflow.
+- [ ] I6 — Integrate, verify fresh onboarding and real-project parity, safety/privacy/recovery, Windows/Linux, no dual authority, full exact-head CI, coherent RC and owner review; pilot only by explicit owner approval.
+
+Current action: finish baseline closure, then implement I0. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
+
+## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
 
 Owner accepts latest Vision Preview as sufficient and explicitly requests integration into main after normal verification. No production implementation yet; owner subsequently accepted Q1–Q4, see checkpoints below. Consolidate #147/#148/#150 into one coherent research review; preserve previous trials, no additional demo functionality. #158 remains a separate unaccepted real adoption/CLI regression sample. Writable scope: PLAN/STATE, research docs/priority/glossary, candidate GUI draft and its references, isolated trial test/CI fixes only; no production runtime or generated accepted packages.
 
@@ -8,11 +25,11 @@ Owner accepts latest Vision Preview as sufficient and explicitly requests integr
 - [x] Consolidate thematic architecture, priority evidence and explicit owner decisions/questions; capture final UX findings and MVR breadth. [Current architecture review](plans/issue-144-architecture.md).
 - [x] Author mechanical corrections: scope older Playwright Add rule locator, rename GUI candidate outside automatic build discovery, restore main trigger for Vision CI; integrate #148 priority/practitioner docs and expanded glossary. Verification pending.
 - [x] Retarget combined PR #150 to main (preserve #147/#148 as source evidence).
-- [ ] Confirm all mechanical corrections with full exact-head CI. At a5d6ed2 Vision and repository checks passed, but older UX test timed out on a hidden virtualized option; scope its click to the visible dropdown option, not the ARIA proxy. New exact-head checks required.
-- [ ] Exact-head full CI; merge only on green and owner authorization; reconcile accepted baseline and retire superseded PRs.
+- [x] All three workflows passed on exact head `a8b39b3ec7b54767c8910ff71275d4bf56c157c7`; earlier failures are historical.
+- [x] Owner squash-merged #150 into main at `0eaaa94366105c2612a75a3036026abdc9945d25`; #147 and #148 closed without separate merges.
 - [x] Owner explicitly approves Q1–Q4 (storage, acceptance, MVR breadth, Issue authority).
 - [x] Record owner question and proposed GUI-independent reconciliation contract, including headless coverage, Markdown projections and #158 acceptance tests ([architecture §5A](plans/issue-144-architecture.md#5a-headless-reconciliation-independent-of-the-gui-owner-question-proposed-operational-contract)).
-- [ ] Confirm operational refinement and explicitly start Incremental Track after research closure; no implementation yet.
+- [x] Owner explicitly approved the headless reconciliation refinement, full MVR scope and project-local Incremental Track on 2026-12-09.
 
 
 ## Historical Vision Preview — #149 (2026-12-07; owner accepted 2026-12-09)
