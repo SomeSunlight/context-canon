@@ -61,6 +61,11 @@ def add_domain_parser(sub):
     review.add_argument("provider", help="exact authorized local provider Node path")
     review.add_argument("--consumer-version")
 
+    external = node_command("review-external", "review exact external package or clean Git candidate checkout")
+    external.add_argument("source_id")
+    external.add_argument("candidate", type=Path)
+    external.add_argument("--consumer-version")
+
     accept = commands.add_parser("accept", help="explicitly accept one exact reviewed candidate")
     accept.add_argument("--review-sha256", required=True)
     accept.add_argument("--review-size", type=int, required=True)
@@ -130,6 +135,9 @@ def handle_domain_args(args):
             elif op == "review":
                 result = api.review(args.node, args.provider, expected=expected,
                                     consumer_version=args.consumer_version)
+            elif op == "review-external":
+                result = api.review_external(args.node, args.source_id, args.candidate,
+                                             expected=expected, consumer_version=args.consumer_version)
             else:
                 raise TypedNodeError("Unknown typed operation")
         print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
