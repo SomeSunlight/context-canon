@@ -9,7 +9,7 @@ from dataclasses import asdict, replace
 
 from .model import Rule, RuleChange, Topic
 from .typed_nodes import TypedNodeError
-from .typed_acceptance import (review_local, review_external, review_group, accept_review, recover_acceptance,
+from .typed_acceptance import (review_local, review_external, review_discovered, review_group, accept_review, recover_acceptance,
                                cancel_pending_acceptance)
 
 
@@ -133,6 +133,10 @@ class DomainCommands:
     def review_external(self, consumer, source_id, candidate, *, expected, consumer_version=None):
         return review_external(self.workspace, consumer, source_id, candidate,
                                expected=expected, consumer_version=consumer_version)
+
+    def review_discovered(self, consumer, source_id, *, expected, discovery_ref=None, consumer_version=None):
+        return review_discovered(self.workspace, consumer, source_id, expected=expected,
+                                 discovery_ref=discovery_ref, consumer_version=consumer_version)
 
     def review_group(self, consumer, providers, *, expected, consumer_version=None, external=()):
         return review_group(self.workspace, consumer, providers, expected=expected,
