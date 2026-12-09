@@ -158,6 +158,17 @@ class TypedExternalCandidateTests(unittest.TestCase):
         self.assertEqual(self.second.package_digest,
                          self.open().build()[self.consumer].source_packages[0].package_digest)
 
+    def test_extra_committed_package_file_is_rejected(self):
+        api = self.setup_consumer()
+        extra = self.node / "CONTEXT" / "unexpected.md"
+        extra.parent.mkdir(exist_ok=True)
+        extra.write_bytes(b"# Unexpected package content\n")
+        self.git("add", ".")
+        self.git("commit", "-m", "Unmanifested package file")
+        with self.assertRaisesRegex(TypedNodeError, "file set differs"):
+            self.review(api)
+        self.assertFalse((self.control / STATE).exists())
+
     def test_plain_package_and_cli_review(self):
         import contextlib
         import io
