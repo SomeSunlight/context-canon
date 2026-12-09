@@ -13,7 +13,7 @@ from .version_store import version_path
 from .resource_layout import ORIGINS_PATH, resource_namespace
 
 
-def render_official(compiled: CompiledNode, repo_root: Path) -> str:
+def render_official(compiled: CompiledNode, repo_root: Path, *, node_loader=parse_node) -> str:
     lines: list[str] = [
         f"# {compiled.metadata.name} — Official Context",
         "",
@@ -89,7 +89,7 @@ def render_official(compiled: CompiledNode, repo_root: Path) -> str:
                 lines.extend([f"Why: {ref.why}", ""])
             if package.topics:
                 lines.extend(["Informational Topics:", ""])
-                _append_topics(lines, list(package.topics), compiled, repo_root, heading_level=4)
+                _append_topics(lines, list(package.topics), compiled, repo_root, heading_level=4, node_loader=node_loader)
             else:
                 lines.extend(["This Reference publishes no Topics.", ""])
 
@@ -140,11 +140,11 @@ def render_official(compiled: CompiledNode, repo_root: Path) -> str:
         seen_topic_origins.add(topic.origin_node_id)
         topics = [candidate for candidate in compiled.inherited_topics if candidate.origin_node_id == topic.origin_node_id]
         lines.extend([f"## Topics from {topic.origin_node_name}", ""])
-        _append_topics(lines, topics, compiled, repo_root)
+        _append_topics(lines, topics, compiled, repo_root, node_loader=node_loader)
 
     if compiled.local_topics:
         lines.extend(["## Local Topics", ""])
-        _append_topics(lines, compiled.local_topics, compiled, repo_root)
+        _append_topics(lines, compiled.local_topics, compiled, repo_root, node_loader=node_loader)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -226,6 +226,7 @@ def _append_topics(
     repo_root: Path,
     *,
     heading_level: int = 3,
+    node_loader=parse_node,
 ) -> None:
     heading = "#" * heading_level
     for topic in topics:
@@ -236,11 +237,11 @@ def _append_topics(
                 continue
             lines.extend([f"**{intent.title()}**", ""])
             for target in targets:
-                lines.append(_render_target_line(compiled, topic, target, repo_root))
+                lines.append(_render_target_line(compiled, topic, target, repo_root, node_loader=node_loader))
             lines.append("")
 
 
-def _render_target_line(compiled: CompiledNode, topic, target, repo_root: Path) -> str:
+def _render_target_line(compiled: CompiledNode, topic, target, repo_root: Path, *, node_loader=parse_node) -> str:
     if target.kind == "resource":
         why = f"\n  Why: {target.why}" if target.why is not None else ""
         return f"- [`{target.locator}`]({markdown_link_target(target.locator)}){why}"
@@ -249,7 +250,7 @@ def _render_target_line(compiled: CompiledNode, topic, target, repo_root: Path) 
         if target_root.name == "CONTEXT.md":
             target_root = target_root.parent
         rel = os.path.relpath(target_root / "CONTEXT.md", compiled.parsed.root).replace(os.sep, "/")
-        target_node = parse_node(target_root, repo_root)
+        target_node = node_loader(target_root, repo_root)
         return f"- [{target_node.metadata.name}]({markdown_link_target(rel)})"
     name = target.target_node_name or "Context Node"
     node_id = target.target_node_id or target.locator
