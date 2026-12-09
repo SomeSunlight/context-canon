@@ -131,6 +131,7 @@ class Vertex:
     owner: ObjectId | None = None
     locator: str | None = None
     aliases: tuple[str, ...] = ()
+    owner_occurrence: OccurrenceId | None = None
 
     def __post_init__(self):
         if not isinstance(self.identity, OccurrenceId):
@@ -142,6 +143,11 @@ class Vertex:
             raise GraphError("Known occurrence needs an exact revision")
         if self.owner is not None and not isinstance(self.owner, ObjectId):
             raise GraphError("Invalid owning object identity")
+        if self.owner_occurrence is not None and (
+                not isinstance(self.owner_occurrence, OccurrenceId)
+                or self.owner_occurrence.scope != self.identity.scope
+                or self.owner_occurrence.object != self.owner):
+            raise GraphError("Invalid exact owner occurrence")
         if self.locator is not None:
             _text(self.locator, "vertex locator")
         if not isinstance(self.aliases, tuple) or len(set(self.aliases)) != len(self.aliases):
@@ -200,6 +206,7 @@ class Selection:
     """
     scopes: frozenset[str]
     owners: frozenset[ObjectId] | None = None
+    owner_occurrences: frozenset[OccurrenceId] | None = None
 
     def __post_init__(self):
         if not isinstance(self.scopes, frozenset) or not self.scopes:
@@ -209,6 +216,11 @@ class Selection:
         if self.owners is not None and (not isinstance(self.owners, frozenset)
                 or any(not isinstance(owner, ObjectId) for owner in self.owners)):
             raise GraphError("Invalid owner selection")
+        if self.owner_occurrences is not None and (
+                not isinstance(self.owner_occurrences, frozenset)
+                or any(not isinstance(o, OccurrenceId) or o.scope not in self.scopes
+                       for o in self.owner_occurrences)):
+            raise GraphError("Invalid exact owner selection")
 
 
 class Direction(StrEnum):
@@ -278,6 +290,9 @@ class DependencyGraph:
             if v.identity.scope not in self._coverage:
                 raise GraphError("Undeclared vertex scope")
             self._vertices[v.identity] = v
+        for v in self._vertices.values():
+            if v.owner_occurrence is not None and v.owner_occurrence not in self._vertices:
+                raise GraphError("Exact owner must be an observed occurrence")
         self._edges = {}
         outgoing, incoming = defaultdict(list), defaultdict(list)
         for e in edges:
@@ -298,6 +313,8 @@ class DependencyGraph:
     def select(self, selection: Selection) -> GraphView:
         if not selection.scopes <= self._coverage.keys():
             raise GraphError("Selection includes undeclared scope")
+        if selection.owner_occurrences is not None and not selection.owner_occurrences <= self._vertices.keys():
+            raise GraphError("Selection includes unobserved owner occurrence")
         return GraphView(self, selection)
 
 
@@ -317,7 +334,10 @@ class GraphView:
     def _inside(self, vertex: Vertex) -> bool:
         return (vertex.identity.scope in self.selection.scopes
                 and (self.selection.owners is None or vertex.owner in self.selection.owners
-                     or vertex.identity.object in self.selection.owners))
+                     or vertex.identity.object in self.selection.owners)
+                and (self.selection.owner_occurrences is None
+                     or vertex.identity in self.selection.owner_occurrences
+                     or vertex.owner_occurrence in self.selection.owner_occurrences))
 
     def vertices(self, *, kinds: frozenset[str] | None = None) -> tuple[Vertex, ...]:
         return tuple(v for v in self._graph._ordered if self._inside(v)
