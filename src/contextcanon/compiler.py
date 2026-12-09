@@ -7,7 +7,7 @@ import os
 import posixpath
 from pathlib import Path
 import re
-from typing import Mapping
+from typing import Mapping, TYPE_CHECKING
 
 from .links import local_markdown_targets, markdown_link_target
 from .model import CompiledNode, CompiledPackage, PackageDependency, ParentRef, Rule, RuleChange, RuleModification, RuleRemoval, SourceRef, Topic, TopicTarget
@@ -25,7 +25,8 @@ from .resource_layout import ORIGINS_PATH, resource_namespace, render_origins
 from .model import ResourceOrigin
 from .parser import ContextCanonError, parse_node
 from .render import render_adapters, render_machine_yaml, render_official
-from .typed_nodes import NodeAuthority
+if TYPE_CHECKING:
+    from .typed_nodes import NodeAuthority
 
 COMPILER_VERSION = "0.8.0"
 
