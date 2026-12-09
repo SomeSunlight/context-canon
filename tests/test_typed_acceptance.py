@@ -208,6 +208,32 @@ class TypedAcceptanceTests(unittest.TestCase):
         self.assertEqual("accepted", json.loads(stdout.getvalue())["status"])
         self.assertEqual("2", self.open().build()[self.repo / "reader"].metadata.version)
 
+    def test_register_resources_preserves_existing_ids_and_shared_locator(self):
+        root = self.repo / "reader"
+        (root / "guide.md").write_bytes(b"# Guide\n")
+        (root / "other.md").write_bytes(b"# Other\n")
+        for tid, targets in (
+            ("T1", (TopicTarget("resource", "guide.md", "required", resource_id="GUIDE"),
+                    TopicTarget("resource", "other.md", "optional"))),
+            ("T2", (TopicTarget("resource", "guide.md", "optional"),
+                    TopicTarget("resource", "other.md", "required"))),
+        ):
+            self.api.put_topic("reader", expected=self.rev("reader"), topic_id=tid,
+                               title=tid, condition="When useful", targets=targets, create=True)
+        revision = self.rev("reader")
+        registered = self.api.register_resources("reader", expected=revision)
+        self.assertEqual("registered", registered["status"])
+        self.assertEqual(1, len(registered["added"]))
+        node = NodeAuthority.decode(self.raw("reader"))
+        ids = {t.locator: {target.resource_id for topic in node.topics
+                            for target in topic.targets if target.locator == t.locator}
+               for topic in node.topics for t in topic.targets}
+        self.assertEqual({"guide.md": {"GUIDE"}, "other.md": set(registered["added"])}, ids)
+        self.assertEqual("unchanged", self.api.register_resources(
+            "reader", expected=self.rev("reader"))["status"])
+        with self.assertRaisesRegex(TypedNodeError, "Stale"):
+            self.api.register_resources("reader", expected=revision)
+
     def test_domain_authoring_and_normative_exceptions(self):
         self.api.put_rule("reader", expected=self.rev("reader"), rule_id="NEW", title="New",
                           statement="Do this.", why="Reason.", group="General", create=True)
