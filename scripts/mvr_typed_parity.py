@@ -15,11 +15,12 @@ from unittest.mock import patch
 from contextcanon.compiler import Compiler, discover_nodes
 from contextcanon.outputs import expected_outputs, check_outputs
 from contextcanon.package import compiled_package, export_digest
-from contextcanon.parser import ContextCanonError
+from contextcanon.parser import ContextCanonError, parse_node
 from contextcanon.snapshot_engine import LocalObjectStore, restore
 from contextcanon.snapshot_packages import PackageBinding, SnapshotPackageResolver, seal_package_directory
 from contextcanon.version_store import accepted_package_path
 from contextcanon.typed_nodes import NODE_FILE, NodeAuthority, convert_legacy
+from contextcanon.typed_projection import render_legacy_source
 
 from scripts.mvr_corpus import canonical_bytes, checkout_raw, git, verify
 from scripts.mvr_corpus_ci import REGISTRY
@@ -173,6 +174,19 @@ def prove_case(corpus, case, root):
             raise AssertionError("Invalid typed source did not fail closed")
         authority_file.write_bytes(baseline)
 
+    # Compatibility is a derived read-only view, not a backup template.
+    # Check its legacy semantic representation separately, then verify it is
+    # ignored by the typed compiler even when present and deliberately invalid.
+    for path, converted in conversions.items():
+        projection = path / "CONTEXT.src.md"
+        projection.write_bytes(render_legacy_source(converted.authority))
+        if parse_node(path, checkout) != converted.authority.parsed(path, checkout):
+            raise AssertionError(f"Compatibility projection semantic mismatch: {path.relative_to(checkout)}")
+        projection.write_bytes(b"deliberately invalid legacy projection\n")
+    for path, compiled in build().items():
+        rel = path.relative_to(checkout).as_posix()
+        compare(comparable(compiled), oracle["nodes"][rel], name + "/" + rel + "/ignored-projection")
+
     # Restore original source bytes in the disposable checkout only, then
     # remove our created typed files. Verify Git cleanliness and exact tree.
     for path, converted in conversions.items():
@@ -186,7 +200,7 @@ def prove_case(corpus, case, root):
         ):
             raise AssertionError("Disposable rollback changed committed bytes")
     verify(source, case["commit"])
-    print(f"{name}: {len(roots)} typed Nodes, sealed bindings, exact oracle comparison, direct edit and rollback verified",
+    print(f"{name}: {len(roots)} typed Nodes, sealed bindings, compatibility projection, exact oracle comparison, direct edit and rollback verified",
           flush=True)
 
 
