@@ -45,7 +45,7 @@ class TypedWorkspaceTests(unittest.TestCase):
             "parent": source("p", "Parent", "P"),
             "ref": source("r", "Reference", "R", topic=(
                 '\n## Local Topics\n\n### Background\n\nWhen useful:\n\n'
-                'Required:\n- Resource: \x60guide.md\x60\n'
+                'Required:\n- Resource: \x60guide.md\x60\n- Resource: \x60alpha.md\x60\n'
                 '<!-- ctx:topic id="RT" -->\n')),
             "reader": source("b", "Reader", "B",
                              edge("Parent", "../parent", "p") + "\n\n"
@@ -57,6 +57,7 @@ class TypedWorkspaceTests(unittest.TestCase):
             root.mkdir()
             (root / LEGACY).write_bytes(content)
         (self.repo / "ref/guide.md").write_bytes(b"# Informational guide\n")
+        (self.repo / "ref/alpha.md").write_bytes(b"# Additional guide\n")
         compiler = Compiler(self.repo)
         self.expected = {p: compiler.compile(self.repo / p) for p in self.paths}
         for c in self.expected.values():
@@ -97,6 +98,28 @@ class TypedWorkspaceTests(unittest.TestCase):
             offline = Compiler(self.repo, node_authorities={self.repo / "reader": authorities[self.repo / "reader"]},
                                package_resolver=w._resolver(receipt))
             self.assertEqual(artifact_files(reader), artifact_files(offline.compile(self.repo / "reader")))
+
+    def test_sealed_presentation_only_permits_exact_permutations(self):
+        from contextcanon.snapshot_packages import resolve_package, resolve_presentation, seal_presentation
+        from contextcanon.snapshot_engine import SnapshotError
+        import json
+        w = self.activate()
+        receipt = w._receipt()
+        registration = next(p for p in receipt.packages
+                            if p.consumer == "reader" and p.binding.node_id == "r")
+        package, _ = resolve_package(w.store, registration.revision, registration.binding)
+        presented = resolve_presentation(w.store, registration.presentation, package)
+        self.assertNotEqual(package.topics[0].targets, presented.topics[0].targets)
+        self.assertEqual(["guide.md", "alpha.md"],
+                         [Path(t.locator).name for t in presented.topics[0].targets])
+        bad_topic = replace(presented.topics[0], condition="Different meaning")
+        with self.assertRaises(SnapshotError):
+            seal_presentation(w.store, package, replace(presented, topics=(bad_topic,)))
+        data = json.loads(w.store.read(registration.presentation))
+        data["target_order"][0] = [0, 0]
+        raw = (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        with self.assertRaisesRegex(SnapshotError, "exact permutation"):
+            resolve_presentation(w.store, w.store.put(raw), package)
 
     def test_atomic_edit_stale_precondition_direct_edits_and_recovery(self):
         w = self.activate()
