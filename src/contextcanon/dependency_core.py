@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from enum import StrEnum
+from heapq import merge
 import re
 from typing import Iterable
 from urllib.parse import quote, unquote
@@ -38,7 +39,10 @@ def _encode(prefix: str, *parts: str) -> str:
 def _decode(prefix: str, address: str, count: int) -> tuple[str, ...]:
     if not isinstance(address, str) or not address.startswith(prefix + ":"):
         raise GraphError(f"Expected {prefix} address")
-    parts = tuple(unquote(p, errors="strict") for p in address[len(prefix)+1:].split("/"))
+    try:
+        parts = tuple(unquote(p, errors="strict") for p in address[len(prefix)+1:].split("/"))
+    except UnicodeError as exc:
+        raise GraphError("Invalid graph address encoding") from exc
     if len(parts) != count or _encode(prefix, *parts) != address:
         raise GraphError("Noncanonical or invalid graph address")
     return parts
@@ -389,20 +393,22 @@ class GraphView:
                           else BoundaryReason.UNAVAILABLE)
                 boundaries.append(Boundary(visit.via_edge, vertex.identity, reason))
                 continue
-            adjacent = {}
-            if direction in (Direction.OUTGOING, Direction.BOTH):
-                adjacent.update((e.address, e) for e in graph._out.get(visit.identity, ()))
-            if direction in (Direction.INCOMING, Direction.BOTH):
-                adjacent.update((e.address, e) for e in graph._in.get(visit.identity, ()))
-            for edge in sorted(adjacent.values(), key=lambda e: e.address):
-                if kinds is not None and edge.kind not in kinds:
+            outgoing = graph._out.get(visit.identity, ()) if direction in (Direction.OUTGOING, Direction.BOTH) else ()
+            incoming = graph._in.get(visit.identity, ()) if direction in (Direction.INCOMING, Direction.BOTH) else ()
+            previous_address = None
+            edge_exhausted = False
+            for edge in merge(outgoing, incoming, key=lambda e: e.address):
+                if edge.address == previous_address:  # self-loop in BOTH
                     continue
+                previous_address = edge.address
                 endpoint = edge.target if edge.source == visit.identity else edge.source
                 if examined >= max_edges:
                     boundaries.append(Boundary(edge.address, endpoint, BoundaryReason.EDGE_LIMIT))
-                    truncated = True
+                    truncated = edge_exhausted = True
                     break
                 examined += 1
+                if kinds is not None and edge.kind not in kinds:
+                    continue
                 other = graph._vertices[endpoint]
                 if edge.scope not in self.selection.scopes or not self._inside(other):
                     boundaries.append(Boundary(edge.address, endpoint, BoundaryReason.OUTSIDE_SELECTION))
@@ -420,7 +426,7 @@ class GraphView:
                     continue
                 visited.add(endpoint)
                 queue.append(Visit(endpoint, visit.depth + 1, edge.address))
-            if examined >= max_edges and truncated:
+            if edge_exhausted:
                 # Retain already discovered visits, but don't expand more edges.
                 visits.extend(queue)
                 break
