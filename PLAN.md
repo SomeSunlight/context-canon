@@ -15,7 +15,9 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 - [ ] I5 — Work/continuity/knowledge evolution: native and external Issue authority, Decisions, grouped work, Plan/State/History, portable handoffs, review/evidence, Source/Interpretation, Process Guidance and Learning; restricted human/Copilot workflow.
 - [ ] I6 — Integrate, verify fresh onboarding and real-project parity, safety/privacy/recovery, Windows/Linux, no dual authority, full exact-head CI, coherent RC and owner review; pilot only by explicit owner approval.
 
-Current action: I0 — implement exact local Git snapshot capture and qualification tooling, with pinned real cases and focused tests. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
+I0 checkpoint: five pinned Git captures and five capture tests passed in [CI 48347943689](https://github.com/SomeSunlight/context-canon/actions/runs/48347943689). Legacy compiler: self-hosting and Dispatcher qualified with zero drift; AI Workstation failed the raw-byte checkout guard due to CRLF conversion. Correct the disposable checkout only and rerun; no I0 completion yet. Draft integration PR #159.
+
+Current action: I0 — finish legacy oracle qualification and coverage of existing behavior. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
 
 ## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
 
