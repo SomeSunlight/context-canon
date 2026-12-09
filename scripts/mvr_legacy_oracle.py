@@ -18,7 +18,7 @@ from contextcanon.package import (
 )
 from contextcanon.resource_layout import ORIGINS_PATH
 
-from scripts.mvr_corpus import canonical_bytes, git, summary, verify
+from scripts.mvr_corpus import canonical_bytes, checkout_raw, git, summary, verify
 
 SCHEMA = "contextcanon/mvr-legacy-oracle/v1"
 
@@ -83,9 +83,7 @@ def qualify(snapshot: Path, commit: str) -> dict:
     with tempfile.TemporaryDirectory(prefix="mvr-oracle-", ignore_cleanup_errors=True) as temp:
         root = Path(temp)
         checkout = root / "checkout"
-        git(root, "clone", "--no-local", "--no-checkout", "--no-recurse-submodules",
-            "--template=", repo.as_uri(), str(checkout))
-        git(checkout, "-c", "core.autocrlf=false", "checkout", "--detach", commit)
+        checkout_raw(repo, checkout, commit)
         for path in entries:
             if (checkout / path).read_bytes() != read(path):
                 raise ValueError(f"Checkout changed raw committed bytes: {path}")
