@@ -7,6 +7,7 @@ The origin URL is a local observation, not cryptographic publisher identity.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path, PurePosixPath
 import subprocess
 
@@ -76,6 +77,42 @@ def _git_read(repository, commit, node_path, relative):
     return _git(repository, "cat-file", "blob", oid.decode("ascii"))
 
 
+def _local_context_paths(root):
+    directory = root / "CONTEXT"
+    if not _kind(directory, directory=True):
+        return set()
+    paths = set()
+    def failed(exc):
+        raise TypedNodeError(f"Cannot inspect candidate package file set: {exc}") from exc
+    for folder, dirs, files in os.walk(directory, followlinks=False, onerror=failed):
+        base = Path(folder)
+        for name in dirs:
+            _kind(base / name, directory=True)
+        for name in files:
+            path = base / name
+            _kind(path)
+            paths.add(path.relative_to(root).as_posix())
+    return paths
+
+
+def _git_context_paths(repository, commit, node_path):
+    prefix = "" if node_path == "." else node_path + "/"
+    listing = _git(repository, "ls-tree", "-r", "-z", commit, "--",
+                   ":(literal)" + prefix + "CONTEXT")
+    paths = set()
+    for entry in listing.split(b"\0"):
+        if not entry:
+            continue
+        info, actual = entry.split(b"\t", 1)
+        mode, kind, _ = info.split()
+        relative = actual.decode("utf-8")
+        if (mode not in (b"100644", b"100755") or kind != b"blob"
+                or not relative.startswith(prefix + "CONTEXT/")):
+            raise TypedNodeError("Candidate package contains a redirected or unexpected committed file")
+        paths.add(relative[len(prefix):])
+    return paths
+
+
 def candidate_policy(repo, node, source_id):
     """Existing typed direct pin + existing central transport configuration."""
     refs = [r for r in (*node.parents, *node.sources) if r.id == source_id]
@@ -135,6 +172,7 @@ def read_external_candidate(repo, node, source_id, candidate):
         for _ in PurePosixPath(provenance["node_path"]).parts:
             repository = repository.parent
         read = lambda path: _git_read(repository, commit, provenance["node_path"], path)
+        actual_context_paths = _git_context_paths(repository, commit, provenance["node_path"])
     elif policy["kind"] == "local":
         location = Path(policy["location"]).expanduser()
         if not location.is_absolute():
@@ -143,8 +181,10 @@ def read_external_candidate(repo, node, source_id, candidate):
         if root != expected:
             raise TypedNodeError("Candidate differs from configured local repository and Node path")
         read = lambda path: _local_read(root, path)
+        actual_context_paths = _local_context_paths(root)
     else:
         read = lambda path: _local_read(root, path)
+        actual_context_paths = _local_context_paths(root)
     raw = read(PACKAGE_MANIFEST_PATH)
     try:
         manifest = json.loads(raw)
@@ -155,6 +195,8 @@ def read_external_candidate(repo, node, source_id, candidate):
                 or p.startswith("CONTEXT/")) for p in paths)
             or len(paths) != len(set(paths))):
         raise TypedNodeError("Invalid candidate package file list")
+    if actual_context_paths != {p for p in paths if p.startswith("CONTEXT/")}:
+        raise TypedNodeError("Candidate package file set differs from manifest")
     files = {PACKAGE_MANIFEST_PATH: raw, **{path: read(path) for path in paths}}
     package = load_package_files(files)
     if package.metadata.id != source_id:
