@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import unittest
 
-from scripts.mvr_corpus import canonical_bytes, freeze, git, summary, verify
+from scripts.mvr_corpus import canonical_bytes, checkout_raw, freeze, git, summary, verify
 
 
 @unittest.skipUnless(shutil.which("git"), "Git is required")
@@ -19,7 +19,8 @@ class CorpusCaptureTests(unittest.TestCase):
         git(self.source, "config", "user.name", "Corpus test")
         git(self.source, "config", "user.email", "corpus@example.invalid")
         git(self.source, "config", "core.autocrlf", "false")
-        (self.source / ".gitattributes").write_bytes(b"hidden.bin export-ignore\n")
+        (self.source / ".gitattributes").write_bytes(b"hidden.bin export-ignore\n*.ps1 text eol=crlf\n")
+        (self.source / "test.ps1").write_bytes(b"one\ntwo\n")
         (self.source / "hidden.bin").write_bytes(b"\x00\xff\r\n")
         (self.source / "CONTEXT.src.md").write_bytes(b"# Frozen\n")
         (self.source / ".context").mkdir()
@@ -46,6 +47,16 @@ class CorpusCaptureTests(unittest.TestCase):
         self.assertEqual(1, summary(data)["package_manifests"])
         self.source.rename(self.root / "unavailable")
         self.assertEqual(data, verify(snap, self.commit))
+
+    def test_raw_checkout_preserves_blobs_despite_attributes(self):
+        snap = self.root / "frozen"
+        freeze(self.source, snap, self.commit)
+        checkout = self.root / "checkout"
+        checkout_raw(snap / "repository.git", checkout, self.commit)
+        self.assertEqual(b"one\ntwo\n", (checkout / "test.ps1").read_bytes())
+        self.assertEqual(b"", git(checkout, "status", "--porcelain"))
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            checkout_raw(snap / "repository.git", checkout, self.commit)
 
     def test_repeatability_and_no_overwrite(self):
         first, second = self.root / "first", self.root / "second"
