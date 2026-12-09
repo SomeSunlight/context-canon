@@ -1,0 +1,79 @@
+{
+  "schema": "contextcanon/mvr-corpus-cases/v1",
+  "legacy_oracle": {
+    "repository": "SomeSunlight/context-canon",
+    "commit": "0eaaa94366105c2612a75a3036026abdc9945d25"
+  },
+  "cases": [
+    {
+      "id": "context-canon",
+      "repository": "SomeSunlight/context-canon",
+      "commit": "0eaaa94366105c2612a75a3036026abdc9945d25",
+      "role": "accepted-self-hosting",
+      "expected_tracked_entries": 854,
+      "expected_node_paths": [
+        ".",
+        "nodes/internal/framework-development",
+        "nodes/library/development-workflow",
+        "nodes/library/foundation",
+        "nodes/library/github",
+        "nodes/library/github-local"
+      ],
+      "expected_package_manifests": 42,
+      "fixture_paths": [
+        "examples/onboarding/hello-world-extended"
+      ]
+    },
+    {
+      "id": "llama-dispatcher",
+      "repository": "SomeSunlight/Llama_Dispatcher",
+      "commit": "6180c6a72427eb2f3c23c59c1f0a801892bf9a42",
+      "role": "accepted-real-project",
+      "expected_tracked_entries": 276,
+      "expected_node_paths": [
+        ".",
+        "defaults",
+        "src"
+      ],
+      "expected_package_manifests": 22
+    },
+    {
+      "id": "ai-workstation",
+      "repository": "SomeSunlight/ai-workstation",
+      "commit": "f5cf787482002dfa0e8361b94f3374021d686464",
+      "role": "accepted-real-project",
+      "expected_tracked_entries": 1086,
+      "expected_node_paths": [
+        ".",
+        "bin",
+        "bootstrap",
+        "bootstrap/ansible",
+        "bootstrap/linux",
+        "bootstrap/windows",
+        "compose",
+        "compose/goose",
+        "compose/open-webui"
+      ],
+      "expected_package_manifests": 101
+    },
+    {
+      "id": "ai-workstation-linux",
+      "repository": "SomeSunlight/ai-workstation-linux",
+      "commit": "3ae70cb26fed95f8899da8f0c55ae6e1703920a4",
+      "role": "accepted-real-project",
+      "expected_tracked_entries": 69,
+      "expected_node_paths": [
+        "."
+      ],
+      "expected_package_manifests": 4
+    },
+    {
+      "id": "operator-progress-candidate",
+      "repository": "SomeSunlight/context-canon",
+      "commit": "527a823c491246053addacfa30e68da7d48397e5",
+      "role": "unaccepted-candidate",
+      "issue": 157,
+      "pull_request": 158
+    }
+  ]
+}
