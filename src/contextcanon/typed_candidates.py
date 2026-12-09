@@ -1,0 +1,164 @@
+"""Explicit external package review input, without network or publication.
+
+For Git sources use the existing clean-checkout provenance resolver and read
+the exact committed regular-file blobs, not transformed working-tree bytes.
+The origin URL is a local observation, not cryptographic publisher identity.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path, PurePosixPath
+import subprocess
+
+from .config import configured_source
+from .git_transport import resolve_git_package_provenance
+from .package import PACKAGE_MANIFEST_PATH, load_package_files
+from .snapshot_engine import ObjectRef
+from .typed_nodes import TypedNodeError
+from .typed_workspace import _kind
+
+
+def _parts(value):
+    if (not isinstance(value, str) or not value or "\\" in value or ":" in value
+            or "\0" in value or any(p in ("", ".", "..") for p in value.split("/"))):
+        raise TypedNodeError("Invalid candidate package file path")
+    return PurePosixPath(value).parts
+
+
+def _directory(path):
+    path = path.absolute()
+    current = Path(path.anchor)
+    for part in path.parts[1:]:
+        if part == "..":
+            raise TypedNodeError("Use an explicit canonical candidate directory")
+        current /= part
+        if not _kind(current, directory=True):
+            raise TypedNodeError("Candidate directory unavailable")
+    return current.resolve(strict=True)
+
+
+def _local_read(root, relative):
+    current = root
+    parts = _parts(relative)
+    for part in parts[:-1]:
+        current /= part
+        if not _kind(current, directory=True):
+            raise TypedNodeError("Candidate package directory missing")
+    current /= parts[-1]
+    if not _kind(current):
+        raise TypedNodeError("Candidate package file missing")
+    return current.read_bytes()
+
+
+def _git(root, *args):
+    try:
+        result = subprocess.run(["git", "-C", str(root), *args], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    except OSError as exc:
+        raise TypedNodeError(f"Cannot inspect candidate Git objects: {exc}") from exc
+    if result.returncode:
+        raise TypedNodeError("Cannot read exact committed candidate package objects")
+    return result.stdout
+
+
+def _git_read(repository, commit, node_path, relative):
+    _parts(relative)
+    name = relative if node_path == "." else node_path + "/" + relative
+    listing = _git(repository, "ls-tree", "-z", commit, "--", ":(literal)" + name)
+    records = listing.rstrip(b"\0").split(b"\0")
+    if len(records) != 1 or b"\t" not in records[0]:
+        raise TypedNodeError("Candidate file is not uniquely committed")
+    info, actual = records[0].split(b"\t", 1)
+    mode, kind, oid = info.split()
+    if (mode not in (b"100644", b"100755") or kind != b"blob"
+            or actual.decode("utf-8") != name):
+        raise TypedNodeError("Candidate package requires exact committed regular files")
+    return _git(repository, "cat-file", "blob", oid.decode("ascii"))
+
+
+def candidate_policy(repo, node, source_id):
+    """Existing typed direct pin + existing central transport configuration."""
+    refs = [r for r in (*node.parents, *node.sources) if r.id == source_id]
+    if len(refs) != 1 or not refs[0].is_pinned:
+        raise TypedNodeError("External candidate requires an existing exact direct pin")
+    ref = refs[0]
+    configured = configured_source(repo, source_id)
+    if configured is not None:
+        source, repository = configured
+        return {"kind": repository.kind, "location": repository.location,
+                "node_path": source.node_path, "discovery_ref": repository.ref}
+    if getattr(ref, "has_transport", False):
+        return {"kind": "git", "location": ref.locator,
+                "node_path": ref.node_path, "discovery_ref": ref.transport_ref}
+    return {"kind": "package", "location": ref.locator,
+            "node_path": None, "discovery_ref": None}
+
+
+def validate_provenance(node, package, evidence):
+    """Validate sealed evidence structure independently of the source checkout."""
+    if not isinstance(evidence, dict) or set(evidence) != {
+        "kind", "policy", "commit", "package", "manifest"
+    } or evidence["kind"] != "external":
+        raise TypedNodeError("Invalid external review evidence")
+    policy = evidence["policy"]
+    if (not isinstance(policy, dict) or set(policy) != {"kind", "location", "node_path", "discovery_ref"}
+            or policy["kind"] not in ("git", "local", "package")
+            or not isinstance(policy["location"], str)):
+        raise TypedNodeError("Invalid external candidate transport policy")
+    if evidence["package"] != package.package_digest:
+        raise TypedNodeError("External candidate evidence package mismatch")
+    refs = [r for r in (*node.parents, *node.sources) if r.id == package.metadata.id]
+    if len(refs) != 1 or not refs[0].is_pinned:
+        raise TypedNodeError("External candidate does not match an exact direct pin")
+    ref = refs[0]
+    commit = evidence["commit"]
+    if policy["kind"] == "git":
+        if (not isinstance(commit, str) or len(commit) != 40
+                or any(c not in "0123456789abcdef" for c in commit)):
+            raise TypedNodeError("Missing exact Git commit evidence")
+    elif commit is not None or getattr(ref, "has_transport", False):
+        raise TypedNodeError("Git transport requires verified Git candidate evidence")
+    return commit
+
+
+def read_external_candidate(repo, node, source_id, candidate):
+    policy = candidate_policy(repo, node, source_id)
+    root = _directory(candidate)
+    commit = None
+    if policy["kind"] == "git":
+        provenance = resolve_git_package_provenance(root)
+        if (provenance["locator"] != policy["location"]
+                or provenance["node_path"] != policy["node_path"]):
+            raise TypedNodeError("Candidate Git origin or Node path differs from authorized source")
+        commit = provenance["ref"]
+        repository = root
+        for _ in PurePosixPath(provenance["node_path"]).parts:
+            repository = repository.parent
+        read = lambda path: _git_read(repository, commit, provenance["node_path"], path)
+    elif policy["kind"] == "local":
+        location = Path(policy["location"]).expanduser()
+        if not location.is_absolute():
+            location = repo / location
+        expected = (location / policy["node_path"]).resolve(strict=True)
+        if root != expected:
+            raise TypedNodeError("Candidate differs from configured local repository and Node path")
+        read = lambda path: _local_read(root, path)
+    else:
+        read = lambda path: _local_read(root, path)
+    raw = read(PACKAGE_MANIFEST_PATH)
+    try:
+        manifest = json.loads(raw)
+        paths = [f["path"] for f in manifest["files"]]
+    except (ValueError, TypeError, KeyError) as exc:
+        raise TypedNodeError("Invalid candidate package manifest") from exc
+    if PACKAGE_MANIFEST_PATH in paths or len(paths) != len(set(paths)):
+        raise TypedNodeError("Invalid candidate package file list")
+    files = {PACKAGE_MANIFEST_PATH: raw, **{path: read(path) for path in paths}}
+    package = load_package_files(files)
+    if package.metadata.id != source_id:
+        raise TypedNodeError("Candidate package Node identity differs from authorized source")
+    evidence = {"kind": "external", "policy": policy, "commit": commit,
+                "package": package.package_digest,
+                "manifest": {"sha256": ObjectRef.of(raw).sha256, "size": len(raw)}}
+    validate_provenance(node, package, evidence)
+    return package, files, evidence
