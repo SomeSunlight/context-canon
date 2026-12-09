@@ -1,0 +1,96 @@
+"""Shared revision-bound domain command facade for the active typed workspace.
+
+No GUI state or implicit scope. Ordinary authoring cannot change import pins.
+A reviewed acceptance is a different operation with explicit decision evidence.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, replace
+
+from .model import Rule, RuleChange, Topic
+from .typed_nodes import TypedNodeError
+from .typed_acceptance import (review_local, accept_review, recover_acceptance,
+                               cancel_pending_acceptance)
+
+
+class DomainCommands:
+    def __init__(self, workspace):
+        self.workspace = workspace
+
+    def _node(self, path, expected):
+        root = self.workspace._node(path)
+        authorities, revisions = self.workspace.read_authorities()
+        if revisions[root] != expected:
+            raise TypedNodeError("Stale typed authority revision")
+        return authorities[root]
+
+    def _write(self, path, expected, node):
+        return asdict(self.workspace.edit(path, expected=expected, content=node.encode()))
+
+    def put_rule(self, path, *, expected, rule_id, title, statement, why, group,
+                 create=False):
+        node = self._node(path, expected)
+        matches = [r for r in node.rules if r.id == rule_id]
+        if (create and matches) or (not create and len(matches) != 1):
+            raise TypedNodeError("Rule creation requires unused ID; edit requires exact existing local Rule ID")
+        rule = Rule(rule_id, title, statement, why, group, node.metadata.id, node.metadata.name)
+        rules = (*node.rules, rule) if create else tuple(rule if r.id == rule_id else r for r in node.rules)
+        return self._write(path, expected, replace(node, rules=rules))
+
+    def put_topic(self, path, *, expected, topic_id, title, condition, targets, create=False):
+        node = self._node(path, expected)
+        matches = [t for t in node.topics if t.id == topic_id]
+        if (create and matches) or (not create and len(matches) != 1):
+            raise TypedNodeError("Topic creation requires unused ID; edit requires exact existing local Topic ID")
+        topic = Topic(topic_id, title, condition, tuple(targets), node.metadata.id, node.metadata.name)
+        topics = (*node.topics, topic) if create else tuple(topic if t.id == topic_id else t for t in node.topics)
+        return self._write(path, expected, replace(node, topics=topics))
+
+    def set_version(self, path, *, expected, version):
+        node = self._node(path, expected)
+        if not isinstance(version, str) or not version.strip() or version == node.metadata.version:
+            raise TypedNodeError("Specify a distinct nonempty Node version")
+        return self._write(path, expected, replace(node, metadata=replace(node.metadata, version=version)))
+
+    def set_exception(self, path, *, expected, target_node_id, target_rule_id,
+                      kind, why, statement=None):
+        """Explicit scoped Rule override/remove, not acceptance or compliance."""
+        node = self._node(path, expected)
+        compiled, revisions = self.workspace.observe()
+        root = self.workspace._node(path)
+        if revisions[root] != expected:
+            raise TypedNodeError("Stale typed authority revision")
+        # Only a real normative imported Rule can be the target; never a
+        # Reference or an unrelated currently loaded Rule.
+        targets = [r for p in compiled[root].semantic_parent_packages for r in p.rules
+                   if (r.origin_node_id, r.id) == (target_node_id, target_rule_id)]
+        if not targets or len({r.origin_node_name for r in targets}) != 1:
+            raise TypedNodeError("Exception requires a known unambiguous normative Rule identity")
+        if kind not in ("override", "remove"):
+            raise TypedNodeError("Unknown exception kind")
+        change = RuleChange(kind, target_node_id, targets[0].origin_node_name,
+                            target_rule_id, statement, why)
+        changes = tuple(c for c in node.changes
+                        if (c.target_node_id, c.target_rule_id) != (target_node_id, target_rule_id))
+        return self._write(path, expected, replace(node, changes=(*changes, change)))
+
+    def clear_exception(self, path, *, expected, target_node_id, target_rule_id):
+        node = self._node(path, expected)
+        changes = tuple(c for c in node.changes
+                        if (c.target_node_id, c.target_rule_id) != (target_node_id, target_rule_id))
+        if len(changes) == len(node.changes):
+            raise TypedNodeError("No such local exception")
+        return self._write(path, expected, replace(node, changes=changes))
+
+    def review(self, consumer, provider, *, expected, consumer_version=None):
+        return review_local(self.workspace, consumer, provider, expected=expected,
+                            consumer_version=consumer_version)
+
+    def accept(self, review, *, actor, rationale):
+        return accept_review(self.workspace, review, actor=actor, rationale=rationale)
+
+    def recover(self):
+        return recover_acceptance(self.workspace)
+
+    def cancel(self):
+        return cancel_pending_acceptance(self.workspace)
