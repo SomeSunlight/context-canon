@@ -1,0 +1,170 @@
+"""Review and recover actual typed Resource moves with shared semantic owners."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from contextcanon.compiler import Compiler
+from contextcanon.domain_commands import DomainCommands
+from contextcanon.outputs import write_outputs
+from contextcanon.package import artifact_files
+from contextcanon.snapshot_engine import LocalObjectStore, ObjectRef
+from contextcanon.typed_nodes import NODE_FILE, NodeAuthority, TypedNodeError
+from contextcanon.typed_workspace import LEGACY, RESOURCE_PENDING, TypedWorkspace
+from contextcanon import typed_resources
+
+from tests.test_typed_workspace import source, edge
+
+
+def topic(locator, identity):
+    return ('\n## Local Topics\n\n### Guidance\n\nWhen useful:\n\n'
+            f'Required:\n- Resource: \x60{locator}\x60\n'
+            f'  <!-- ctx:resource id="{identity}" -->\n'
+            '<!-- ctx:topic id="T" -->\n')
+
+
+class TypedResourceMoveTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="ccm-")
+        self.addCleanup(temp.cleanup)
+        self.base = Path(temp.name).resolve()
+        self.repo, self.control, self.store = (self.base / p for p in ("r", "c", "s"))
+        for p in (self.repo, self.control, self.store):
+            p.mkdir()
+        subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
+        self.paths = (".", "reader", "consumer")
+        for rel in ("reader", "consumer", "docs", "docs/sub"):
+            (self.repo / rel).mkdir()
+        self.old = self.repo / "docs/guide.md"
+        self.new = self.repo / "docs/renamed.md"
+        self.content = b"# Guide\n[Details](details.md)\n"
+        self.old.write_bytes(self.content)
+        (self.repo / "docs/details.md").write_bytes(b"# Details\n")
+        (self.repo / "README.md").write_bytes(b"[Guide](docs/guide.md)\n")
+        inputs = {
+            ".": source("root", "Root", "A", topic=topic("docs/guide.md", "GUIDE-A")),
+            "reader": source("reader", "Reader", "B", topic=topic("../docs/guide.md", "GUIDE-B")),
+            "consumer": source("consumer", "Consumer", "C", edge("Reader", "../reader", "reader")),
+        }
+        for rel, raw in inputs.items():
+            (self.repo / rel / LEGACY).write_bytes(raw)
+        compiler = Compiler(self.repo)
+        for rel in self.paths:
+            write_outputs(compiler.compile(self.repo / rel))
+        self.open().prepare()
+        self.open().activate()
+        self.api = DomainCommands(self.open())
+        self.baseline = self.open().build()
+        self.raw = {p: (self.repo / p / NODE_FILE).read_bytes() for p in self.paths}
+
+    def open(self):
+        return TypedWorkspace(self.repo, self.control, LocalObjectStore(self.store), node_paths=self.paths)
+
+    def review(self, new="docs/renamed.md"):
+        return self.api.review_resource_move("docs/guide.md", new, expected=ObjectRef.of(self.content))
+
+    def apply(self, reviewed, *, reconcile=False):
+        return self.api.apply_resource_move(ObjectRef(**reviewed["review"]), reconcile=reconcile)
+
+    def assert_moved(self):
+        self.assertFalse(self.old.exists())
+        self.assertEqual(self.content, self.new.read_bytes())
+        for rel, locator, identity in ((".", "docs/renamed.md", "GUIDE-A"),
+                                       ("reader", "../docs/renamed.md", "GUIDE-B")):
+            node = NodeAuthority.decode((self.repo / rel / NODE_FILE).read_bytes())
+            target = node.topics[0].targets[0]
+            self.assertEqual((locator, identity), (target.locator, target.resource_id))
+        built = self.open().build()
+        self.assertEqual(artifact_files(self.baseline[self.repo / "consumer"]),
+                         artifact_files(built[self.repo / "consumer"]))
+        self.assertFalse((self.control / RESOURCE_PENDING).exists())
+        self.assertEqual(b"[Guide](docs/guide.md)\n", (self.repo / "README.md").read_bytes())
+
+    def test_review_and_move_preserves_ids_and_all_owners(self):
+        reviewed = self.review()
+        self.assertEqual(reviewed, self.review())
+        self.assertEqual("reviewed-not-moved", reviewed["status"])
+        self.assertEqual({".", "reader"}, set(reviewed["changes"]))
+        self.assertIn("README.md -> docs/guide.md", reviewed["inbound_markdown_links"])
+        self.assertEqual(self.content, self.old.read_bytes())
+        self.assertFalse(self.new.exists())
+        self.assertEqual(self.raw, {p: (self.repo / p / NODE_FILE).read_bytes() for p in self.paths})
+        self.assertEqual("moved", self.apply(reviewed)["status"])
+        self.assert_moved()
+
+    def test_reconcile_reviewed_external_rename(self):
+        reviewed = self.review()
+        self.old.rename(self.new)
+        with self.assertRaisesRegex(TypedNodeError, "select explicit"):
+            self.apply(reviewed)
+        self.assertEqual("moved", self.apply(reviewed, reconcile=True)["status"])
+        self.assert_moved()
+
+    def test_closure_collision_and_stale_resource_rejected(self):
+        with self.assertRaises(Exception):
+            self.review("docs/sub/renamed.md")
+        self.new.write_bytes(self.content)
+        with self.assertRaisesRegex(TypedNodeError, "precondition"):
+            self.review()
+        self.new.unlink()
+        reviewed = self.review()
+        self.old.write_bytes(b"Changed bytes.")
+        with self.assertRaisesRegex(TypedNodeError, "unknown or missing"):
+            self.apply(reviewed)
+        self.assertFalse((self.control / RESOURCE_PENDING).exists())
+        self.assertFalse(self.new.exists())
+
+    def test_incomplete_scope_rejected(self):
+        (self.repo / "unloaded").mkdir()
+        (self.repo / "unloaded" / LEGACY).write_bytes(source("u", "Unloaded", "U"))
+        with self.assertRaisesRegex(TypedNodeError, "complete explicit"):
+            self.review()
+
+    def test_interrupted_multi_owner_write_cancel_and_resume(self):
+        reviewed = self.review()
+        real_write = typed_resources._write
+
+        def fail_second(path, expected, content):
+            if path == self.repo / "reader" / NODE_FILE:
+                raise OSError("simulated second authority interruption")
+            return real_write(path, expected, content)
+
+        with patch("contextcanon.typed_resources._write", side_effect=fail_second):
+            with self.assertRaises(OSError):
+                self.apply(reviewed)
+        self.assertTrue(self.old.exists())
+        self.assertTrue(self.new.exists())
+        with self.assertRaisesRegex(TypedNodeError, "Resource move pending"):
+            self.open().build()
+        with self.assertRaisesRegex(TypedNodeError, "Resource move pending"):
+            self.open().rollback_activation()
+        self.assertEqual("cancelled", DomainCommands(self.open()).recover_resource_move(cancel=True)["status"])
+        self.assertFalse(self.new.exists())
+        self.assertEqual(self.raw, {p: (self.repo / p / NODE_FILE).read_bytes() for p in self.paths})
+        self.open().build()
+        with patch("contextcanon.typed_resources._write", side_effect=fail_second):
+            with self.assertRaises(OSError):
+                self.apply(reviewed)
+        self.assertEqual("moved", DomainCommands(self.open()).recover_resource_move()["status"])
+        self.assert_moved()
+
+    def test_unknown_pending_bytes_are_not_overwritten(self):
+        reviewed = self.review()
+        real_write = typed_resources._write
+        def fail(path, expected, content):
+            if path.name == NODE_FILE:
+                raise OSError("simulated interruption")
+            return real_write(path, expected, content)
+        with patch("contextcanon.typed_resources._write", side_effect=fail):
+            with self.assertRaises(OSError):
+                self.apply(reviewed)
+        (self.repo / "reader" / NODE_FILE).write_bytes(b"unknown edit")
+        for cancel in (False, True):
+            with self.assertRaisesRegex(TypedNodeError, "unknown consumer"):
+                DomainCommands(self.open()).recover_resource_move(cancel=cancel)
+        self.assertEqual(b"unknown edit", (self.repo / "reader" / NODE_FILE).read_bytes())
+
+
+if __name__ == "__main__":
+    unittest.main()
