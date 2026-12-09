@@ -375,6 +375,8 @@ class TypedWorkspace:
         """Idempotent resume after partial preparation; commit marker last."""
         with self._locked():
             receipt = self._receipt()
+            from .typed_acceptance import require_pristine_activation
+            require_pristine_activation(self)
             active = self._active(receipt, required=False)
             files = self._activation_files(receipt)
             resolver = self._resolver(receipt)
@@ -391,6 +393,8 @@ class TypedWorkspace:
         """Restore exact legacy bytes; refuse unknown or edited YAML; retain receipt."""
         with self._locked():
             receipt = self._receipt()
+            from .typed_acceptance import require_pristine_activation
+            require_pristine_activation(self)
             active = self._active(receipt, required=False)
             files = self._activation_files(receipt)
             # Remove the active-mode marker first. An interruption can only be
@@ -402,8 +406,11 @@ class TypedWorkspace:
                 if current is not None:
                     _remove(node / NODE_FILE, typed)
 
-    def _load(self, receipt):
+    def _load(self, receipt, approved=None):
         self._active(receipt)
+        if approved is None:
+            from .typed_acceptance import accepted_state
+            approved, _ = accepted_state(self, receipt)
         authorities, revisions = {}, {}
         for entry in receipt.nodes:
             path = self._node(entry.path)
@@ -411,7 +418,7 @@ class TypedWorkspace:
             if content is None:
                 raise TypedNodeError(f"Missing active typed authority: {path}")
             node = NodeAuthority.decode(content)
-            baseline = self._initial(entry)
+            baseline = approved[entry.path]
             self._check_edit(baseline, node)
             authorities[path] = node
             revisions[path] = ObjectRef.of(content)
@@ -431,6 +438,12 @@ class TypedWorkspace:
             receipt = self._receipt()
             return self._load(receipt)
 
+    def _active_inputs(self, receipt):
+        from .typed_acceptance import accepted_state
+        approved, registry = accepted_state(self, receipt)
+        authorities, revisions = self._load(receipt, approved)
+        return authorities, revisions, registry
+
     def observe(self):
         """One bounded read for shared graph/API projections; no publication.
 
@@ -440,8 +453,8 @@ class TypedWorkspace:
         """
         with self._locked():
             receipt = self._receipt()
-            authorities, revisions = self._load(receipt)
-            compiled = self._compile(authorities, receipt)
+            authorities, revisions, registry = self._active_inputs(receipt)
+            compiled = self._compile(authorities, registry)
             _, after = self._load(receipt)
             if revisions != after:
                 raise TypedNodeError("Authority changed during observation; refresh explicitly")
@@ -451,8 +464,8 @@ class TypedWorkspace:
         """Read active typed authority and compile using sealed dependencies only."""
         with self._locked():
             receipt = self._receipt()
-            authorities, _ = self._load(receipt)
-            return self._compile(authorities, receipt)
+            authorities, _, registry = self._active_inputs(receipt)
+            return self._compile(authorities, registry)
 
     def edit(self, path: str, *, expected: ObjectRef, content: bytes) -> EditReceipt:
         """Validate scope, revision and complete composition before atomic write.
@@ -464,7 +477,7 @@ class TypedWorkspace:
         with self._locked():
             receipt = self._receipt()
             root = self._node(path)
-            authorities, revisions = self._load(receipt)
+            authorities, revisions, registry = self._active_inputs(receipt)
             if revisions[root] != expected:
                 raise TypedNodeError(f"Stale typed authority revision: {path}")
             before = _read(root / NODE_FILE)
@@ -473,7 +486,7 @@ class TypedWorkspace:
             node = NodeAuthority.decode(content)
             self._check_edit(authorities[root], node)
             authorities[root] = node
-            self._compile(authorities, receipt)
+            self._compile(authorities, registry)
             previous = self.store.put(before)
             replacement = self.store.put(content)
             data = _canonical({"schema": "contextcanon/edit-attempt/v1",
