@@ -11,7 +11,8 @@ from dataclasses import asdict, replace
 import json
 
 from .diff import diff_compiled
-from .package import artifact_files, compiled_package
+from .package import artifact_files, compiled_package, PACKAGE_MANIFEST_PATH
+from .typed_candidates import candidate_policy, read_external_candidate, validate_provenance
 from .snapshot_engine import ObjectRef
 from .snapshot_packages import PackageBinding, seal_package, resolve_package, seal_presentation
 from .typed_nodes import NODE_FILE, NodeAuthority, TypedNodeError
@@ -81,7 +82,7 @@ def _imports(node):
     return node.sources, node.parents, node.accepted_local
 
 
-def _change_binding(node, package, *, consumer_version):
+def _change_binding(node, package, *, consumer_version, provenance=None):
     """Replace exactly one existing relationship's pin; preserve its meaning.
 
     External Git transport provenance is deliberately not fabricated by this
@@ -100,7 +101,14 @@ def _change_binding(node, package, *, consumer_version):
         parents[i] = replace(ref, **fields, **pins)
     else:
         if ref.has_transport:
-            raise TypedNodeError("Git transport acceptance requires verified transport provenance; local review is insufficient")
+            if provenance is None:
+                raise TypedNodeError("Git transport acceptance requires verified transport provenance; local review is insufficient")
+            commit = validate_provenance(node, package, provenance)
+            # Preserve legacy branch/tag discovery semantics. Update an exact
+            # accepted commit pin only when the original ref is an exact SHA.
+            if (len(ref.transport_ref or "") == 40
+                    and all(c in "0123456789abcdef" for c in ref.transport_ref)):
+                pins["transport_ref"] = commit
         if ref.is_pinned:
             sources[i] = replace(ref, **fields, **pins)
         else:
@@ -114,18 +122,26 @@ def _change_binding(node, package, *, consumer_version):
 
 def _apply(w, receipt, approved, registrations, review):
     rel = review["consumer"]
-    if rel not in approved or review["provider"] not in approved or rel == review["provider"]:
+    provider = review["provider"]
+    if rel not in approved or (isinstance(provider, str) and (provider not in approved or rel == provider)):
         raise TypedNodeError("Review outside exact authorized Node scope")
     before = NodeAuthority.decode(w.store.read(_ref(review["before"])))
     after = NodeAuthority.decode(w.store.read(_ref(review["after"])))
     w._check_edit(approved[rel], before)
     reg = _registration(review)
-    package, _ = resolve_package(w.store, reg.revision, reg.binding)
+    package, files = resolve_package(w.store, reg.revision, reg.binding)
     from .snapshot_packages import resolve_presentation
     resolve_presentation(w.store, reg.presentation, package)
-    if approved[review["provider"]].metadata.id != reg.binding.node_id:
-        raise TypedNodeError("Review provider identity mismatch")
-    expected = _change_binding(before, package, consumer_version=after.metadata.version)
+    provenance = None
+    if isinstance(provider, str):
+        if approved[provider].metadata.id != reg.binding.node_id:
+            raise TypedNodeError("Review provider identity mismatch")
+    else:
+        validate_provenance(before, package, provider)
+        if provider["manifest"] != asdict(ObjectRef.of(files[PACKAGE_MANIFEST_PATH])):
+            raise TypedNodeError("External candidate manifest evidence mismatch")
+        provenance = provider
+    expected = _change_binding(before, package, consumer_version=after.metadata.version, provenance=provenance)
     if expected != after:
         raise TypedNodeError("Decision would change more than the reviewed import and consumer version")
     old = [d for d in _bindings(before) if d.id == reg.binding.node_id]
@@ -174,6 +190,27 @@ def accepted_state(w, receipt, *, allow_pending=False, head_override=None):
         registrations.values(), key=lambda p: (p.consumer, p.binding.node_id))))
 
 
+def _check_version_history(w, receipt, head, candidate):
+    """Do not reuse a known provider version with different exact content.
+
+    Initial registrations and committed acceptance decisions are retained.
+    Unknown external versions are not claimed to be globally unique.
+    """
+    known = [p.binding for p in receipt.packages]
+    seen = set()
+    while head is not None:
+        ref = _ref(head)
+        if ref in seen or len(seen) >= 10000:
+            raise TypedNodeError("Invalid acceptance history")
+        seen.add(ref)
+        decision = _decision(w, ref)
+        known.append(_registration(_review(w, _ref(decision["review"]))).binding)
+        head = decision["prior"]
+    for old in known:
+        if (old.node_id, old.version) == (candidate.node_id, candidate.version) and old != candidate:
+            raise TypedNodeError("Candidate reuses a historically known provider version with different content")
+
+
 def _fingerprint(w, compiled, revisions):
     return {p.relative_to(w.repo).as_posix():
             {"authority": asdict(revisions[p]), "binding": asdict(PackageBinding.of(compiled_package(c)))}
@@ -187,8 +224,13 @@ def _preview(w, receipt, approved, registry, authorities, revisions, review):
         raise TypedNodeError("Stale review: observed authority or package changed; review again")
     rel = review["consumer"]
     root = w._node(rel)
+    _check_version_history(w, receipt, review["prior"], _registration(review).binding)
     if asdict(revisions[root]) != review["before"]:
         raise TypedNodeError("Stale consumer revision")
+    if isinstance(review["provider"], dict):
+        policy = candidate_policy(w.repo, authorities[root], review["binding"]["node_id"])
+        if policy != review["provider"]["policy"]:
+            raise TypedNodeError("Stale review: source transport policy changed; review again")
     _, registrations = _apply(w, receipt, approved,
                               {(p.consumer, p.binding): p for p in registry.packages}, review)
     replacement = NodeAuthority.decode(w.store.read(_ref(review["after"])))
@@ -202,17 +244,36 @@ def _preview(w, receipt, approved, registry, authorities, revisions, review):
 
 def review_local(w, consumer, provider, *, expected, consumer_version=None):
     """Seal a candidate and review exact effect; change no authored Node/pin."""
+    return _review_candidate(w, consumer, provider, expected=expected, consumer_version=consumer_version)
+
+
+def review_external(w, consumer, source_id, candidate, *, expected, consumer_version=None):
+    """Read an explicitly supplied external package/clean Git checkout only."""
+    return _review_candidate(w, consumer, None, expected=expected, consumer_version=consumer_version,
+                             external=(source_id, candidate))
+
+
+def _review_candidate(w, consumer, provider, *, expected, consumer_version=None, external=None):
     with w._locked():
         receipt = w._receipt()
         approved, registry = accepted_state(w, receipt)
         authorities, revisions = w._load(receipt, approved)
-        root, upstream = w._node(consumer), w._node(provider)
-        if root == upstream or revisions[root] != expected:
-            raise TypedNodeError("Stale consumer revision or self import")
+        root = w._node(consumer)
+        if revisions[root] != expected:
+            raise TypedNodeError("Stale consumer revision")
         before = w._compile(authorities, registry)
-        observed = compiled_package(before[upstream])
-        binding = PackageBinding.of(observed)
         node = authorities[root]
+        provenance = None
+        if external is None:
+            upstream = w._node(provider)
+            if root == upstream:
+                raise TypedNodeError("Self import")
+            observed = compiled_package(before[upstream])
+            files = artifact_files(before[upstream])
+        else:
+            observed, files, provenance = read_external_candidate(w.repo, node, *external)
+            provider = provenance
+        binding = PackageBinding.of(observed)
         deps = [d for d in _bindings(node) if d.id == binding.node_id]
         if len(deps) != 1:
             raise TypedNodeError("Provider is not an existing direct import")
@@ -223,14 +284,15 @@ def review_local(w, consumer, provider, *, expected, consumer_version=None):
         new_version = consumer_version or minimum_patch_bump(node.metadata.version)
         if not new_version or new_version == node.metadata.version:
             raise TypedNodeError("Specify a distinct consumer version for this acceptance")
-        replacement = _change_binding(node, observed, consumer_version=new_version)
+        replacement = _change_binding(node, observed, consumer_version=new_version, provenance=provenance)
         raw = _read(root / NODE_FILE)
         if raw is None or ObjectRef.of(raw) != expected:
             raise TypedNodeError("Stale consumer revision")
-        snapshot = seal_package(w.store, artifact_files(before[upstream]), binding)
+        snapshot = seal_package(w.store, files, binding)
         canonical, _ = resolve_package(w.store, snapshot, binding)
         presentation = seal_presentation(w.store, canonical, observed)
         _, state = _state(w)
+        _check_version_history(w, receipt, state["head"], binding)
         review = {"schema": REVIEW, "conversion": asdict(ObjectRef.of(receipt.encode())),
                   "prior": state["head"], "consumer": consumer, "provider": provider,
                   "before": asdict(w.store.put(raw)), "after": asdict(w.store.put(replacement.encode())),
