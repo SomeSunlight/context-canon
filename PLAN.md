@@ -21,10 +21,11 @@ I1 checkpoint: local immutable Snapshot Engine and exact Context package adapter
 
 Current I1 block — typed authoring vertical proof (owner continuation 2026-12-09; #144):
 
-- [ ] Introduce strict versioned YAML Node input and deterministic legacy converter, preserve exact original bytes in the Snapshot Engine and record conversion limitations.
-- [ ] Decouple the compiler and Context Node target rendering from Markdown input through a closed typed input seam; no implicit fallback.
-- [ ] Compare every frozen case against the independent oracle after removing the legacy authoring files from disposable copies; prove direct YAML editing, exact bindings and rollback/recovery in that isolated scope.
-- [ ] Record focused CI evidence and outstanding compatibility/activation gates before advancing.
+- [x] Introduce strict versioned YAML Node input and deterministic legacy converter, preserve exact original bytes in the Snapshot Engine and record conversion limitations.
+- [x] Decouple the compiler and Context Node target rendering from Markdown input through a closed typed input seam; no implicit fallback.
+- [x] Compare every frozen case against the independent oracle after removing the legacy authoring files from disposable copies; prove direct YAML editing, exact bindings and rollback/recovery in that isolated scope.
+- [x] Record focused CI evidence: exact code head `7a4f567c8f43115255cc0ab177a2ee4538b7a009`, [CI 48362259568](https://github.com/SomeSunlight/context-canon/actions/runs/48362259568): 25 typed Nodes across five cases, no oracle differences, actual YAML edit and exact disposable rollback, four focused tests. Initial Optional Literal decoding error corrected. No production activation.
+- [ ] Next I1 slice: deterministic read-only legacy source projection, explicit conversion receipts and bounded authority loading; strict scoped edit/revision checks. Wire exact snapshot package resolution into typed compiler; extend focused coverage (Reference, missing/corrupt snapshots).
 
 Current action: I1 — implement typed human-owned Node model, deterministic converter and independent typed-input compilation proof. Preserve all existing semantics, report legacy loss/ambiguity, demonstrate direct edits and recovery before I2. Local Git network access is unavailable in this chat environment; use GitHub connector for review-branch commits and isolated CI for actual repository tests. Do not mark unexecuted checks complete.
 
