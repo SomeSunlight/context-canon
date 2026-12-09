@@ -13,6 +13,9 @@ import tempfile
 from unittest.mock import patch
 
 from contextcanon.compiler import discover_nodes
+from contextcanon.context_graph import observe_workspace, context_id
+from contextcanon.application_api import ApplicationObservation
+from contextcanon.dependency_core import ObjectId, OccurrenceId, Availability, Coverage
 from contextcanon.outputs import expected_outputs, check_outputs
 from contextcanon.package import compiled_package, export_digest
 from contextcanon.parser import ContextCanonError, parse_node
@@ -119,6 +122,45 @@ def prove_case(corpus, case, root):
             compare(comparable(first[path]), oracle["nodes"][rel], name + "/" + rel)
             compare(comparable(second[path]), oracle["nodes"][rel], name + "/" + rel + "/repeat")
 
+        projection = observe_workspace(name, open_workspace())
+        repeated = observe_workspace(name, open_workspace())
+        app = ApplicationObservation((projection,))
+        all_loaded = app.all_loaded()
+        if (projection.coverage != repeated.coverage
+                or app.nodes(all_loaded) != ApplicationObservation((repeated,)).nodes(all_loaded)):
+            raise AssertionError("Context graph projection is not deterministic")
+        if len(app.contexts(all_loaded)["nodes"]) != len(first):
+            raise AssertionError("Loaded current Context scope differs from compiler scope")
+        for path, node in first.items():
+            current = next(o for o in projection.current if o.object == context_id(node.metadata.id))
+            scope = app.current_context(current.address)
+            rows = app.nodes(scope)["nodes"]
+            def ids(role, kind):
+                return {r["object"] for r in rows if r["role"] == role and r["kind"] == kind}
+            def expected(kind, elements):
+                return {ObjectId(kind, e.origin_node_id, e.id).address for e in elements}
+            for role, kind, elements in (
+                ("local", "rule", node.local_rules), ("local", "topic", node.local_topics),
+                ("inherited", "rule", node.inherited_rules), ("inherited", "topic", node.inherited_topics)
+            ):
+                if ids(role, kind) != expected(kind, elements):
+                    raise AssertionError(f"Graph lost {role} {kind} identities: {node.metadata.id}")
+            if any(r["owner_occurrence"] != current.address for r in rows
+                   if r["address"] != current.address):
+                raise AssertionError("Current Context contains a foreign occurrence")
+            actual = app.edges(scope, kinds=frozenset(("parent", "reference")))["edges"]
+            if len(actual) != len(node.parent_packages) + len(node.source_packages):
+                raise AssertionError("Graph lost exact direct import edges")
+            for e in actual:
+                target = app.detail(scope, e["target"])["detail"]
+                if e["binding"]["target_revision"] != OccurrenceId.parse(e["target"]).revision:
+                    raise AssertionError("Graph edge lost exact accepted binding")
+                matching = [p for p in (*node.parent_packages, *node.source_packages)
+                            if p.metadata.id == target["node"]["id"]]
+                if len(matching) != 1 or matching[0].package_digest != target["package_digest"]:
+                    raise AssertionError("Accepted graph occurrence differs from compiled package")
+        print(f"{name}: {len(projection.vertices)} graph occurrences, {len(projection.edges)} edges, exact scoped identity and binding coverage verified", flush=True)
+
         editable = next(path for path in roots if first[path].local_rules)
         rel = editable.relative_to(checkout).as_posix()
         authority_file = editable / NODE_FILE
@@ -190,6 +232,7 @@ def prove_case(corpus, case, root):
     verify(source, case["commit"])
     print(f"{name}: {len(roots)} typed Nodes, durable receipt/reopen, sealed bindings, exact oracle comparison, revision-checked/direct edits and rollback verified",
           flush=True)
+    return projection
 
 
 def main():
@@ -197,9 +240,21 @@ def main():
         raise SystemExit("usage: python -m scripts.mvr_typed_parity CORPUS_DIRECTORY")
     corpus = Path(sys.argv[1]).resolve()
     registry = json.loads(REGISTRY.read_text(encoding="utf-8"))
+    projections = []
     for case in registry["cases"]:
         with tempfile.TemporaryDirectory(prefix="mvr-typed-") as temp:
-            prove_case(corpus, case, Path(temp))
+            projections.append(prove_case(corpus, case, Path(temp)))
+    app = ApplicationObservation(projections, unavailable=(Coverage("unavailable-sample", Availability.UNKNOWN, reason="deliberately not loaded"),))
+    scope = app.all_loaded()
+    if len(app.contexts(scope)["nodes"]) != 25:
+        raise AssertionError("All loaded Context scope lost real Nodes")
+    for current in projections[0].current:
+        matches = app.lookup(scope, current.object.address)
+        if matches["status"] != "ambiguous":
+            raise AssertionError("Real baseline/candidate identity occurrence was collapsed")
+        if len(app.contexts(app.current_context(current.address))["nodes"]) != 1:
+            raise AssertionError("Exact Current Context failed across real scopes")
+    print("All loaded: 25 real current Contexts, independent baseline/candidate occurrences and explicit unknown coverage verified", flush=True)
 
 
 if __name__ == "__main__":
