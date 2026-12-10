@@ -301,11 +301,22 @@ class Session:
                      "edges" if "edges" in result and op != "navigate" else None)
             if field:
                 values = result[field]
-                end = query.offset + query.limit
-                result[field] = values[query.offset:end]
-                result["page"] = {"offset": query.offset, "limit": query.limit,
+                offset = query.offset
+                reveal = None
+                if op == "nodes" and query.address is not None:
+                    indices = [i for i, node in enumerate(values) if node["address"] == query.address]
+                    if len(indices) == 1:
+                        offset = (indices[0] // query.limit) * query.limit
+                        reveal = "found"
+                    else:
+                        reveal = "not-in-view"
+                end = offset + query.limit
+                result[field] = values[offset:end]
+                result["page"] = {"offset": offset, "limit": query.limit,
                                   "observed_count": len(values),
                                   "has_more": end < len(values) or bool(result.get("truncated"))}
+                if reveal is not None:
+                    result["page"]["reveal"] = reveal
                 if op == "search" and end >= 10000:
                     result["page"]["has_more"] = False
                     result["page"]["search_bound_reached"] = bool(result.get("truncated"))

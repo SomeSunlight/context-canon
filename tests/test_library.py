@@ -6,7 +6,7 @@ import unittest
 
 from contextcanon.graph_cli import load_workspaces
 from contextcanon.library_cli import discover, register, remove
-from contextcanon.parser import ContextCanonError
+from contextcanon.dependency_core import GraphError
 
 
 class LibraryTests(unittest.TestCase):
@@ -42,11 +42,11 @@ class LibraryTests(unittest.TestCase):
         args={"repo":self.repo,"control":self.control,"store":self.store,"node_paths":["node"]}
         register(self.manifest,"project",**args)
         before=self.manifest.read_bytes()
-        with self.assertRaises(ContextCanonError):
+        with self.assertRaises(GraphError):
             register(self.manifest,"project",**args)
-        with self.assertRaises(ContextCanonError):
+        with self.assertRaises(GraphError):
             register(self.manifest,"duplicate-repo",**args)
-        with self.assertRaises(ContextCanonError):
+        with self.assertRaises(GraphError):
             register(self.manifest,"secret",remote="https://token@example.org/repo")
         self.assertEqual(before,self.manifest.read_bytes())
         register(self.manifest,"remote",remote="https://example.org/repo.git")

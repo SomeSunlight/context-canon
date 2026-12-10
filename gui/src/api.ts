@@ -17,7 +17,7 @@ export type Response = {
   preview?: {format:"markdown"; name:string; revision:{sha256:string;size:number}; text:string|null};
   resolution?: {status:string;target:Node|null;package_path?:string|null;fragment?:string|null};
   nodes?: Node[]; edges?: Edge[]; node?: Node; detail?: Record<string, unknown>;
-  page?: {offset: number; limit: number; observed_count: number; has_more: boolean; search_bound_reached?: boolean};
+  page?: {offset: number; limit: number; observed_count: number; has_more: boolean; search_bound_reached?: boolean; reveal?:"found"|"not-in-view"};
 };
 export type Query = {
   operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download" | "resolve-link" | "context-preview" | "download-preview" | "rule-explanation";

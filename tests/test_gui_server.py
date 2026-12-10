@@ -83,6 +83,20 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(direct.search(direct.all_loaded(),"Parent")["nodes"], self.query("search",text="Parent").json()["nodes"])
         self.assertEqual("unavailable", next(c for c in self.library["coverage"] if c["scope"]=="offline")["availability"])
 
+    def test_exact_reveal_page_never_broadens_scope(self):
+        first=self.query("nodes",limit=250).json()["nodes"]
+        target=first[-1]
+        response=self.query("nodes",address=target["address"],limit=1)
+        self.assertEqual(200,response.status_code,response.text)
+        page=response.json()
+        self.assertEqual("found",page["page"]["reveal"])
+        self.assertEqual([target],page["nodes"])
+        self.assertEqual(len(first)-1,page["page"]["offset"])
+        other="second" if target["scope"]=="first" else "first"
+        excluded=self.query("nodes",address=target["address"],loaded=[other],limit=1).json()
+        self.assertEqual("not-in-view",excluded["page"]["reveal"])
+        self.assertTrue(all(n["scope"]==other for n in excluded["nodes"]))
+
     def test_effective_context_and_topic_use_shared_read_contract(self):
         reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
         app=load_observation(self.manifest)

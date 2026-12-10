@@ -143,7 +143,7 @@ function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
         <span className="kind-glyph" aria-hidden="true">{n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
         <span>{n.label}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}</span>}))
     }));
-    return {key:context?.address??"owner:"+owner, title:<strong>{context?.label??"Observed owner"}</strong>,
+    return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope"> · {context.scope} · {short(context.revision)}</small>}</span>,
       selectable:!!context, children};
   });
 }
@@ -370,7 +370,7 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
   const n = result?.node, d = result?.detail;
   if(!n||!d) return <main className="document"><Empty description="Select an observed object"/></main>;
   const meta = field(d.node);
-  return <main className="document" aria-label="Object document">
+  return <main id="object-document" tabIndex={-1} className="document" aria-label="Object document">
     <div className="eyebrow">{n.scope} / {n.kind} / {roleName(n.role)}</div>
     <h1>{n.label}</h1>
     <div className="meta"><Tag>{roleName(n.role)}</Tag>
@@ -431,6 +431,9 @@ function App() {
   const [term,setTerm]=useState("");
   const [kinds,setKinds]=useState<string[]>([]);
   const [offset,setOffset]=useState(0);
+  const [revealBusy,setRevealBusy]=useState(false);
+  const [revealError,setRevealError]=useState("");
+  const [revealEpoch,setRevealEpoch]=useState(0);
   const [pageSize,setPageSize]=useState(100);
   const refresh=async(force=false)=>{
     setBusy(true);setFailure("");
@@ -457,6 +460,17 @@ function App() {
   const detail=useQuery(address&&common&&(scope==="all"||routeDetail.data||routeDetail.error)?{...common,operation:"detail",address}:null);
   const foundNodes=browse.data?.nodes??[];
   const tree=useMemo(()=>treeData(foundNodes,contexts),[foundNodes,contexts]);
+  const expandedKeys=tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")||g.children?.some(n=>n.key===address)).map(g=>g.key)]);
+  async function reveal(){
+    if(!common||!address)return;
+    setRevealBusy(true);setRevealError("");
+    try{
+      const result=await query({...common,operation:"nodes",address,limit:pageSize});
+      if(result.page?.reveal!=="found"){setRevealError("Exact object is outside this scope or observation.");return;}
+      setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(result.page.offset);setRevealEpoch(e=>e+1);
+    }catch(e){setRevealError(errorText(e));}
+    finally{setRevealBusy(false);}
+  }
   const open=(n:Node)=>{
     if(n.role==="current")setCurrent(n.address);
     else if(n.owner_occurrence)setCurrent(n.owner_occurrence);
@@ -477,6 +491,7 @@ function App() {
     if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);open(result.saved_node);}
   }
   return <div className="app">
+    {address&&<a className="skip-link" href="#object-document" onClick={e=>{e.preventDefault();document.getElementById("object-document")?.focus();}}>Skip to document</a>}
     <header className="toolbar">
       <button className="brand" onClick={()=>route(null)}>Context<span>Canon</span></button>
       <Button type={address?"text":"primary"} onClick={()=>route(null)}>Library</Button>
@@ -509,15 +524,17 @@ function App() {
         {blocked?<div className="initial"><Alert type="warning" message="Current Context is not in this observation" description="Select an exact observed Context or explicitly switch to all loaded Contexts."/>
           <Button className="spaced" onClick={()=>setScope("all")}>All loaded Contexts</Button></div>:<div className="work-area">
           <aside className="sidebar" aria-label="Knowledge navigation">
+            <Button size="small" disabled={!address||!common} loading={revealBusy} onClick={()=>void reveal()}>Reveal selected object</Button>
+            {revealError&&<Alert type="warning" message={revealError} closable onClose={()=>setRevealError("")}/>}
             <div className="side-heading"><h2>{term?"Search results":view==="knowledge"?"Knowledge":view==="nodes"?"Raw Nodes":"Raw Edges"}</h2>
               <Select mode="multiple" aria-label="Filter types" placeholder="Types" value={kinds} onChange={v=>{setKinds(v);resetPage();}}
                 options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed","explains"]:["context","rule","topic","resource","resource-path","package-file","exception","explanation"]).map(v=>({value:v,label:v}))}/></div>
             {browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
               term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
-              tree.length?<Tree key={library.observation+scope+selectedContext?.address+offset} treeData={tree} defaultExpandedKeys={tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")).map(g=>g.key)])}
+              tree.length?<Tree aria-label="Observed knowledge tree" key={library.observation+scope+selectedContext?.address+offset+revealEpoch} treeData={tree} defaultExpandedKeys={expandedKeys}
                 selectedKeys={[address]} onSelect={keys=>{const n=foundNodes.find(x=>x.address===keys[0]);if(n)open(n);else if(typeof keys[0]==="string"&&keys[0].startsWith("occ:"))route(keys[0]);}}/>:<Empty description="No observed objects"/>}
             {browse.data?.page&&<div className="pagination"><Button size="small" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-pageSize))}>Previous</Button>
-              <span>{offset+1}–{offset+(browse.data.nodes??browse.data.edges??[]).length}</span>
+              <span role="status">{(browse.data.nodes??browse.data.edges??[]).length?offset+1:0}–{offset+(browse.data.nodes??browse.data.edges??[]).length} / {browse.data.page.observed_count} observed</span>
               <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
             {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
           </aside>
