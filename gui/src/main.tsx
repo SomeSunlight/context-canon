@@ -494,7 +494,7 @@ function App() {
           <aside className="sidebar" aria-label="Knowledge navigation">
             <div className="side-heading"><h2>{term?"Search results":view==="knowledge"?"Knowledge":view==="nodes"?"Raw Nodes":"Raw Edges"}</h2>
               <Select mode="multiple" aria-label="Filter types" placeholder="Types" value={kinds} onChange={v=>{setKinds(v);resetPage();}}
-                options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed"]:["context","rule","topic","resource","resource-path","package-file","exception"]).map(v=>({value:v,label:v}))}/></div>
+                options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed","explains"]:["context","rule","topic","resource","resource-path","package-file","exception","explanation"]).map(v=>({value:v,label:v}))}/></div>
             {browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
               term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
               tree.length?<Tree key={library.observation+scope+selectedContext?.address+offset} treeData={tree} defaultExpandedKeys={tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")).map(g=>g.key)])}

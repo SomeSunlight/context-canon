@@ -458,6 +458,11 @@ class GuiServerTests(unittest.TestCase):
         result=response.json()
         self.library=result["library"]
         self.assertEqual("current",explanation(result["saved_node"])["status"])
+        response=post("edit-explanation",result["saved_node"]["address"],text=None)
+        self.assertEqual(200,response.status_code,response.text)
+        result=response.json()
+        self.library=result["library"]
+        self.assertEqual("not-authored",explanation(result["saved_node"])["status"])
 
     def test_topic_authoring_original_locators_order_and_resource_identities(self):
         from contextcanon.typed_nodes import NodeAuthority, NODE_FILE
