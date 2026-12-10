@@ -128,6 +128,25 @@ class GuiServerTests(unittest.TestCase):
         official = self.query("download",address=imported["address"],current=reader["address"])
         self.assertEqual(direct.document_bytes(scope,imported["address"]),official.content)
         self.assertIn(b"Parent",official.content)
+        # The headless CLI uses the same exact bytes and graph relationships.
+        import contextlib
+        import io
+        from unittest.mock import patch
+        from contextcanon.cli import main
+        prefix = ["graph","--manifest",str(self.manifest),"--current",reader["address"]]
+        raw = io.BytesIO()
+        out = io.TextIOWrapper(raw,encoding="utf-8")
+        errors = io.StringIO()
+        with patch("sys.stdout",out), contextlib.redirect_stderr(errors):
+            code = main(prefix+["export",target["address"]])
+        out.flush()
+        self.assertEqual(0,code,errors.getvalue())
+        self.assertEqual(old_content,raw.getvalue())
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(errors):
+            code = main(prefix+["--json","links",accepted["address"],"--kind","requires"])
+        self.assertEqual(0,code,errors.getvalue())
+        self.assertEqual(links,json.loads(stdout.getvalue())["links"])
         current = self.query("download",address=parent["address"]).content
         self.assertEqual((self.root/"first/r/parent/CONTEXT.md").read_bytes(),current)
         (self.root/"first/r/parent/guide.md").write_bytes(b"# New guide\n")

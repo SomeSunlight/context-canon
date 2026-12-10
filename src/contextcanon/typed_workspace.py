@@ -485,6 +485,8 @@ class TypedWorkspace:
                         from .snapshot_packages import resolve_package
                         _, content = resolve_package(self.store, registration.revision, binding)
                         packages[path, dep.id] = content
+                if self._load(receipt)[1] != revisions:
+                    raise TypedNodeError("Authority changed during document observation; refresh explicitly")
                 return compiled, revisions, packages
             return compiled, revisions
 

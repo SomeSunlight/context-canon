@@ -281,7 +281,7 @@ function App() {
     ...(currentAllowed?{current:selectedContext!.address}:{} )}:null;
   const browse=useQuery(address&&common?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
     ...(term?{text:term}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
-  const detail=useQuery(address&&common?{...common,operation:"detail",address}:null);
+  const detail=useQuery(address&&common&&(scope==="all"||routeDetail.data||routeDetail.error)?{...common,operation:"detail",address}:null);
   const foundNodes=browse.data?.nodes??[];
   const tree=useMemo(()=>treeData(foundNodes,contexts),[foundNodes,contexts]);
   const open=(n:Node)=>{

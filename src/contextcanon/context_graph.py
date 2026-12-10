@@ -106,9 +106,9 @@ class _Builder:
         return occurrence
 
     def document(self, occurrence, metadata, content):
-        if content is None:
+        if content is None and metadata is None:
             return
-        if metadata is None or ObjectRef.of(content) != ObjectRef(metadata.sha256, metadata.size):
+        if content is None or metadata is None or ObjectRef.of(content) != ObjectRef(metadata.sha256, metadata.size):
             raise GraphError("Observed document bytes do not match exact package metadata")
         previous = self.documents.setdefault(occurrence, content)
         if previous != content:
