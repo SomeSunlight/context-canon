@@ -6,6 +6,7 @@ are independent objects; answering does not apply a decision or grant scope.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import asdict
 import json
 import re
@@ -343,10 +344,13 @@ def observe(w):
         return _view(raw, value, issues, decisions)
 
 
-def apply(w, command, *, expected, actor, rationale, evidence=None):
+def apply(w, command, *, expected, actor, rationale, evidence=None, write_through=False):
     text(actor, limit=1000)
     text(rationale)
-    with w._locked():
+    from .durable_transaction import durable_mutation
+    if write_through and (not isinstance(command, dict) or command.get("op") in {"observe-external", "link-external"} or evidence is not None):
+        raise TypedNodeError("Write-through is not yet qualified for external evidence or linking")
+    with w._locked(), (durable_mutation(w) if write_through else nullcontext()):
         receipt = w._receipt()
         raw, value, issues, decisions = _load(w, receipt)
         require((ObjectRef.of(raw) if raw is not None else None) == expected, "Stale work ledger revision")

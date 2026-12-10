@@ -23,6 +23,8 @@ def add_domain_parser(sub):
     parser = sub.add_parser("typed", help="explicit isolated typed-workspace domain operations")
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--scope", required=True, help="one authorized workspace scope")
+    parser.add_argument("--project-owned-write-through", action="store_true",
+                        help="authorize Git-visible persistence for supported ordinary Node edits")
     commands = parser.add_subparsers(dest="typed_command", required=True)
 
     for name, help_text in (("prepare", "seal and validate a completed legacy Node set"),
@@ -136,8 +138,10 @@ def handle_domain_args(args):
         if args.scope not in workspaces:
             raise TypedNodeError("Operation scope is not an explicitly authorized loaded workspace")
         workspace = workspaces[args.scope]
-        api = DomainCommands(workspace)
         op = args.typed_command
+        if args.project_owned_write_through and op not in {"rule", "topic", "version", "exception", "clear-exception"}:
+            raise TypedNodeError("Write-through is not yet qualified for this typed operation")
+        api = DomainCommands(workspace, project_owned=args.project_owned_write_through)
         if op == "prepare":
             receipt = workspace.prepare()
             result = {"status": "prepared", "conversion": asdict(ObjectRef.of(receipt.encode())),

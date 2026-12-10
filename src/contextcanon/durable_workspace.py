@@ -19,7 +19,7 @@ from .snapshot_engine import LocalObjectStore, ObjectRef, Snapshot
 from .typed_nodes import TypedNodeError, NODE_FILE
 from .typed_workspace import (
     TypedWorkspace, ConversionReceipt, ACTIVE, RECEIPT, LOCK, RESOURCE_PENDING,
-    _canonical, _kind, _read, _root, _write,
+    _canonical, _kind, _read, _root, _write, _remove,
 )
 from .typed_acceptance import STATE, _fingerprint
 from .typed_resource_history import POINTER, _baseline
@@ -28,6 +28,9 @@ from .snapshot_packages import PackageBinding, resolve_package
 SCHEMA = "contextcanon/durable-workspace/v1"
 DIRECTORY = ".context/durable"
 INDEX = "checkpoint.json"
+PROJECT_LOCK = "checkpoint.lock"
+PENDING = "checkpoint.pending.json"
+LOCAL_PENDING = "durable-write.pending.json"
 MAGIC = b"CCO1\0"
 ATTRIBUTES = b"objects/** -text -diff\ncheckpoint.json text eol=lf\n"
 RECORDS = re.compile(r"(edit|acceptance-abort|resource-move)-([0-9a-f]{64})\.json")
@@ -183,7 +186,7 @@ def _children(kind, data):
 def _controls(workspace):
     result = {}
     for p in sorted(workspace.control.iterdir()):
-        if p.name == LOCK:
+        if p.name in (LOCK, LOCAL_PENDING):
             continue
         if p.name == RESOURCE_PENDING:
             raise TypedNodeError("Recover pending Resource move before durable checkpoint")
@@ -313,43 +316,77 @@ def _observe_locked(w):
     return _fingerprint(w, compiled, revisions)
 
 
-def checkpoint(w, *, expected=None):
-    """Explicit project-owned checkpoint; current Node authority stays in Git YAML.
+def _pending_guard(repo, control=None):
+    base = _root(repo)
+    for part in DIRECTORY.split("/"):
+        base = base / part
+        if not _kind(base, directory=True):
+            break
+    else:
+        if _read(base / PENDING) is not None:
+            raise TypedNodeError("Project durable write pending; recover the originating runtime explicitly")
+    if control is not None and _read(control / LOCAL_PENDING) is not None:
+        raise TypedNodeError("Runtime durable write pending; recover explicitly")
 
-    An existing index requires exact optimistic revision. Publish objects first,
-    index last. Unreferenced objects are never automatically pruned.
-    """
-    with w._locked():
-        observed = _observe_locked(w)
-        controls = _controls(w)
-        objects = _closure(controls, w.store.read)
-        if _observe_locked(w) != observed or _controls(w) != controls:
-            raise TypedNodeError("Workspace changed during durable checkpoint")
-        root = _root_dir(w.repo, create=True)
-        index = root / INDEX
-        before = _read(index)
-        if (ObjectRef.of(before) if before is not None else None) != expected:
-            raise TypedNodeError("Stale durable checkpoint; inspect exact index before replacing")
-        attrs = _read(root / ".gitattributes")
-        if attrs not in (None, ATTRIBUTES):
-            raise TypedNodeError("Unmanaged durable Git attributes; inspect explicitly")
-        if before is None and any(p.name not in {".gitattributes", "objects"} for p in root.iterdir()):
-            raise TypedNodeError("Unmanaged files in durable checkpoint directory")
-        _write(root / ".gitattributes", attrs, ATTRIBUTES)
-        for ref, content in sorted(objects.items(), key=lambda item: item[0].sha256):
-            _put_object(root, ref, content)
-        payload = _canonical({"schema": SCHEMA, "observed": observed,
-                              "controls": {n: asdict(ObjectRef.of(b)) for n, b in controls.items()},
-                              "objects": [asdict(r) for r in sorted(objects, key=lambda r: r.sha256)]})
-        # Check inputs again before committing the index. External editors do
-        # not participate in this advisory lock; no multi-file atomicity claim.
-        if _observe_locked(w) != observed or _controls(w) != controls:
-            raise TypedNodeError("Workspace changed before durable checkpoint publication")
-        _write(index, before, payload)
-        return {"status": "checkpointed", "path": DIRECTORY + "/" + INDEX,
-                "revision": asdict(ObjectRef.of(payload)), "objects": len(objects),
-                "payload_bytes": sum(r.size for r in objects),
-                "envelope_bytes": sum(_object_path(root, r).stat().st_size for r in objects)}
+
+@contextmanager
+def _project_lock(repo):
+    from .fs_cleanup import remove_empty_directory
+    root = _root_dir(repo, create=True)
+    lock = root / PROJECT_LOCK
+    try:
+        lock.mkdir()
+    except FileExistsError as exc:
+        raise TypedNodeError("Project checkpoint locked; inspect owner/interruption before recovery") from exc
+    try:
+        yield root
+    finally:
+        if not remove_empty_directory(lock):
+            raise TypedNodeError("Project checkpoint lock not released; inspect tool-owned lock")
+
+
+def _payload(observed, controls, objects):
+    return _canonical({"schema": SCHEMA, "observed": observed,
+                       "controls": {n: asdict(ObjectRef.of(b)) for n, b in controls.items()},
+                       "objects": [asdict(r) for r in sorted(objects, key=lambda r: r.sha256)]})
+
+
+def checkpoint(w, *, expected=None):
+    """Explicit project-owned checkpoint, serialized across runtime directories."""
+    with w._locked(), _project_lock(w.repo) as root:
+        _pending_guard(w.repo, w.control)
+        return _checkpoint_locked(w, root, expected=expected)
+
+
+def _checkpoint_locked(w, root, *, expected):
+    """Caller holds both locks; publish objects first and exact index last."""
+    observed = _observe_locked(w)
+    controls = _controls(w)
+    objects = _closure(controls, w.store.read)
+    if _observe_locked(w) != observed or _controls(w) != controls:
+        raise TypedNodeError("Workspace changed during durable checkpoint")
+    index = root / INDEX
+    before = _read(index)
+    if (ObjectRef.of(before) if before is not None else None) != expected:
+        raise TypedNodeError("Stale durable checkpoint; inspect exact index before replacing")
+    attrs = _read(root / ".gitattributes")
+    if attrs not in (None, ATTRIBUTES):
+        raise TypedNodeError("Unmanaged durable Git attributes; inspect explicitly")
+    if before is None and any(p.name not in {".gitattributes", "objects", PROJECT_LOCK} for p in root.iterdir()):
+        raise TypedNodeError("Unmanaged files in durable checkpoint directory")
+    _write(root / ".gitattributes", attrs, ATTRIBUTES)
+    for ref, content in sorted(objects.items(), key=lambda item: item[0].sha256):
+        _put_object(root, ref, content)
+    payload = _payload(observed, controls, objects)
+    # Check inputs again before committing the index. External editors do
+    # not participate in this advisory lock; no multi-file atomicity claim.
+    if _observe_locked(w) != observed or _controls(w) != controls:
+        raise TypedNodeError("Workspace changed before durable checkpoint publication")
+    _write(index, before, payload)
+    return {"status": "checkpointed", "path": DIRECTORY + "/" + INDEX,
+            "revision": asdict(ObjectRef.of(payload)), "objects": len(objects),
+            "payload_bytes": sum(r.size for r in objects),
+            "envelope_bytes": sum(_object_path(root, r).stat().st_size for r in objects)}
 
 
 def _load_checkpoint(repo):
@@ -407,6 +444,7 @@ def restore_checkpoint(repo, destination):
     destination = parent / destination.name
     if destination.is_relative_to(repo) or repo.is_relative_to(destination) or destination.exists() or destination.is_symlink():
         raise TypedNodeError("Restore requires an absent external runtime directory")
+    _pending_guard(repo)
     data, value, controls, objects, receipt = _load_checkpoint(repo)
     # Reject a different Git branch/worktree before creating runtime files.
     for entry in receipt.nodes:
@@ -436,6 +474,7 @@ def restore_checkpoint(repo, destination):
                 raise TypedNodeError("Checkout Resources or compiled result differ from durable checkpoint")
             if _controls(workspace) != controls:
                 raise TypedNodeError("Restored control records differ")
+        _pending_guard(repo)
         if _read(_root_dir(repo) / INDEX) != data:
             raise TypedNodeError("Durable index changed during restore")
         if destination.exists() or destination.is_symlink():
@@ -473,6 +512,7 @@ def checkpoint_projection(workspace, revision, scope):
     the later read. External editors still do not share the cooperative lock.
     """
     from .context_graph import project_contexts
+    _pending_guard(workspace.repo)
     index = _root_dir(workspace.repo) / INDEX
     data = _read(index)
     if data is None or ObjectRef.of(data) != revision:
@@ -484,6 +524,7 @@ def checkpoint_projection(workspace, revision, scope):
         raise TypedNodeError("Checkout authority or Resources changed after checkpoint restoration")
     result = project_contexts(scope, compiled, revisions, accepted_contents=packages,
                               authorities=authorities)
+    _pending_guard(workspace.repo)
     if _read(index) != data:
         raise TypedNodeError("Durable checkpoint changed during consumption")
     return result

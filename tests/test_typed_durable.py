@@ -246,3 +246,79 @@ class DurableTests(unittest.TestCase):
             with self.assertRaisesRegex(TypedNodeError, "outside the authorized checkout"):
                 with temporary_checkpoint_workspace(self.repo):
                     self.fail("unexpected checkout-local temporary runtime")
+
+
+    def test_write_through_serializes_runtime_and_retains_native_work(self):
+        from contextcanon import work_records as work
+        from contextcanon.durable_transaction import recover_write
+        from contextcanon.durable_workspace import _project_lock, PENDING, LOCAL_PENDING
+        first = checkpoint(self.w)
+        stale = self.reopen(self.repo, self.base / "stale")
+        private = self.w.store.put(b"Private unreferenced scratch")
+        raw = (self.repo / "parent" / NODE_FILE).read_bytes()
+        node = NodeAuthority.decode(raw)
+        new = replace(node, rules=(replace(node.rules[0], statement="Project owned edit."),))
+        with _project_lock(self.repo):
+            with self.assertRaisesRegex(TypedNodeError, "Project checkpoint locked"):
+                checkpoint(self.w, expected=ObjectRef(**first["revision"]))
+        self.w.edit("parent", expected=ObjectRef.of(raw), content=new.encode(), project_owned=True)
+        self.assertNotEqual(first["revision"], {"sha256": ObjectRef.of(self.index.read_bytes()).sha256, "size": ObjectRef.of(self.index.read_bytes()).size})
+        self.assertEqual(new.encode(), (self.repo / "parent" / NODE_FILE).read_bytes())
+        with self.assertRaisesRegex(TypedNodeError, "Runtime differs"):
+            stale.edit("parent", expected=ObjectRef.of(new.encode()), content=raw, project_owned=True)
+        self.assertNotIn(private.sha256.encode(), self.index.read_bytes())
+        spec = {"id":"I","owner":"reader","title":"Review","goal":"Verify",
+                "criteria":["Evidence"],"priority":10,"paths":["reader"],
+                "prerequisites":[],"links":[]}
+        result = work.apply(self.w, {"op":"create","spec":spec}, expected=None,
+                            actor="fixture", rationale="Project event", write_through=True)
+        restored = self.reopen(self.repo, self.base / "fresh")
+        self.assertEqual(result, work.observe(restored))
+        self.assertFalse((self.repo / DIRECTORY / PENDING).exists())
+        self.assertFalse((self.control / LOCAL_PENDING).exists())
+        with self.assertRaisesRegex(TypedNodeError, "originating runtime"):
+            recover_write(restored)
+        self.commit("write-through checkpoint")
+        self.assertEqual(b"", git(self.repo, "status", "--porcelain", "--untracked-files=all"))
+
+    def test_write_through_interruption_and_exact_recovery(self):
+        from contextcanon.durable_transaction import recover_write
+        from contextcanon import durable_workspace as durable
+        checkpoint(self.w)
+        stale = self.reopen(self.repo, self.base / "stale")
+        raw = (self.repo / "parent" / NODE_FILE).read_bytes()
+        node = NodeAuthority.decode(raw)
+        changed = replace(node, rules=(replace(node.rules[0], statement="Interrupted edit."),)).encode()
+        before = self.index.read_bytes()
+        original = durable._checkpoint_locked
+        with patch("contextcanon.durable_workspace._checkpoint_locked", side_effect=OSError("injected failure")):
+            with self.assertRaisesRegex(TypedNodeError, "Project write interrupted"):
+                self.w.edit("parent", expected=ObjectRef.of(raw), content=changed, project_owned=True)
+        self.assertEqual(before, self.index.read_bytes())
+        self.assertEqual(changed, (self.repo / "parent" / NODE_FILE).read_bytes())
+        with self.assertRaisesRegex(TypedNodeError, "pending"):
+            restore_checkpoint(self.repo, self.base / "blocked")
+        with self.assertRaisesRegex(TypedNodeError, "pending"):
+            checkpoint(stale, expected=ObjectRef.of(before))
+        with self.assertRaisesRegex(TypedNodeError, "originating runtime"):
+            recover_write(stale)
+        recovered = recover_write(self.w)
+        self.assertEqual("recovered", recovered["status"])
+        self.assertEqual(packages(self.w), packages(self.reopen(self.repo, self.base / "recovered")))
+
+        def published_then_failed(*args, **kwargs):
+            original(*args, **kwargs)
+            raise OSError("injected failure after index publication")
+
+        with patch("contextcanon.durable_workspace._checkpoint_locked", side_effect=published_then_failed):
+            with self.assertRaisesRegex(TypedNodeError, "Project write interrupted"):
+                self.w.edit("parent", expected=ObjectRef.of(changed), content=raw, project_owned=True)
+        published = self.index.read_bytes()
+        self.assertEqual("recovered", recover_write(self.w)["status"])
+        self.assertEqual(published, self.index.read_bytes())
+        # A stale revision is refused before domain mutation; the journal
+        # must not strand an otherwise valid project.
+        with self.assertRaisesRegex(TypedNodeError, "Stale typed authority"):
+            self.w.edit("parent", expected=ObjectRef.of(changed), content=changed, project_owned=True)
+        self.assertFalse((self.repo / DIRECTORY / durable.PENDING).exists())
+        self.assertFalse((self.control / durable.LOCAL_PENDING).exists())

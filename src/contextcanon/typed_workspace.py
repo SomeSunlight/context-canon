@@ -7,7 +7,7 @@ marker commits the input mode, not a multi-file filesystem transaction.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass
 import json
 import os
@@ -208,7 +208,7 @@ class TypedWorkspace:
         return current
 
     @contextmanager
-    def _locked(self):
+    def _locked(self, *, recovery=False):
         if not _kind(self.control, directory=True):
             raise TypedNodeError("Workspace control directory unavailable")
         lock = self.control / LOCK
@@ -217,6 +217,9 @@ class TypedWorkspace:
         except FileExistsError as exc:
             raise TypedNodeError("Workspace is locked; inspect owner/interruption before recovery") from exc
         try:
+            if not recovery:
+                from .durable_workspace import _pending_guard
+                _pending_guard(self.repo, self.control)
             yield
         finally:
             lock.rmdir()
@@ -497,14 +500,15 @@ class TypedWorkspace:
             authorities, _, registry = self._active_inputs(receipt)
             return self._compile(authorities, registry)
 
-    def edit(self, path: str, *, expected: ObjectRef, content: bytes) -> EditReceipt:
+    def edit(self, path: str, *, expected: ObjectRef, content: bytes, project_owned=False) -> EditReceipt:
         """Validate scope, revision and complete composition before atomic write.
 
         Keep both byte revisions and a durable *attempt* receipt before replacing
         the file. The current exact file revision, not receipt presence, proves
         which write took effect. No generated output publication.
         """
-        with self._locked():
+        from .durable_transaction import durable_mutation
+        with self._locked(), (durable_mutation(self) if project_owned else nullcontext()):
             receipt = self._receipt()
             root = self._node(path)
             authorities, revisions, registry = self._active_inputs(receipt)

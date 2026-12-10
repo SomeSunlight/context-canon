@@ -14,8 +14,9 @@ from .typed_acceptance import (review_local, review_external, review_discovered,
 
 
 class DomainCommands:
-    def __init__(self, workspace):
+    def __init__(self, workspace, *, project_owned=False):
         self.workspace = workspace
+        self.project_owned = project_owned
 
     def _node(self, path, expected):
         root = self.workspace._node(path)
@@ -25,7 +26,7 @@ class DomainCommands:
         return authorities[root]
 
     def _write(self, path, expected, node):
-        return asdict(self.workspace.edit(path, expected=expected, content=node.encode()))
+        return asdict(self.workspace.edit(path, expected=expected, content=node.encode(), project_owned=self.project_owned))
 
     def put_rule(self, path, *, expected, rule_id, title, statement, why, group,
                  create=False):

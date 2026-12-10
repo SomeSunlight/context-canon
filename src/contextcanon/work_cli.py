@@ -32,6 +32,7 @@ def add_work_parser(sub):
     brief.add_argument("--routes", type=Path)
     cmd = commands.add_parser("apply")
     cmd.add_argument("--project-owned", action="store_true", required=True)
+    cmd.add_argument("--write-through", action="store_true", help="persist this native event in the project checkpoint before success")
     cmd.add_argument("--expected-sha256")
     cmd.add_argument("--expected-size", type=int)
     cmd.add_argument("--command", dest="command_file", type=Path, required=True)
@@ -105,7 +106,8 @@ def handle_work_args(args):
             if args.evidence is not None and args.evidence.stat().st_size > work_records.artifact_tracker.MAX_FILE:
                 raise TypedNodeError("External observation evidence too large")
             result = work_records.apply(w, command, expected=expected, actor=args.actor, rationale=args.rationale,
-                                        evidence=args.evidence.read_bytes() if args.evidence is not None else None)
+                                        evidence=args.evidence.read_bytes() if args.evidence is not None else None,
+                                        write_through=args.write_through)
         elif args.work_command=="close-reviewed":
             from . import work_closure,work_status
             proof=json.loads(args.proof.read_text(encoding="utf-8"),object_pairs_hook=_mapping)
