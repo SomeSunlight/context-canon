@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import asdict, replace
 
 from .model import Rule, RuleChange, Topic
-from .typed_nodes import TypedNodeError
+from .typed_nodes import TypedNodeError, RuleExplanation, rule_revision
 from .typed_acceptance import (review_local, review_external, review_discovered, review_group, accept_review, recover_acceptance,
                                cancel_pending_acceptance)
 
@@ -36,6 +36,19 @@ class DomainCommands:
         rule = Rule(rule_id, title, statement, why, group, node.metadata.id, node.metadata.name)
         rules = (*node.rules, rule) if create else tuple(rule if r.id == rule_id else r for r in node.rules)
         return self._write(path, expected, replace(node, rules=rules))
+
+    def put_explanation(self, path, *, expected, rule_id, text):
+        """Separate local non-normative annotation, explicitly bound to a Rule revision."""
+        node = self._node(path, expected)
+        matches = [r for r in node.rules if r.id == rule_id]
+        if len(matches) != 1:
+            raise TypedNodeError("Explanation requires an exact existing local Rule")
+        if text is not None and (not isinstance(text, str) or not text.strip()):
+            raise TypedNodeError("Explanation must be nonempty or explicitly removed")
+        items = tuple(e for e in node.explanations if e.rule_id != rule_id)
+        if text is not None:
+            items = (*items, RuleExplanation(rule_id, rule_revision(matches[0]), text))
+        return self._write(path, expected, replace(node, explanations=items))
 
     def create_rule(self, path, *, expected, title, statement, why, group):
         """Allocate a stable local identity once, independent of wording."""

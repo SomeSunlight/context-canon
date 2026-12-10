@@ -21,6 +21,7 @@ from .dependency_core import (
 from .model import CompiledNode, CompiledPackage
 from .package import compiled_package, package_content_files
 from .snapshot_engine import ObjectRef
+from .typed_nodes import rule_revision
 
 
 def _canonical(value) -> bytes:
@@ -176,7 +177,7 @@ class _Builder:
         for rule in rules:
             identity = _element_id("rule", rule)
             item = self.add(identity, rule.title, role, asdict(rule),
-                            slot=_slot(carrier.object.address, carrier.slot, role), revision=_digest(asdict(rule)),
+                            slot=_slot(carrier.object.address, carrier.slot, role), revision=rule_revision(rule),
                             owner=owner, aliases=_aliases(rule.id,
                                 rule.origin_node_name + "#" + rule.id))
             self.edge("contains" if role != "inherited" else "effective",
@@ -269,7 +270,7 @@ class _Builder:
 
 
 def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
-                     revisions: Mapping[Path, ObjectRef], *, accepted_contents=None) -> ContextProjection:
+                     revisions: Mapping[Path, ObjectRef], *, accepted_contents=None, authorities=None) -> ContextProjection:
     """Build one explicitly loaded repository observation from the typed engine.
 
     Coverage is the successful declared observation, not the whole repository
@@ -313,8 +314,22 @@ def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
         origins = {o.path: o for o in package.resource_origins}
         contents = package_content_files(node)
         b.document(owner, files["CONTEXT.md"], contents["CONTEXT.md"], carrier=owner, path="CONTEXT.md")
-        b.elements(owner, owner, node.local_rules, node.local_topics, files, origins,
-                   role="local", local_navigation=True, contents=contents)
+        local = b.elements(owner, owner, node.local_rules, node.local_topics, files, origins,
+                           role="local", local_navigation=True, contents=contents)
+        if authorities is not None:
+            for explanation in authorities[path].explanations:
+                rule = local[ObjectId("rule", node.metadata.id, explanation.rule_id)]
+                detail = {**asdict(explanation),
+                          "current_rule_revision": rule.revision,
+                          "rule_address": rule.address,
+                          "stale": explanation.rule_revision != rule.revision}
+                item = b.add(ObjectId("explanation", node.metadata.id, explanation.rule_id),
+                             "Explanation · " + explanation.rule_id, "explanation", detail,
+                             slot=_slot(owner.object.address, "explanation"),
+                             revision=_digest(detail), owner=owner)
+                b.edge("explains", rule, item,
+                       binding=EdgeBinding(explanation.rule_revision, item.revision,
+                                           "non-normative-explanation"))
         b.elements(owner, owner, node.inherited_rules, node.inherited_topics,
                                files, origins, role="inherited", contents=contents)
         b.package_files(owner, owner, files, origins, contents)
@@ -377,8 +392,8 @@ def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
 
 
 def observe_workspace(scope, workspace) -> ContextProjection:
-    compiled, revisions, packages = workspace.observe(include_packages=True)
-    return project_contexts(scope, compiled, revisions, accepted_contents=packages)
+    compiled, revisions, packages, authorities = workspace.observe(include_packages=True, include_authorities=True)
+    return project_contexts(scope, compiled, revisions, accepted_contents=packages, authorities=authorities)
 
 
 def current_selection(occurrence: OccurrenceId) -> Selection:

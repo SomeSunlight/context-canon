@@ -398,6 +398,67 @@ class GuiServerTests(unittest.TestCase):
         self.assertIn(b"Create only locally.",self.query("download-preview",address=new_parent["address"]).content)
         self.assertEqual(old_reader,self.query("download-preview",address=reader["address"]).content)
 
+    def test_explanation_is_local_revision_bound_and_non_normative(self):
+        parent = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        def rule(ctx, role):
+            return next(n for n in self.query("nodes",current=ctx["address"],kinds=["rule"]).json()["nodes"] if n["role"]==role)
+        local = rule(parent, "local")
+        inherited = rule(reader, "inherited")
+        def explanation(n):
+            response = self.query("rule-explanation",address=n["address"])
+            self.assertEqual(200,response.status_code,response.text)
+            return response.json()["explanation"]
+        def post(operation, address, **fields):
+            return self.client.post("/api/v1/"+operation,headers=self.headers,json={
+                "observation":self.library["observation"],"loaded":["first"],"address":address,**fields})
+        old_package = self.query("download",address=parent["address"]).content
+        old_preview = self.query("download-preview",address=parent["address"]).content
+        old_reader = self.query("download-preview",address=reader["address"]).content
+        self.assertEqual("not-authored",explanation(local)["status"])
+        self.assertEqual("unavailable",explanation(inherited)["status"])
+        self.assertEqual(422,post("edit-explanation",inherited["address"],text="Not local").status_code)
+        self.assertEqual(422,post("edit-explanation",local["address"],text=" ").status_code)
+        response = post("edit-explanation",local["address"],text="Optional example only.")
+        self.assertEqual(200,response.status_code,response.text)
+        result = response.json()
+        self.assertIsNone(result["warning"])
+        self.library = result["library"]
+        local = result["saved_node"]
+        current = explanation(local)
+        self.assertEqual("current",current["status"])
+        self.assertEqual(local["revision"],current["detail"]["rule_revision"])
+        parent = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        self.assertEqual(old_package,self.query("download",address=parent["address"]).content)
+        preview = self.query("download-preview",address=parent["address"]).content
+        def content_only(b):
+            return b"\n".join(line for line in b.splitlines() if not line.startswith(b"Observed Context revision:"))
+        self.assertEqual(content_only(old_preview),content_only(preview))
+        self.assertNotIn(b"Optional example only.",preview)
+        self.assertEqual(old_reader,self.query("download-preview",address=reader["address"]).content)
+        import contextlib, io
+        from contextcanon.cli import main
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out),contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0,main(["context","--manifest",str(self.manifest),"--scope","first","--node","parent",
+                                    "--explanation",local["address"],"--format","json"]))
+        self.assertEqual(current,json.loads(out.getvalue())["explanation"])
+        original=self.query("detail",address=local["address"]).json()["detail"]
+        fields={k:original[k] for k in ("title","statement","why","group")}
+        fields["statement"] += " Changed."
+        response=post("edit-rule",local["address"],**fields)
+        self.assertEqual(200,response.status_code,response.text)
+        result=response.json()
+        self.library=result["library"]
+        local=result["saved_node"]
+        self.assertEqual("stale",explanation(local)["status"])
+        self.assertEqual(current["detail"]["rule_revision"],explanation(local)["detail"]["rule_revision"])
+        response=post("edit-explanation",local["address"],text="Optional example only.")
+        self.assertEqual(200,response.status_code,response.text)
+        result=response.json()
+        self.library=result["library"]
+        self.assertEqual("current",explanation(result["saved_node"])["status"])
+
     def test_topic_authoring_original_locators_order_and_resource_identities(self):
         from contextcanon.typed_nodes import NodeAuthority, NODE_FILE
         parent = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")

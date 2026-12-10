@@ -36,7 +36,7 @@ class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     observation: str = Field(min_length=64, max_length=64)
     operation: Literal["contexts", "nodes", "edges", "lookup", "detail", "search",
-                       "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "context-preview", "download-preview"]
+                       "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "rule-explanation", "context-preview", "download-preview"]
     loaded: list[str] = Field(max_length=200)
     current: str | None = Field(default=None, max_length=8192)
     address: str | None = Field(default=None, max_length=8192)
@@ -52,7 +52,7 @@ class Query(BaseModel):
     def valid(self):
         if len(set(self.loaded)) != len(self.loaded):
             raise ValueError("Duplicate loaded scopes")
-        if self.operation in {"lookup", "detail", "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "context-preview", "download-preview"} and not self.address:
+        if self.operation in {"lookup", "detail", "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "rule-explanation", "context-preview", "download-preview"} and not self.address:
             raise ValueError("Exact address or lookup term required")
         if self.operation in {"search", "resolve-link", "effective-topic"} and not self.text:
             raise ValueError("Search text required")
@@ -72,6 +72,10 @@ class RuleEdit(AuthoringSelection):
     statement: str = Field(min_length=1, max_length=16000)
     why: str = Field(min_length=1, max_length=16000)
     group: str = Field(min_length=1, max_length=1000)
+
+
+class ExplanationEdit(AuthoringSelection):
+    text: str | None = Field(min_length=1, max_length=16000)
 
 
 class TargetEdit(BaseModel):
@@ -169,13 +173,19 @@ class Session:
     def edit_topic(self, edit: TopicEdit, *, create=False):
         return self._edit_element(edit, "topic", create)
 
-    def _edit_element(self, edit, kind, create):
+    def edit_explanation(self, edit: ExplanationEdit):
+        return self._edit_element(edit, "rule", False, explanation=True)
+
+    def _edit_element(self, edit, kind, create, *, explanation=False):
         with self.lock:
             selected, owner, command, expected = self._authoring_selection(edit, kind, create)
             n = selected["node"]
             path = owner["detail"]["path"]
             try:
-                if kind == "topic":
+                if explanation:
+                    identity = selected["detail"]["id"]
+                    receipt = command.put_explanation(path, expected=expected, rule_id=identity, text=edit.text)
+                elif kind == "topic":
                     identity, receipt = command.author_topic(
                         path, expected=expected, topic_id=None if create else selected["detail"]["id"],
                         title=edit.title, condition=edit.condition,
@@ -247,6 +257,8 @@ class Session:
                 result = app.lookup(scope, query.address)
             elif op == "detail":
                 result = app.detail(scope, query.address)
+            elif op == "rule-explanation":
+                result = app.rule_explanation(scope, query.address)
             elif op == "context-preview":
                 result = app.context_preview(scope, query.address)
             elif op == "download-preview":
@@ -355,6 +367,10 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/create-rule")
     def create_rule(data: RuleEdit):
         return session.edit_rule(data, create=True)
+
+    @app.post("/api/v1/edit-explanation")
+    def edit_explanation(data: ExplanationEdit):
+        return session.edit_explanation(data)
 
     @app.post("/api/v1/topic-draft")
     def topic_draft(data: AuthoringSelection):

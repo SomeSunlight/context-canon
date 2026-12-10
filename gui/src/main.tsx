@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Modal, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
 import type { TreeDataNode } from "antd";
-import { query, request, downloadDocument, editRule } from "./api";
+import { query, request, downloadDocument, editRule, editExplanation } from "./api";
 import { SafeMarkdown } from "./markdown";
 import { TopicEditor } from "./topic-editor";
 import type { TopicDraft } from "./topic-editor";
@@ -12,7 +12,7 @@ import "./style.css";
 const roles: Record<string,string> = {
   current: "Context", local: "Local knowledge", inherited: "Inherited knowledge",
   "accepted-parent": "Accepted Parent", "accepted-reference": "Accepted Reference",
-  resource: "Resources", exception: "Exceptions", removed: "Removed rules",
+  explanation: "Explanations (non-normative)", resource: "Resources", exception: "Exceptions", removed: "Removed rules",
   "unresolved-navigation": "Unresolved target", "package-file": "Additional package files",
 };
 const roleName = (r: string) => roles[r] ?? r;
@@ -118,7 +118,7 @@ function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
       const group=byRole.get(key)??[];
       group.push(n); byRole.set(key,group);
     }
-    const roleOrder = ["local","inherited","accepted-parent","accepted-reference","resource","local-change","removed","package-file","unresolved-navigation"];
+    const roleOrder = ["local","inherited","explanation","accepted-parent","accepted-reference","resource","local-change","removed","package-file","unresolved-navigation"];
     const order = (role:string) => roleOrder.includes(role) ? roleOrder.indexOf(role) : roleOrder.length;
     const children = Array.from(byRole.entries()).sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b)).map(([role,rows])=>({
       key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false, className:"role-group",
@@ -146,7 +146,7 @@ function EdgeRows({edges, open}: {edges:Edge[];open:(address:string)=>void}) {
     <div className="endpoints"><Button type="link" onClick={()=>open(e.source)}>Source</Button><span>→</span>
       <Button type="link" onClick={()=>open(e.target)}>Target</Button></div>
     <small className="address">{e.source}</small><small className="address">{e.target}</small>
-    {e.binding && <small>Accepted target revision: {short(e.binding.target_revision)}</small>}
+    {e.binding && <small>{e.kind==="explains"?"Explanation basis: "+short(e.binding.source_revision):"Accepted target revision: "+short(e.binding.target_revision)}</small>}
   </div>)}</div>;
 }
 
@@ -300,8 +300,52 @@ function RuleEditor({draft,close,saved}: {draft:RuleDraft;close:()=>void;saved:(
     {busy&&<p role="status" className="muted">Validating the complete typed workspace, saving exact authority and refreshing…</p>}
   </Modal>;
 }
-function Document({result, error, pending, all, open, spec, navigate, editable, edit, editTopic}: {
-  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void; editable:boolean; edit:(draft:RuleDraft)=>void; editTopic:(draft:TopicDraft)=>void;
+type ExplanationDraft={spec:Query;original:string;stale:boolean};
+function ExplanationPanel({spec,editable,edit}:{spec:Query;editable:boolean;edit:(draft:ExplanationDraft)=>void}){
+  const [expanded,setExpanded]=useState(false);
+  const result=useQuery(expanded?{...spec,operation:"rule-explanation"}:null);
+  const e=result.data?.explanation;
+  return <details className="technical" onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <summary>ⓘ Explanation (non-normative)</summary>
+    {expanded&&<section>
+      {result.error?<Alert type="warning" message={result.error}/>:!e?<Spin size="small"/>:<>
+        {e.status==="stale"&&<Alert type="warning" message="Explanation belongs to an earlier Rule revision; review before relying on it."/>}
+        {e.detail?<><SafeMarkdown source={e.detail.text}/><small className="muted">Rule revision: {short(e.detail.rule_revision)}</small></>:<p className="muted">{e.status==="unavailable"?"No exact annotation observed for this accepted or inherited Rule.":"No local Explanation authored."}</p>}
+        {editable&&<div><Button onClick={()=>edit({spec,original:e.detail?.text??"",stale:e.status==="stale"})}>{e.detail?"Edit Explanation":"Add Explanation"}</Button></div>}
+      </>}
+    </section>}
+  </details>;
+}
+function ExplanationEditor({draft,close,saved}:{draft:ExplanationDraft;close:()=>void;saved:(result:RuleEditResult)=>void}){
+  const [value,setValue]=useState(draft.original);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [remove,setRemove]=useState(false);
+  const [discard,setDiscard]=useState(false);
+  const changed=value!==draft.original||remove;
+  useEffect(()=>{
+    if(!changed)return;
+    const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    window.addEventListener("beforeunload",guard);
+    return ()=>window.removeEventListener("beforeunload",guard);
+  },[changed]);
+  async function save(){
+    setBusy(true);setError("");
+    try{saved(await editExplanation(draft.spec,remove?null:value));}
+    catch(e){setError(errorText(e));}
+    finally{setBusy(false);}
+  }
+  return <Modal title="Non-normative Explanation" open onCancel={()=>changed?setDiscard(true):close()} maskClosable={false} closable={!busy} keyboard={!busy}
+    footer={[<Button key="cancel" disabled={busy} onClick={()=>changed?setDiscard(true):close()}>Cancel</Button>,<Button key="save" type="primary" loading={busy} disabled={discard||(!remove&&(!value.trim()||(!changed&&!draft.stale)))} onClick={()=>void save()}>{remove?"Remove Explanation":draft.stale?"Save for current Rule revision":"Save Explanation"}</Button>]}>
+    <p>Optional guidance or example, separate from the normative Rule and Why. Saving explicitly binds it to the observed Rule revision. It is not included in the default agent Context or accepted package.</p>
+    <label>Explanation<Input.TextArea aria-label="Explanation" rows={6} maxLength={16000} value={value} disabled={busy||remove} onChange={e=>setValue(e.target.value)}/></label>
+    {draft.original&&<Checkbox checked={remove} disabled={busy} onChange={e=>setRemove(e.target.checked)}>Remove this Explanation</Checkbox>}
+    {error&&<Alert type="error" message={error}/>}
+    {discard&&<Alert type="warning" message="Discard unsaved Explanation?" action={<><Button onClick={()=>setDiscard(false)}>Keep editing</Button><Button danger onClick={close}>Discard</Button></>}/>}
+  </Modal>;
+}
+function Document({result, error, pending, all, open, spec, navigate, editable, edit, editTopic, editExplanationDraft}: {
+  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void; editable:boolean; edit:(draft:RuleDraft)=>void; editTopic:(draft:TopicDraft)=>void; editExplanationDraft:(draft:ExplanationDraft)=>void;
 }) {
   if(error) return <main className="document"><Alert type="warning" message="Exact object not available in this view" description={error} showIcon/>
     <Button className="spaced" onClick={all}>Show all loaded Contexts</Button></main>;
@@ -323,6 +367,12 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
       <section><h2>Rule</h2><div className="statement"><SafeMarkdown source={text(d.statement)}/></div></section>
       <section><h2>Why</h2><SafeMarkdown source={text(d.why)}/></section>
       <div className="muted">Origin: {text(d.origin_node_name)} · {text(d.id)} · {text(d.group)}</div>
+      {spec&&n.role!=="removed"&&<ExplanationPanel key={n.address+spec.observation} spec={spec} editable={editable&&n.role==="local"} edit={editExplanationDraft}/>}
+    </>}
+    {n.kind==="explanation"&&<>
+      <p className="muted">Non-normative · Rule revision: {text(d.rule_revision)}</p>
+      {d.stale===true&&<Alert type="warning" message="Earlier Rule revision"/>}
+      <SafeMarkdown source={text(d.text)}/><Button onClick={()=>open(text(d.rule_address))}>Inspect Rule</Button>
     </>}
     {n.kind==="topic"&&<>
       {editable&&spec&&n.role==="local"&&<Button onClick={()=>editTopic({spec,node:n,create:false})}>Edit Topic</Button>}
@@ -352,6 +402,7 @@ function App() {
   const [library,setLibrary]=useState<Response>();
   const [draft,setDraft]=useState<RuleDraft>();
   const [topicDraft,setTopicDraft]=useState<TopicDraft>();
+  const [explanationDraft,setExplanationDraft]=useState<ExplanationDraft>();
   const [saveNotice,setSaveNotice]=useState<{message:string;warning:boolean}>();
   const [loaded,setLoaded]=useState<string[]>([]);
   const [busy,setBusy]=useState(true);
@@ -402,7 +453,7 @@ function App() {
   },[routeOwner,contexts]);
   function resetPage(){setOffset(0);}
   function saved(result:RuleEditResult,kind="Rule"){
-    setDraft(undefined);setTopicDraft(undefined);
+    setDraft(undefined);setTopicDraft(undefined);setExplanationDraft(undefined);
     setSaveNotice({message:result.warning??kind+" saved. Accepted packages are unchanged.",warning:!!result.warning});
     if(result.library)setLibrary(result.library);
     else setFailure(kind+" saved, but observation needs explicit refresh.");
@@ -418,6 +469,7 @@ function App() {
     </header>
     {draft&&<RuleEditor draft={draft} close={()=>setDraft(undefined)} saved={saved}/>}
     {topicDraft&&<TopicEditor draft={topicDraft} close={()=>setTopicDraft(undefined)} saved={result=>saved(result,"Topic")}/>}
+    {explanationDraft&&<ExplanationEditor draft={explanationDraft} close={()=>setExplanationDraft(undefined)} saved={result=>saved(result,"Explanation")}/>}
     {saveNotice&&<Alert className="top-alert" showIcon type={saveNotice.warning?"warning":"success"} message={saveNotice.message} closable onClose={()=>setSaveNotice(undefined)}/>}
     {failure&&<Alert className="top-alert" type="error" showIcon message="Observation unavailable" description={failure}/>}
     {busy&&!library&&<div className="initial"><Spin size="large"/><h2>Loading authorized Contexts</h2><p>Reading exact authority and accepted packages…</p></div>}
@@ -452,7 +504,7 @@ function App() {
               <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
             {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
           </aside>
-          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft} editTopic={setTopicDraft}/>
+          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft} editTopic={setTopicDraft} editExplanationDraft={setExplanationDraft}/>
         </div>}
       </>}
     </>}

@@ -237,6 +237,24 @@ class ApplicationObservation:
             "text": content.decode("utf-8") if len(content) <= 512 * 1024 else None,
         }}
 
+    def rule_explanation(self, scope: QueryScope, address: str):
+        """Targeted non-normative read; never substitute a live provider annotation."""
+        result = self.detail(scope, address)
+        if result["node"]["kind"] != "rule":
+            raise GraphError("Explanation requires an exact Rule occurrence")
+        explanation = {"status": "unavailable", "node": None, "detail": None}
+        if result["node"]["role"] == "local":
+            links = self.links(scope, address, kinds=frozenset(("explains",)))["links"]
+            if len(links) > 1:
+                raise GraphError("Ambiguous Rule Explanation")
+            if links:
+                annotation = self.detail(scope, links[0]["target"]["address"])
+                explanation = {"status": "stale" if annotation["detail"]["stale"] else "current",
+                               "node": annotation["node"], "detail": annotation["detail"]}
+            else:
+                explanation["status"] = "not-authored"
+        return {**result, "explanation": explanation}
+
     def effective_topic(self, scope: QueryScope, address: str, selector: str):
         """Exact alias or occurrence in effective or directly referenced Topics."""
         result = self.effective_context(scope, address)

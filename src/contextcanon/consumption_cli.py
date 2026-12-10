@@ -28,6 +28,7 @@ def add_consumption_parser(sub):
     parser.add_argument("--expect-revision", help="refuse if selected current Context revision differs")
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument("--topic", help="inspect one effective or informational Topic by exact ID, alias or occurrence")
+    choice.add_argument("--explanation", help="inspect a separate non-normative Rule Explanation by exact ID, alias or occurrence")
     choice.add_argument("--read", help="read exact observed document bytes by occurrence address in this workspace")
 
 
@@ -71,8 +72,8 @@ def handle_consumption_args(args):
     try:
         if args.read and args.format != "markdown":
             raise GraphError("--read returns exact bytes; do not combine with --format")
-        if args.topic and args.format == "official":
-            raise GraphError("--topic cannot be combined with exact legacy Official Context output")
+        if (args.topic or args.explanation) and args.format == "official":
+            raise GraphError("Targeted knowledge cannot be combined with exact legacy Official Context output")
         print("Observing authorized typed Context (read-only)...", file=sys.stderr, flush=True)
         workspaces, _, aliases = load_workspaces(args.manifest)
         name, workspace, path = select_node(workspaces, scope=args.scope, node=args.node, cwd=Path.cwd())
@@ -96,10 +97,23 @@ def handle_consumption_args(args):
             return 0
         result = (app.effective_topic(selected, current["address"], args.topic)
                   if args.topic else app.effective_context(selected, current["address"]))
+        if args.explanation:
+            rules = result["effective"]["rules"]
+            matches = [r["node"] for r in rules if args.explanation in
+                       (r["node"]["address"], r["node"]["object"], *r["node"]["aliases"])]
+            if len(matches) != 1:
+                raise GraphError("Explanation requires one exact effective Rule; missing or ambiguous selector")
+            result = app.rule_explanation(selected, matches[0]["address"])
         if args.format == "json":
             _write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
         else:
-            if args.topic:
+            if args.explanation:
+                e = result["explanation"]
+                lines = ["# Non-normative Explanation", "", "Status: " + e["status"]]
+                if e["detail"] is not None:
+                    lines.extend(["Rule revision: " + e["detail"]["rule_revision"], "", e["detail"]["text"]])
+                _write_text("\n".join(lines) + "\n")
+            elif args.topic:
                 _write_text(render_topic(result))
             else:
                 _write_text(app.context_preview_bytes(selected, current["address"]).decode("utf-8"))

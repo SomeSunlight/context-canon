@@ -450,7 +450,7 @@ class TypedWorkspace:
         authorities, revisions = self._load(receipt, approved)
         return authorities, revisions, registry
 
-    def observe(self, *, include_packages=False):
+    def observe(self, *, include_packages=False, include_authorities=False):
         """One bounded read for shared graph/API projections; no publication.
 
         Reject authority edits during compilation instead of labeling a mixed
@@ -487,8 +487,8 @@ class TypedWorkspace:
                         packages[path, dep.id] = content
                 if self._load(receipt)[1] != revisions:
                     raise TypedNodeError("Authority changed during document observation; refresh explicitly")
-                return compiled, revisions, packages
-            return compiled, revisions
+                return (compiled, revisions, packages, authorities) if include_authorities else (compiled, revisions, packages)
+            return (compiled, revisions, authorities) if include_authorities else (compiled, revisions)
 
     def build(self):
         """Read active typed authority and compile using sealed dependencies only."""

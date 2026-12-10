@@ -12,13 +12,14 @@ export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
   editable_scopes?: string[];
   document?: DocumentContent; links?: Link[];
+  explanation?: {status:"current"|"stale"|"not-authored"|"unavailable"; node:Node|null; detail:{text:string;rule_revision:string;current_rule_revision:string;stale:boolean}|null};
   preview?: {format:"markdown"; name:string; revision:{sha256:string;size:number}; text:string|null};
   resolution?: {status:string;target:Node|null;package_path?:string|null;fragment?:string|null};
   nodes?: Node[]; edges?: Edge[]; node?: Node; detail?: Record<string, unknown>;
   page?: {offset: number; limit: number; observed_count: number; has_more: boolean; search_bound_reached?: boolean};
 };
 export type Query = {
-  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download" | "resolve-link" | "context-preview" | "download-preview";
+  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download" | "resolve-link" | "context-preview" | "download-preview" | "rule-explanation";
   observation: string; loaded: string[]; current?: string; address?: string; text?: string;
   kinds?: string[]; roles?: string[]; incident?: boolean; offset?: number; limit?: number;
 };
@@ -76,7 +77,10 @@ export async function readTopicDraft(spec:Query, signal?:AbortSignal):Promise<To
 export function editTopic(spec:Query, fields:TopicFields, create=false):Promise<RuleEditResult> {
   return saveElement(spec, fields, create?"create-topic":"edit-topic");
 }
-async function saveElement(spec:Query, fields:RuleFields|TopicFields, endpoint:string):Promise<RuleEditResult> {
+export function editExplanation(spec:Query, text:string|null):Promise<RuleEditResult> {
+  return saveElement(spec, {text}, "edit-explanation");
+}
+async function saveElement(spec:Query, fields:RuleFields|TopicFields|{text:string|null}, endpoint:string):Promise<RuleEditResult> {
   const token=sessionStorage.getItem(KEY);
   if(!token)throw new Error("No local session.");
   let response:globalThis.Response;

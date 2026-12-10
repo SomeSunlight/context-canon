@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, fields, is_dataclass
 from pathlib import Path, PurePosixPath
 import re
+import json
+from hashlib import sha256
 from types import UnionType
 from typing import Literal, Union, get_args, get_origin, get_type_hints
 
@@ -100,6 +102,19 @@ def _string(dumper, value):
 _ReadableDumper.add_representer(str, _string)
 
 
+def rule_revision(rule: Rule) -> str:
+    """Exact Rule content identity, shared with observed Rule occurrences."""
+    return sha256(json.dumps(asdict(rule), ensure_ascii=False, sort_keys=True,
+                             separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+@dataclass(frozen=True)
+class RuleExplanation:
+    rule_id: str
+    rule_revision: str
+    text: str
+
+
 @dataclass(frozen=True)
 class NodeAuthority:
     metadata: NodeMetadata
@@ -114,6 +129,7 @@ class NodeAuthority:
     # Explicit accepted exact bindings for formerly unpinned local imports.
     # Separate from authored locator/relationship and from current provider.
     accepted_local: tuple[PackageDependency, ...]
+    explanations: tuple[RuleExplanation, ...] = ()
 
     def parsed(self, node_root: Path, repo_root: Path) -> ParsedNode:
         self.validate()
@@ -179,6 +195,11 @@ class NodeAuthority:
 
         unique((r.id for r in self.rules), "Rule ID")
         unique((t.id for t in self.topics), "Topic ID")
+        unique((e.rule_id for e in self.explanations), "Rule Explanation")
+        for explanation in self.explanations:
+            require(explanation.rule_id in {r.id for r in self.rules}
+                    and digest(explanation.rule_revision) and nonempty(explanation.text),
+                    "Invalid local Rule Explanation")
         for obj in (*self.rules, *self.topics):
             require((obj.origin_node_id, obj.origin_node_name) == (m.id, m.name),
                     f"Local element has foreign origin: {obj.id}")
@@ -210,7 +231,10 @@ class NodeAuthority:
 
     def encode(self) -> bytes:
         self.validate()
-        return yaml.dump({"schema": SCHEMA, **_plain(asdict(self))},
+        payload = _plain(asdict(self))
+        if not self.explanations:
+            del payload["explanations"]  # Preserve existing empty-schema authority bytes.
+        return yaml.dump({"schema": SCHEMA, **payload},
                          Dumper=_ReadableDumper, sort_keys=False,
                          allow_unicode=True, width=100).encode("utf-8")
 
@@ -220,6 +244,7 @@ class NodeAuthority:
             raw = yaml.load(content.decode("utf-8"), Loader=_StrictLoader)
             if type(raw) is not dict or raw.pop("schema", None) != SCHEMA:
                 raise TypedNodeError("Unsupported Node authority schema")
+            raw.setdefault("explanations", [])
             result = _decode(cls, raw, "node")
             result.validate()
             return result
