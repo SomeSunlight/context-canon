@@ -1,9 +1,12 @@
 """Git-portable workspace transport: exact independent clones, history, fail closed."""
+import contextlib
 from dataclasses import replace
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from contextcanon.compiler import Compiler
 from contextcanon.domain_commands import DomainCommands
@@ -11,7 +14,7 @@ from contextcanon.durable_workspace import checkpoint, restore_checkpoint, DIREC
 from contextcanon.outputs import write_outputs
 from contextcanon.package import artifact_files
 from contextcanon.snapshot_engine import LocalObjectStore, ObjectRef
-from contextcanon.typed_nodes import NODE_FILE, TypedNodeError
+from contextcanon.typed_nodes import NODE_FILE, NodeAuthority, TypedNodeError
 from contextcanon.typed_workspace import TypedWorkspace, LEGACY
 from scripts.mvr_corpus import git
 from tests.test_typed_workspace import source, edge
@@ -152,3 +155,94 @@ class DurableTests(unittest.TestCase):
         with self.assertRaisesRegex(TypedNodeError, "Unknown control record"):
             checkpoint(self.w, expected=ObjectRef(**first["revision"]))
         self.assertEqual(packages(self.w), packages(self.reopen(self.repo, dest)))
+
+
+    def test_explicit_checkpoint_cli_offline_clone_and_parity(self):
+        from contextcanon.cli import main
+        from contextcanon.graph_cli import MANIFEST_SCHEMA
+
+        def call(prefix, args, cwd):
+            output, errors = io.BytesIO(), io.StringIO()
+            with io.TextIOWrapper(output, encoding="utf-8") as stream:
+                with contextlib.chdir(cwd), patch("sys.stdout", stream), contextlib.redirect_stderr(errors):
+                    status = main(prefix + args)
+                stream.flush()
+                result = output.getvalue()
+            return status, result, errors.getvalue()
+
+        # Remove current projections before the checkpoint; the retained exact
+        # accepted material must suffice, not regenerated entry files.
+        for name in self.w.paths:
+            for file in (LEGACY, "CONTEXT.md"):
+                (self.repo / name / file).unlink()
+        checkpoint(self.w)
+        self.commit("checkpoint without current generated entry")
+        manifest = self.base / "loaded.json"
+        manifest.write_text(json.dumps({"schema": MANIFEST_SCHEMA, "workspaces": [
+            {"scope": "project", "repo": "r", "control": "c", "store": "s",
+             "node_paths": list(self.w.paths)}], "unavailable": []}), encoding="utf-8")
+        active = ["context", "--manifest", str(manifest)]
+        cases = [[], ["--format", "json"], ["--format", "official"],
+                 ["--topic", "T"], ["--topic", "T", "--format", "json"]]
+        baseline = []
+        for args in cases:
+            status, data, err = call(active, args, self.repo / "reader")
+            self.assertEqual(0, status, err)
+            baseline.append(data)
+        target = json.loads(baseline[-1])["topic"]["targets"][0]["target"]["address"]
+        cases.append(["--read", target])
+        status, data, err = call(active, cases[-1], self.repo / "reader")
+        self.assertEqual(0, status, err)
+        self.assertEqual(b"# Exact guide\r\n\r\nDurable fixture.\n", data)
+        baseline.append(data)
+        clone = self.base / "clone"
+        git(self.base, "clone", "--no-local", "--no-hardlinks", "--no-recurse-submodules",
+            "-c", "core.autocrlf=true", self.repo.as_uri(), str(clone))
+        git(clone, "remote", "remove", "origin")
+        self.control.rename(self.base / "control-offline")
+        self.store.rename(self.base / "store-offline")
+        self.repo.rename(self.base / "repo-offline")
+        direct = ["context", "--repo", str(clone)]
+        scratch = self.base / "scratch"
+        scratch.mkdir()
+        with patch("contextcanon.durable_workspace.tempfile.gettempdir", return_value=str(scratch)):
+            for args, expected in zip(cases, baseline):
+                status, data, err = call(direct, args, clone / "reader")
+                self.assertEqual(0, status, err)
+                self.assertEqual(expected, data)
+                self.assertIn("changes in another runtime are not included", err)
+                self.assertEqual([], list(scratch.iterdir()))
+            for args in (["--node", "../outside"], ["--read", "/etc/passwd"],
+                         ["--expect-revision", "0" * 64], ["--scope", ""]):
+                status, data, err = call(direct, args, clone / "reader")
+                self.assertEqual(2, status, err)
+                self.assertEqual(b"", data)
+                self.assertEqual([], list(scratch.iterdir()))
+            self.assertEqual(b"", git(clone, "status", "--porcelain", "--untracked-files=all"))
+            guide = clone / "parent" / "guide.md"
+            guide.write_bytes(guide.read_bytes() + b"changed")
+            status, data, err = call(direct, [], clone / "reader")
+            self.assertEqual(2, status, err)
+            self.assertEqual(b"", data)
+            self.assertIn("Resources or compiled result differ", err)
+            self.assertEqual([], list(scratch.iterdir()))
+
+    def test_checkpoint_projection_refuses_change_after_restore(self):
+        from contextcanon.durable_workspace import temporary_checkpoint_workspace, checkpoint_projection
+        checkpoint(self.w)
+        scratch = self.base / "scratch"
+        scratch.mkdir()
+        with patch("contextcanon.durable_workspace.tempfile.gettempdir", return_value=str(scratch)):
+            with temporary_checkpoint_workspace(self.repo) as (workspace, revision):
+                checkpoint_projection(workspace, revision, "project")
+                path = self.repo / "parent" / NODE_FILE
+                raw = path.read_bytes()
+                node = NodeAuthority.decode(raw)
+                path.write_bytes(replace(node, rules=(replace(node.rules[0], statement="Edited after restore."),)).encode())
+                with self.assertRaisesRegex(TypedNodeError, "changed after checkpoint restoration"):
+                    checkpoint_projection(workspace, revision, "project")
+        self.assertEqual([], list(scratch.iterdir()))
+        with patch("contextcanon.durable_workspace.tempfile.gettempdir", return_value=str(self.repo)):
+            with self.assertRaisesRegex(TypedNodeError, "outside the authorized checkout"):
+                with temporary_checkpoint_workspace(self.repo):
+                    self.fail("unexpected checkout-local temporary runtime")

@@ -1,8 +1,8 @@
 """Headless on-demand Context consumption over the shared observed API.
 
-This is an isolated typed-workspace entry, not a production bootstrap or
-publication command. No generated entry or running GUI is required. Manifest
-authorization and exact declared Node membership remain explicit.
+No generated entry or running GUI is required. The caller authorizes either
+an active workspace manifest or a checkout with a verified durable checkpoint.
+The checkpoint route never opens or replaces a persistent runtime.
 """
 from __future__ import annotations
 
@@ -19,9 +19,11 @@ from .parser import ContextCanonError
 
 def add_consumption_parser(sub):
     parser = sub.add_parser("context", help="read the effective Context on demand (no generated files)")
-    parser.add_argument("--manifest", type=Path, required=True,
-                        help="explicit authorized typed workspaces (registration in a later slice)")
-    parser.add_argument("--scope", help="one authorized workspace scope")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--manifest", type=Path, help="explicit authorized active typed workspaces")
+    source.add_argument("--repo", type=Path,
+                        help="exact authorized checkout with a durable checkpoint (offline, read-only)")
+    parser.add_argument("--scope", help="one authorized manifest scope, or checkpoint occurrence namespace (default: project)")
     parser.add_argument("--node", help="exact repository-relative Node path; defaults to nearest declared Node of cwd")
     parser.add_argument("--format", choices=("markdown", "json", "official"), default="markdown",
                         help="compact Markdown brief, structured effective data, or exact legacy Official Context bytes")
@@ -75,49 +77,64 @@ def handle_consumption_args(args):
         if (args.topic or args.explanation) and args.format == "official":
             raise GraphError("Targeted knowledge cannot be combined with exact legacy Official Context output")
         print("Observing authorized typed Context (read-only)...", file=sys.stderr, flush=True)
+        if args.repo is not None:
+            from .durable_workspace import temporary_checkpoint_workspace, checkpoint_projection
+            name = "project" if args.scope is None else args.scope
+            if not name.strip():
+                raise GraphError("Nonempty checkpoint scope label required")
+            print("Reading exact project checkpoint; changes in another runtime are not included.",
+                  file=sys.stderr, flush=True)
+            with temporary_checkpoint_workspace(args.repo) as (workspace, revision):
+                _, _, path = select_node({name: workspace}, scope=name, node=args.node, cwd=Path.cwd())
+                app = ApplicationObservation((checkpoint_projection(workspace, revision, name),))
+                return _consume(args, app, path)
         workspaces, _, aliases = load_workspaces(args.manifest)
         name, workspace, path = select_node(workspaces, scope=args.scope, node=args.node, cwd=Path.cwd())
         app = ApplicationObservation.load({name: workspace},
                                           aliases=tuple(a for a in aliases if a[0] == name))
-        all_loaded = app.all_loaded()
-        matches = [n for n in app.contexts(all_loaded)["nodes"] if n["locator"] == path]
-        if len(matches) != 1:
-            raise GraphError("Exact declared current Context not observed")
-        current = matches[0]
-        if args.expect_revision is not None and current["revision"] != args.expect_revision:
-            raise GraphError("Current Context revision changed; observe again explicitly")
-        selected = app.current_context(current["address"])
-        if args.read:
-            # Explicit exact address within the selected authorized repository,
-            # including another Context reached by an observed Topic link.
-            sys.stdout.buffer.write(app.document_bytes(all_loaded, args.read))
-            return 0
-        if args.format == "official":
-            sys.stdout.buffer.write(app.document_bytes(selected, current["address"]))
-            return 0
-        result = (app.effective_topic(selected, current["address"], args.topic)
-                  if args.topic else app.effective_context(selected, current["address"]))
-        if args.explanation:
-            rules = result["effective"]["rules"]
-            matches = [r["node"] for r in rules if args.explanation in
-                       (r["node"]["address"], r["node"]["object"], *r["node"]["aliases"])]
-            if len(matches) != 1:
-                raise GraphError("Explanation requires one exact effective Rule; missing or ambiguous selector")
-            result = app.rule_explanation(selected, matches[0]["address"])
-        if args.format == "json":
-            _write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
-        else:
-            if args.explanation:
-                e = result["explanation"]
-                lines = ["# Non-normative Explanation", "", "Status: " + e["status"]]
-                if e["detail"] is not None:
-                    lines.extend(["Rule revision: " + e["detail"]["rule_revision"], "", e["detail"]["text"]])
-                _write_text("\n".join(lines) + "\n")
-            elif args.topic:
-                _write_text(render_topic(result))
-            else:
-                _write_text(app.context_preview_bytes(selected, current["address"]).decode("utf-8"))
-        return 0
+        return _consume(args, app, path)
     except (OSError, ValueError, ContextCanonError) as exc:
         print(f"contextcanon context: error: {exc}", file=sys.stderr, flush=True)
         return 2
+
+
+def _consume(args, app, path):
+    all_loaded = app.all_loaded()
+    matches = [n for n in app.contexts(all_loaded)["nodes"] if n["locator"] == path]
+    if len(matches) != 1:
+        raise GraphError("Exact declared current Context not observed")
+    current = matches[0]
+    if args.expect_revision is not None and current["revision"] != args.expect_revision:
+        raise GraphError("Current Context revision changed; observe again explicitly")
+    selected = app.current_context(current["address"])
+    if args.read:
+        # Explicit exact address within the selected authorized repository,
+        # including another Context reached by an observed Topic link.
+        sys.stdout.buffer.write(app.document_bytes(all_loaded, args.read))
+        return 0
+    if args.format == "official":
+        sys.stdout.buffer.write(app.document_bytes(selected, current["address"]))
+        return 0
+    result = (app.effective_topic(selected, current["address"], args.topic)
+              if args.topic else app.effective_context(selected, current["address"]))
+    if args.explanation:
+        rules = result["effective"]["rules"]
+        matches = [r["node"] for r in rules if args.explanation in
+                   (r["node"]["address"], r["node"]["object"], *r["node"]["aliases"])]
+        if len(matches) != 1:
+            raise GraphError("Explanation requires one exact effective Rule; missing or ambiguous selector")
+        result = app.rule_explanation(selected, matches[0]["address"])
+    if args.format == "json":
+        _write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+    else:
+        if args.explanation:
+            e = result["explanation"]
+            lines = ["# Non-normative Explanation", "", "Status: " + e["status"]]
+            if e["detail"] is not None:
+                lines.extend(["Rule revision: " + e["detail"]["rule_revision"], "", e["detail"]["text"]])
+            _write_text("\n".join(lines) + "\n")
+        elif args.topic:
+            _write_text(render_topic(result))
+        else:
+            _write_text(app.context_preview_bytes(selected, current["address"]).decode("utf-8"))
+    return 0

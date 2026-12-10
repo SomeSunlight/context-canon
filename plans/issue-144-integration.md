@@ -9,3 +9,5 @@ First qualify the already-proven Git-portable checkpoint as an explicit read-onl
 ## Remaining I6 work
 
 Production persistent write/recovery lifecycle, optional static read-only export and bootstrap adapters, headless reconciliation triggers, full fresh onboarding and #117, exact history/physical exposure, actual IDE and authenticated harness/provider, #131 normative scope and coherent RC/owner gates remain independent. No qualification claim from a simulated harness or unapproved migration.
+
+I6.1 implementation candidate: explicit mutually exclusive checkpoint CLI, private temporary external runtime, reuse exact restore and shared graph/renderer. Bind the actual compiled observation fingerprint to the restored checkpoint index (including changes after restore); no separate projection semantics. Add focused native platform regression and real-corpus CLI proof. Qualification pending.

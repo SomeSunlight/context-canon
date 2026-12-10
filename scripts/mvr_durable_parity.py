@@ -4,11 +4,14 @@ Only disposable clones are edited or committed. Independent frozen inputs and
 legacy oracle are unchanged; raw clone preserves exact authored Git blob bytes.
 The normal autocrlf branch test runs separately on Linux and Windows.
 """
+import contextlib
 from dataclasses import replace
+import io
 import json
 from pathlib import Path
 import sys
 import tempfile
+from unittest.mock import patch
 
 from contextcanon.compiler import discover_nodes
 from contextcanon.domain_commands import DomainCommands
@@ -70,6 +73,19 @@ def prove(corpus, case, root):
     restored = TypedWorkspace(clone, Path(recovered["control"]), LocalObjectStore(Path(recovered["store"])),
                               node_paths=recovered["node_paths"])
     assert packages(restored) == expected, name
+    # Prove the manifest-free public CLI against the same shared observed
+    # preview on a real clone, without consulting the original runtime.
+    from contextcanon.application_api import ApplicationObservation
+    from contextcanon.cli import main as cli_main
+    app = ApplicationObservation.load({"project": restored})
+    node = app.contexts(app.all_loaded())["nodes"][0]
+    expected_preview = app.context_preview_bytes(app.current_context(node["address"]), node["address"])
+    output, errors = io.StringIO(), io.StringIO()
+    with patch("sys.stdout", output), contextlib.redirect_stderr(errors):
+        status = cli_main(["context", "--repo", str(clone), "--node", node["locator"]])
+    assert status == 0, errors.getvalue()
+    assert output.getvalue().encode("utf-8") == expected_preview, name
+    print(f"{name}: manifest-free checkpoint CLI equals shared preview", flush=True)
     assert not git(clone, "status", "--porcelain", "--untracked-files=all")
     verify(original, case["commit"])
     print(f"{name}: {len(paths)} Nodes, {result['objects']} exact reachable objects, "

@@ -7,6 +7,7 @@ No staging, commits, remote transport, migration, adoption or automatic pruning.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -443,3 +444,46 @@ def restore_checkpoint(repo, destination):
     return {"status": "restored", "control": str(destination / "control"),
             "store": str(destination / "store"), "node_paths": [e.path for e in receipt.nodes],
             "revision": asdict(ObjectRef.of(data))}
+
+
+@contextmanager
+def temporary_checkpoint_workspace(repo):
+    """Explicit offline reader, with no persistent runtime or checkout writes.
+
+    An external private temporary directory is the only write destination.
+    No automatic activation, discovery, cache reuse or deletion of user data.
+    """
+    repo = _root(Path(repo))
+    parent = Path(tempfile.gettempdir()).resolve(strict=True)
+    if parent.is_relative_to(repo):
+        raise TypedNodeError("Temporary checkpoint runtime must be outside the authorized checkout")
+    with tempfile.TemporaryDirectory(prefix="cc-read-", dir=parent) as temporary:
+        result = restore_checkpoint(repo, Path(temporary) / "runtime")
+        workspace = TypedWorkspace(repo, Path(result["control"]),
+                                   LocalObjectStore(Path(result["store"])),
+                                   node_paths=result["node_paths"])
+        yield workspace, ObjectRef(**result["revision"])
+
+
+def checkpoint_projection(workspace, revision, scope):
+    """Project the exact verified checkpoint, not later uncheckpointed YAML.
+
+    The observation supplies the actual compiled package fingerprint; checking
+    only the index before restore would permit a change between restore and
+    the later read. External editors still do not share the cooperative lock.
+    """
+    from .context_graph import project_contexts
+    index = _root_dir(workspace.repo) / INDEX
+    data = _read(index)
+    if data is None or ObjectRef.of(data) != revision:
+        raise TypedNodeError("Durable checkpoint changed before consumption")
+    expected = _json(data)["observed"]
+    compiled, revisions, packages, authorities = workspace.observe(
+        include_packages=True, include_authorities=True)
+    if _fingerprint(workspace, compiled, revisions) != expected:
+        raise TypedNodeError("Checkout authority or Resources changed after checkpoint restoration")
+    result = project_contexts(scope, compiled, revisions, accepted_contents=packages,
+                              authorities=authorities)
+    if _read(index) != data:
+        raise TypedNodeError("Durable checkpoint changed during consumption")
+    return result
