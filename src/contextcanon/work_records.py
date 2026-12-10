@@ -174,6 +174,15 @@ def _apply(issues, decisions, command):
         if target in ("active", "closed"):
             require(readiness(issues, decisions, key)["state"] == "ready", "Issue has unresolved prerequisites or Decisions")
         issues[key]["status"] = target
+    elif op == "close-reviewed":
+        fields(command, "op id proof")
+        key = command["id"]
+        identity(key)
+        ref(command["proof"])
+        require(key in issues and issues[key]["authority"] is None, "Native Issue closure only")
+        require(issues[key]["status"] in ("open","active"), "Reopen native Issue before closure")
+        require(readiness(issues,decisions,key)["state"]=="ready","Issue has unresolved prerequisites or Decisions")
+        issues[key]["status"]="closed"
     elif op == "observe-external":
         fields(command, "op id observation")
         key = command["id"]
@@ -250,6 +259,8 @@ def retained_refs(data):
         command = event["command"]
         if command["op"] == "observe-external":
             result.add((ref(command["observation"]["evidence"]), "leaf"))
+        elif command["op"] == "close-reviewed":
+            result.add((ref(command["proof"]), "closure-proof"))
     return sorted(result, key=lambda pair: (pair[0].sha256, pair[1]))
 
 
@@ -283,6 +294,12 @@ def _load(w, receipt):
                 obs = command["observation"]
                 require(normalize(obs["provider"], w.store.read(ref(obs["evidence"]))) == obs,
                         "Retained external observation differs from evidence")
+            elif command["op"] == "close-reviewed":
+                from .work_closure import decode_proof
+                proof=decode_proof(w.store.read(ref(command["proof"])))
+                require(proof["issue"]["spec"]["id"]==command["id"],"Closure proof Issue differs")
+                for evidence in proof["evidence"]:
+                    w.store.read(ref(evidence["revision"]))
     return raw, value, issues, decisions
 
 
@@ -338,18 +355,29 @@ def apply(w, command, *, expected, actor, rationale, evidence=None):
             require(evidence is None, "Unexpected external evidence")
         if prior and all(prior[k] == v for k, v in entry.items()):
             return _view(raw, value, issues, decisions)
-        _apply(issues, decisions, command)
-        _validate_owners(w, receipt, issues, decisions)
-        _validate_links(w, receipt, issues)
+        require(command.get("op")!="close-reviewed","Use explicit verified closure operation")
+        if command.get("op")=="transition" and command.get("status")=="closed":
+            from .work_closure import requires_review_locked
+            require(not requires_review_locked(w,receipt,issues,command["id"]),
+                    "Grouped or task-linked Issue requires explicit evidence closure")
         if evidence is not None:
             require(w.store.put(evidence) == ref(command["observation"]["evidence"]), "External evidence mismatch")
-        entry["prior"] = prior["id"] if prior else None
-        value["events"].append({"id": digest(entry), **entry})
-        payload = _canonical(value)
-        require(len(payload) <= MAX_LEDGER, "Work ledger exceeds size bound")
-        decode(payload)
-        _write(w.control / FILE, raw, payload)
-        return _view(payload, value, issues, decisions)
+        return _commit_locked(w,receipt,raw,value,issues,decisions,entry)
+
+
+def _commit_locked(w,receipt,raw,value,issues,decisions,entry):
+    """Internal commit seam; caller must hold workspace lock and validate authority."""
+    _apply(issues,decisions,entry["command"])
+    _validate_owners(w,receipt,issues,decisions)
+    _validate_links(w,receipt,issues)
+    prior=value["events"][-1] if value["events"] else None
+    entry={**entry,"prior":prior["id"] if prior else None}
+    value["events"].append({"id":digest(entry),**entry})
+    payload=_canonical(value)
+    require(len(payload)<=MAX_LEDGER,"Work ledger exceeds size bound")
+    decode(payload)
+    _write(w.control/FILE,raw,payload)
+    return _view(payload,value,issues,decisions)
 
 
 def render(view, mode="state"):

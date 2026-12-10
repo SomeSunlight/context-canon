@@ -38,6 +38,15 @@ def add_work_parser(sub):
     cmd.add_argument("--actor", required=True)
     cmd.add_argument("--rationale", required=True)
     cmd.add_argument("--evidence", type=Path)
+    closure=commands.add_parser("close-reviewed",help="explicit native Issue closure with exact evidence")
+    closure.add_argument("id")
+    closure.add_argument("--project-owned",action="store_true",required=True)
+    closure.add_argument("--expected-sha256",required=True)
+    closure.add_argument("--expected-size",type=int,required=True)
+    closure.add_argument("--actor",required=True)
+    closure.add_argument("--rationale",required=True)
+    closure.add_argument("--proof",type=Path,required=True,help="JSON criteria, evidence and optional task review identity")
+    closure.add_argument("--routes",type=Path)
     commands.add_parser("tasks", help="recorded optional task attempts and review history")
     for name in ("task-prepare","task-submit","task-review"):
         task = commands.add_parser(name)
@@ -97,6 +106,12 @@ def handle_work_args(args):
                 raise TypedNodeError("External observation evidence too large")
             result = work_records.apply(w, command, expected=expected, actor=args.actor, rationale=args.rationale,
                                         evidence=args.evidence.read_bytes() if args.evidence is not None else None)
+        elif args.work_command=="close-reviewed":
+            from . import work_closure,work_status
+            proof=json.loads(args.proof.read_text(encoding="utf-8"),object_pairs_hook=_mapping)
+            work_records.fields(proof,"criteria evidence task")
+            result=work_closure.close(workspaces,args.scope,args.id,expected=ObjectRef(args.expected_sha256,args.expected_size),
+                actor=args.actor,rationale=args.rationale,unavailable=unavailable,routes=work_status.load_routes(args.routes),**proof)
         elif args.work_command == "tasks" or args.work_command.startswith("task-"):
             from . import task_records, work_status
             if args.work_command=="tasks":

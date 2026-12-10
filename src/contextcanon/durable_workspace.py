@@ -84,6 +84,9 @@ def _record_kind(name):
 
 def _children(kind, data):
     """Follow actual sealed-byte fields only, not digest-shaped observations."""
+    if kind == "closure-proof":
+        from .work_closure import retained_refs
+        return retained_refs(data)
     if kind == "knowledge-records":
         from .knowledge_records import retained_refs
         return retained_refs(data)

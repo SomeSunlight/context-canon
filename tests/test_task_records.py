@@ -67,3 +67,50 @@ class TaskRecordsTests(unittest.TestCase):
         self.change(w,statement="New upstream")
         with self.assertRaisesRegex(TypedNodeError,"Stale prepared task"):
             tasks.review(ws,"first","attempt-1",expected=self.rev(reviewed),disposition="rejected",criteria=["not-met"],**options)
+
+    def test_explicit_reviewed_closure_and_manual_group_gate(self):
+        from contextcanon import work_closure,artifact_tracker,import_findings
+        w=self.w
+        ws={"first":w}
+        path="reader/task.txt"
+        (w.repo/path).write_bytes(b"before")
+        base={"id":"T","owner":"reader","title":"Task","goal":"Review","criteria":["Verified"],
+              "priority":10,"paths":["reader"],"prerequisites":[],"links":[]}
+        initial=work.apply(w,{"op":"create","spec":base},expected=None,actor="fixture",rationale="Task")
+        opt={"actor":"fixture","rationale":"Explicit review"}
+        prepared=tasks.prepare(ws,"first","attempt","T",inputs=[path],expected=None,**opt)
+        (w.repo/path).write_bytes(b"after")
+        before,after=asdict(ObjectRef.of(b"before")),asdict(ObjectRef.of(b"after"))
+        result={"schema":"contextcanon/task-result/v1","brief_revision":prepared["tasks"][0]["brief_revision"],
+                "summary":"Changed","changed_files":[{"path":path,"before":before,"after":after}],
+                "evidence":[{"path":path,"revision":after}],"unresolved_questions":[]}
+        submitted=tasks.submit(ws,"first","attempt",result,expected=self.rev(prepared),**opt)
+        reviewed=tasks.review(ws,"first","attempt",expected=self.rev(submitted),disposition="accepted",criteria=["met"],**opt)
+        with self.assertRaisesRegex(TypedNodeError,"requires explicit evidence"):
+            work.apply(w,{"op":"transition","id":"T","status":"closed"},expected=self.rev(initial),**opt)
+        latest=reviewed["tasks"][0]["record"]["reviews"][-1]["id"]
+        with self.assertRaises(TypedNodeError):
+            work_closure.close(ws,"first","T",expected=self.rev(initial),criteria=["met"],evidence=[],
+                               task={"id":"attempt","review":"0"*64},**opt)
+        closed=work_closure.close(ws,"first","T",expected=self.rev(initial),criteria=["met"],evidence=[],
+                                  task={"id":"attempt","review":latest},**opt)
+        self.assertEqual("closed",closed["issues"][0]["status"])
+        self.assertEqual("close-reviewed",closed["history"][-1]["command"]["op"])
+        checkpoint(w)
+        restored=restore_checkpoint(w.repo,self.root/"restored-closure")
+        fresh=TypedWorkspace(w.repo,Path(restored["control"]),LocalObjectStore(Path(restored["store"])),node_paths=restored["node_paths"])
+        self.assertEqual(closed,work.observe(fresh))
+        # A new manual group with actual unresolved artifact is not closable.
+        artifact_tracker.register(w,{"id":"A","owner":"reader","source":{"kind":"file","path":path},
+             "dependent":"reader/proof.txt","relation":"implements","title":"Review"},expected=None)
+        (w.repo/"reader/proof.txt").write_bytes(b"proof")
+        manual=work.apply(w,{"op":"create","spec":{**base,"id":"G","links":[{"kind":"artifact","id":"A"}]}},
+                          expected=self.rev(closed),**opt)
+        proof=[{"path":path,"revision":after}]
+        with self.assertRaisesRegex(TypedNodeError,"artifact assessment still unresolved"):
+            work_closure.close(ws,"first","G",expected=self.rev(manual),criteria=["met"],evidence=proof,**opt)
+        view=artifact_tracker.observe(w)
+        artifact_tracker.assess(w,"A",expected=self.rev(view),finding=view["tracks"][0]["finding"],
+             disposition="compliant",actor="fixture",rationale="Reviewed exact fixture",evidence_path=path,evidence_revision=ObjectRef(**after))
+        done=work_closure.close(ws,"first","G",expected=self.rev(manual),criteria=["met"],evidence=proof,**opt)
+        self.assertTrue(all(i["status"]=="closed" for i in done["issues"]))

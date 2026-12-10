@@ -82,9 +82,10 @@ Current I5 block — [Work, decisions and continuity](plans/issue-144-work-conti
 - [ ] Actual authenticated provider and restricted GitHub Local runtime/harness qualification (I6 environment gate; no claim from mocked transport).
 - [x] Fresh task/continuation brief, optional exact prepared attempt/result and evidence, explicit criterion review and separate acceptance, local PLAN/STATE/History projections. Corpus CI 48580206581 both platforms green at `a25146c`.
 - [x] Scoped work index and Work GUI with native/external records, Decision lifecycle, exact brief preview, independent view/processing grant. GUI CI 48581292703 and corpus CI 48581292484 green at `3718b16`.
-- [ ] Task attempt/review GUI and grouped closure integration remain open.
+- [ ] Explicit reviewed native Issue closure with optional task or manual evidence, independent grouped import/artifact gates, direct-transition bypass refusal and Git restore. Qualification pending.
+- [ ] Task attempt/review and closure GUI/API.
 - [x] Immutable exact UTF-8 source revisions, exact byte excerpts, independent interpretation revisions, evidence-linked lessons and explicit prepared/recoverable local Rule promotion. Corpus CI 48582156097 Linux/Windows green at `11ce9d9`.
-- [ ] Descriptive Process Guidance #155 shared catalog, object-specific CLI and GUI/API status help. Qualification pending.
+- [x] Descriptive Process Guidance #155 shared catalog, object-specific CLI and GUI/API status help. All three CI green at `2cd50c0`.
 - [ ] Source/learning GUI/API parity and real scoped search; focused I5 exit.
 
 Current action: qualify Process Guidance, then task attempt/closure GUI and source/learning GUI; focused I5 exit. Git-portable checkpoint qualification green; production durable record integration remains required. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.
