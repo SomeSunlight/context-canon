@@ -30,7 +30,7 @@ from .domain_commands import DomainCommands
 from .model import TopicTarget
 from .snapshot_engine import ObjectRef
 from .typed_nodes import TypedNodeError
-from . import work_status, import_findings, artifact_tracker
+from . import work_status, import_findings, artifact_tracker, work_records, work_index, task_brief, task_records
 
 
 class Query(BaseModel):
@@ -138,6 +138,36 @@ class ArtifactRegistration(WorkSelection):
     spec: dict
 
 
+class WorkIndexRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    loaded: list[str] = Field(max_length=200)
+    owner_scope: str | None = None
+    owner_node: str | None = None
+    term: str = Field(default="",max_length=1000)
+    kind: Literal["all","issue","decision"] = "all"
+    decision_state: Literal["all","pending","answered","applied"] = "all"
+    offset: int = Field(default=0,ge=0,le=1_000_000)
+    limit: int = Field(default=100,ge=1,le=250)
+
+
+class WorkRecordSelection(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    scope: str = Field(min_length=1,max_length=1000)
+    loaded: list[str] = Field(max_length=200)
+
+
+class WorkRecordCommand(WorkRecordSelection):
+    expected: RevisionInput | None
+    command: dict
+    actor: str = Field(min_length=1,max_length=1000)
+    rationale: str = Field(min_length=1,max_length=16000)
+
+
+class TaskBriefSelection(WorkRecordSelection):
+    issue: str = Field(min_length=1,max_length=128)
+    inputs: list[str] = Field(max_length=100)
+
+
 class Session:
     """One observed snapshot, personal selections supplied per query."""
     def __init__(self, manifest, *, edit_scopes=(), processing_manifest=None, processing_routes=None, work_edit_scopes=()):
@@ -220,6 +250,51 @@ class Session:
                 return {"work":result,"markdown":work_status.render(result)}
             except (ContextCanonError,OSError,ValueError,TypeError,KeyError) as exc:
                 if str(exc).lower().startswith("stale") or "refresh first" in str(exc):
+                    raise HTTPException(409,str(exc)) from exc
+                raise GraphError(str(exc)) from exc
+
+    def _work_view_workspace(self,data,*,write=False,processing=False):
+        known=set(self.workspaces)|{c.scope for c in self.unavailable}
+        if (len(set(data.loaded))!=len(data.loaded) or not set(data.loaded)<=known
+                or data.scope not in data.loaded or data.scope not in self.workspaces):
+            raise GraphError("Work selection outside explicitly loaded local scope")
+        w=self.workspaces[data.scope]
+        if processing or write:
+            candidate=self.processing.get(data.scope)
+            if candidate is None or (candidate.repo,candidate.control,candidate.store.root,candidate.paths)!=(w.repo,w.control,w.store.root,w.paths):
+                raise HTTPException(403,"No matching explicit processing workspace for selected view")
+            if write and data.scope not in self.work_edit_scopes:
+                raise HTTPException(403,"Workspace is not enabled for project-owned work records")
+        return w
+
+    def work_index(self,data):
+        with self.lock:
+            return work_index.index(self.workspaces,unavailable=self.unavailable,**data.model_dump())
+
+    def work_records(self,data,*,write=False,brief=False):
+        with self.lock:
+            w=self._work_view_workspace(data,write=write,processing=brief)
+            try:
+                if brief:
+                    value=task_brief.brief(self.processing,data.scope,data.issue,inputs=data.inputs,
+                        unavailable=self.processing_unavailable,routes=self.processing_routes)
+                    return {"brief":value,"markdown":task_brief.render(value)}
+                if write:
+                    # External response recording is intentionally CLI-only in
+                    # this GUI slice; do not accept fabricated evidence here.
+                    if data.command.get("op")=="observe-external":
+                        raise GraphError("Use explicit provider read CLI for exact evidence")
+                    work_records.apply(w,data.command,expected=data.expected.ref() if data.expected else None,
+                        actor=data.actor,rationale=data.rationale)
+                value=work_records.observe(w)
+                tasks=task_records.observe(w)
+                candidate=self.processing.get(data.scope)
+                matches=candidate is not None and (candidate.repo,candidate.control,candidate.store.root,candidate.paths)==(w.repo,w.control,w.store.root,w.paths)
+                return {"records":value,"tasks":tasks,"editable":matches and data.scope in self.work_edit_scopes,
+                        "processing":matches,"nodes":list(w.paths),
+                        "markdown":{mode:work_records.render(value,mode) for mode in ("state","plan","history")}}
+            except (ContextCanonError,OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
+                if str(exc).lower().startswith("stale"):
                     raise HTTPException(409,str(exc)) from exc
                 raise GraphError(str(exc)) from exc
 
@@ -467,6 +542,22 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/query")
     def query(data: Query):
         return session.query(data)
+
+    @app.post("/api/v1/work-index")
+    def work_index_endpoint(data: WorkIndexRequest):
+        return session.work_index(data)
+
+    @app.post("/api/v1/work-records")
+    def work_records_endpoint(data: WorkRecordSelection):
+        return session.work_records(data)
+
+    @app.post("/api/v1/work-record-apply")
+    def work_record_apply(data: WorkRecordCommand):
+        return session.work_records(data,write=True)
+
+    @app.post("/api/v1/task-brief")
+    def task_brief_endpoint(data: TaskBriefSelection):
+        return session.work_records(data,brief=True)
 
     @app.post("/api/v1/work-status")
     def work_status_endpoint(data: WorkSelection):

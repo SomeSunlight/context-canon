@@ -67,6 +67,42 @@ class GuiServerTests(unittest.TestCase):
             "operation":operation,"observation":self.library["observation"],
             "loaded":["first","second","offline"], **params})
 
+    def test_work_index_scope_native_decision_and_brief(self):
+        def call(path,**fields):
+            return self.client.post("/api/v1/"+path,headers=self.headers,json=fields)
+        loaded=["first","second","offline"]
+        spec={"id":"T","owner":"reader","title":"Implement fixture","goal":"Review exact requirement",
+              "criteria":["Evidence reviewed"],"priority":10,"paths":["reader"],"prerequisites":[],"links":[]}
+        payload={"scope":"first","loaded":loaded,"expected":None,"command":{"op":"create","spec":spec},
+                 "actor":"fixture","rationale":"Explicit task"}
+        self.assertEqual(403,call("work-record-apply",**{**payload,"scope":"second"}).status_code)
+        self.assertEqual(422,call("work-record-apply",**{**payload,"loaded":["second"]}).status_code)
+        created=call("work-record-apply",**payload)
+        self.assertEqual(200,created.status_code,created.text)
+        state=created.json()
+        self.assertTrue(state["editable"])
+        self.assertEqual(409,call("work-record-apply",**payload).status_code)
+        ask={"op":"ask","id":"D","owner":"reader","question":"Choose fixture approach","options":["A","B"],
+             "issues":["T"],"blocking":True}
+        response=call("work-record-apply",**{**payload,"expected":state["records"]["ledger_revision"],"command":ask})
+        self.assertEqual(200,response.status_code,response.text)
+        index=call("work-index",loaded=loaded,kind="decision",decision_state="pending").json()
+        self.assertEqual(["D"],[r["id"] for r in index["rows"]])
+        self.assertFalse(index["complete"])
+        filtered=call("work-index",loaded=loaded,owner_scope="first",owner_node="parent").json()
+        self.assertEqual([],filtered["rows"])
+        self.assertEqual(422,call("work-index",loaded=["second"],owner_scope="first",owner_node="reader").status_code)
+        brief=call("task-brief",scope="first",loaded=loaded,issue="T",inputs=[])
+        self.assertEqual(200,brief.status_code,brief.text)
+        value=brief.json()["brief"]
+        self.assertFalse(value["ready_for_preparation"])
+        self.assertEqual("blocked",value["issue"]["readiness"]["state"])
+        self.assertIn(value["revision"],brief.json()["markdown"])
+        from contextcanon import work_index
+        from contextcanon.graph_cli import load_workspaces
+        workspaces,unavailable,_=load_workspaces(self.manifest)
+        self.assertEqual(index,work_index.index(workspaces,loaded=loaded,unavailable=unavailable,kind="decision",decision_state="pending"))
+
     def test_work_scope_and_shared_projection(self):
         from contextcanon.graph_cli import load_workspaces
         from contextcanon.work_status import observe,render

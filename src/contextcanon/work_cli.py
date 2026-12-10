@@ -13,9 +13,17 @@ from .typed_nodes import TypedNodeError
 def add_work_parser(sub):
     p = sub.add_parser("work", help="explicit owner-local Issue and Decision records")
     p.add_argument("--manifest", type=Path, required=True)
-    p.add_argument("--scope", required=True)
+    p.add_argument("--scope", help="exact local owner; optional only for index")
     p.add_argument("--format", choices=("json", "markdown"), default="json")
     commands = p.add_subparsers(dest="work_command", required=True)
+    idx = commands.add_parser("index",help="search Issue and Decision records across explicit loaded scope")
+    idx.add_argument("--loaded",action="append",required=True)
+    idx.add_argument("--node")
+    idx.add_argument("--text",default="")
+    idx.add_argument("--kind",choices=("all","issue","decision"),default="all")
+    idx.add_argument("--decision-state",choices=("all","pending","answered","applied"),default="all")
+    idx.add_argument("--offset",type=int,default=0)
+    idx.add_argument("--limit",type=int,default=100)
     for name in ("state", "plan", "history"):
         commands.add_parser(name)
     brief = commands.add_parser("brief", help="fresh portable task/continuation observation")
@@ -65,6 +73,18 @@ def handle_work_args(args):
     try:
         print("Observing explicitly authorized work records...", file=sys.stderr, flush=True)
         workspaces, unavailable, _ = load_workspaces(args.manifest)
+        if args.work_command=="index":
+            from .work_index import index
+            result=index(workspaces,loaded=args.loaded,unavailable=unavailable,owner_scope=args.scope,
+                owner_node=args.node,term=args.text,kind=args.kind,decision_state=args.decision_state,
+                offset=args.offset,limit=args.limit)
+            if args.format=="json":
+                sys.stdout.write(json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2)+"\n")
+            else:
+                sys.stdout.write("# Scoped work index\n\n")
+                for row in result["rows"]:
+                    sys.stdout.write(f"- {row['scope']} · {row['owner']} · {row['id']} · {row['status']} · {row['title']}\n")
+            return 0
         if args.scope not in workspaces:
             raise TypedNodeError("Scope is not an authorized local workspace")
         w = workspaces[args.scope]

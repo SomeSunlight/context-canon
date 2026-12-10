@@ -39,6 +39,22 @@ def prepare(corpus: Path, root: Path):
             artifact_tracker.register(workspace,{"id":"CCW018-GIT-TRANSPORT","owner":"nodes/internal/framework-development",
                 "source":{"kind":"rule","origin":provider.metadata.id,"rule":"CCW-018"},
                 "dependent":"src/contextcanon/git_transport.py","relation":"implements","title":"Git transport progress review"},expected=None)
+        if name in ("context-canon","operator-progress-candidate"):
+            from contextcanon import work_records, issue_provider
+            owner="nodes/internal/framework-development"
+            spec={"id":"GH156" if name=="context-canon" else "GH-157","owner":owner,
+                  "title":"Self-host ContextCanon design" if name=="context-canon" else "Operator progress review",
+                  "goal":"Inspect real fixture","criteria":["Review exact evidence"],"priority":10,
+                  "paths":["src/contextcanon"],"prerequisites":[],"links":[]}
+            if name=="context-canon":
+                a={"kind":"github","host":"github.com","repository":"SomeSunlight/context-canon","number":156}
+                v=work_records.apply(workspace,{"op":"link-external","spec":spec,"provider":a},expected=None,actor="Fixture",rationale="Real historical Issue identity")
+                from contextcanon.snapshot_engine import ObjectRef
+                evidence=(Path(__file__).resolve().parents[1]/"tests/fixtures/issue156-observation.json").read_bytes()
+                work_records.apply(workspace,{"op":"observe-external","id":"GH156","observation":issue_provider.normalize(a,evidence)},
+                    expected=ObjectRef(**v["ledger_revision"]),actor="Fixture",rationale="Historical public projection",evidence=evidence)
+            else:
+                work_records.apply(workspace,{"op":"create","spec":spec},expected=None,actor="Fixture",rationale="Group actual CCW-018 review")
         workspaces.append({"scope":name,"repo":name+"/r","control":name+"/c",
                            "store":name+"/s","node_paths":paths})
         print(f"{name}: {len(paths)} real Nodes prepared", flush=True)

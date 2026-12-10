@@ -77,12 +77,14 @@ Current I4 block — Change Management / Artifact Tracker (architecture §5A):
 
 Current I5 block — [Work, decisions and continuity](plans/issue-144-work-continuity.md):
 
-- [ ] Owner-local native Issue records and external provider links/observations; explicit lifecycle, readiness, dependencies, decisions and grouping, exact optimistic revisions, durable history and Git restoration. First bounded slice.
-- [ ] Actual GitHub/GitHub Local read adapter, independent external authority and explicit unknown/stale/conflict; actual provider and restricted workflow regression.
-- [ ] Current task/continuation brief, result and evidence, separate review and acceptance; scoped PLAN/STATE/History projections and native/external group integration.
+- [x] Owner-local native Issue records and external provider links/observations; explicit lifecycle, readiness, dependencies, decisions and grouping, exact optimistic revisions, durable history and Git restoration. Corpus CI 48580206581 both platforms and GUI CI 48580206813 green at `a25146c`.
+- [x] Explicit GitHub-compatible `gh` read adapter and human/harness response import; exact validation and historical freshness, actual public #156 historical reduced response fixture. Tests green at `a25146c`.
+- [ ] Actual authenticated provider and restricted GitHub Local runtime/harness qualification (I6 environment gate; no claim from mocked transport).
+- [x] Fresh task/continuation brief, optional exact prepared attempt/result and evidence, explicit criterion review and separate acceptance, local PLAN/STATE/History projections. Corpus CI 48580206581 both platforms green at `a25146c`.
+- [ ] Scoped work index and Work GUI with native/external records, Decision lifecycle, exact brief preview, independent view/processing grant. Qualification pending; task attempt/review GUI and grouped closure integration remain open.
 - [ ] Immutable source/excerpt/interpretation and learning/promotion, descriptive Process Guidance, GUI/API/CLI parity and real scoped search; focused I5 exit.
 
-Current action: implement first I5 authority slice. Git-portable checkpoint qualification green; production durable record integration remains required. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.
+Current action: qualify scoped Work GUI; then task attempt/closure, source/interpretation/learning and Process Guidance. Git-portable checkpoint qualification green; production durable record integration remains required. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.
 
 ## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
 

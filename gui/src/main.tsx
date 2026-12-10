@@ -6,6 +6,7 @@ import { query, request, downloadDocument, editRule, editExplanation } from "./a
 import { SafeMarkdown } from "./markdown";
 import { TopicEditor } from "./topic-editor";
 import { Changes } from "./changes";
+import { Work } from "./work";
 import type { TopicDraft } from "./topic-editor";
 import type { Coverage, Edge, Node, Query, Response, Link, RuleFields, RuleEditResult } from "./api";
 import "./style.css";
@@ -418,7 +419,8 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
 function App() {
   const address=useRoute();
   const [showChanges,setShowChanges]=useState(location.hash==="#/changes");
-  useEffect(()=>{const listener=()=>setShowChanges(location.hash==="#/changes");window.addEventListener("hashchange",listener);return()=>window.removeEventListener("hashchange",listener);},[]);
+  const [showWork,setShowWork]=useState(location.hash==="#/work");
+  useEffect(()=>{const listener=()=>{setShowChanges(location.hash==="#/changes");setShowWork(location.hash==="#/work");};window.addEventListener("hashchange",listener);return()=>window.removeEventListener("hashchange",listener);},[]);
   const [library,setLibrary]=useState<Response>();
   const [draft,setDraft]=useState<RuleDraft>();
   const [topicDraft,setTopicDraft]=useState<TopicDraft>();
@@ -499,8 +501,9 @@ function App() {
     {address&&<a className="skip-link" href="#object-document" onClick={e=>{e.preventDefault();document.getElementById("object-document")?.focus();}}>Skip to document</a>}
     <header className="toolbar">
       <button className="brand" onClick={()=>route(null)}>Context<span>Canon</span></button>
-      <Button type={address||showChanges?"text":"primary"} onClick={()=>route(null)}>Library</Button>
+      <Button type={address||showChanges||showWork?"text":"primary"} onClick={()=>route(null)}>Library</Button>
       <Button type={showChanges?"primary":"text"} onClick={()=>{location.hash="/changes";}}>Changes</Button>
+      <Button type={showWork?"primary":"text"} onClick={()=>{location.hash="/work";}}>Work</Button>
       <div className="toolbar-space"/>
       <Tooltip title="Reobserve only the authorized workspaces; accepted packages do not change"><Button loading={busy} onClick={()=>void refresh(true)}>Refresh</Button></Tooltip>
       <span className="local-indicator">Local</span>
@@ -514,7 +517,7 @@ function App() {
     {library&&<>
       <div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
         <span className="muted">Observation {short(library.observation)}</span></div>
-      {showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
+      {showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
         <div className="controls">
           <Segmented aria-label="View scope" options={[{label:"All loaded Contexts",value:"all"},{label:"Current Context",value:"current"}]}
             value={scope} onChange={v=>{setScope(v as "all"|"current");resetPage();}}/>
