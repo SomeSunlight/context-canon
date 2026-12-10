@@ -58,6 +58,8 @@ def _json(data):
 
 
 def _record_kind(name):
+    if name == "artifact-state.json":
+        return "artifact-state"
     if name == RECEIPT:
         return "conversion"
     if name == ACTIVE:
@@ -74,6 +76,9 @@ def _record_kind(name):
 
 def _children(kind, data):
     """Follow actual sealed-byte fields only, not digest-shaped observations."""
+    if kind == "artifact-state":
+        from .artifact_tracker import retained_refs
+        return sorted(retained_refs(data), key=lambda pair: (pair[0].sha256,pair[1]))
     if kind == "leaf":
         return []
     if kind == "snapshot":

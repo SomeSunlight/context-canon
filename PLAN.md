@@ -67,7 +67,8 @@ Current I3 block — Light GUI ([implementation and evidence](plans/issue-144-li
 Current I4 block — Change Management / Artifact Tracker (architecture §5A):
 
 - [x] Headless read-only processing scope independent of personal Library, explicit cross-workspace candidate routes, local exact locator, accepted binding vs relevant Parent/Reference projection, deterministic direct findings, version conflict/unknown, no unchanged-export cascade. Real #158 before/after acceptance regression. Qualified at `5d8ebb70` (all three CI workflows green).
-- [ ] Durable per-owner findings and dispositions, independent artifact source/dependent baselines, evidence and grouped work; repeat/no-op, stale/unauthorized writes, local Markdown/API/GUI parity, no automatic acceptance/publication.
+- [ ] Artifact Tracker vertical slice: explicit per-owner stable relationship, file/effective Rule sources, independent endpoint byte revisions, deterministic findings, explicit assessment and exact retained evidence, durable checkpoint/recovery and #158 actual code artifact. Focused verification pending.
+- [ ] Durable per-owner import findings and dispositions, grouped work, shared headless reconciliation/Artifact Tracker, local Markdown/API/GUI parity; repeat/no-op, stale/unauthorized writes, no automatic acceptance/publication.
 - [ ] Complete focused I4 exit and proceed to I5.
 
 Current action: first I4 read-only reconciliation slice; Git-portable checkpoint qualification green, production durable record integration remains required. I3 focused exit verified; durable checkpoint/restore candidate and tests in progress. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.

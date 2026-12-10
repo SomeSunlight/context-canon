@@ -927,6 +927,8 @@ def main(argv: list[str] | None = None) -> int:
     add_durable_parser(sub)
     from .reconciliation_cli import add_reconciliation_parser, handle_reconciliation_args
     add_reconciliation_parser(sub)
+    from .artifact_cli import add_artifact_parser, handle_artifact_args
+    add_artifact_parser(sub)
     version_parser = sub.add_parser("version", help="inspect the executable version and optionally check GitHub")
     version_sub = version_parser.add_subparsers(dest="version_command", required=True)
     version_check_parser = version_sub.add_parser("check", help="check installed commit against a GitHub branch (network; read-only)")
@@ -1421,6 +1423,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "artifact":
+            return handle_artifact_args(args)
         if args.command == "reconcile":
             return handle_reconciliation_args(args)
         if args.command == "durable":

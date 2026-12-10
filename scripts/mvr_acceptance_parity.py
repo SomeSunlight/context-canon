@@ -21,6 +21,7 @@ from contextcanon.versioning import minimum_patch_bump
 from contextcanon.context_graph import context_id, observe_workspace
 from contextcanon.application_api import ApplicationObservation
 from contextcanon.reconciliation import reconcile
+from contextcanon import artifact_tracker as tracker
 
 from scripts.mvr_corpus import checkout_raw, git, verify
 from scripts.mvr_corpus_ci import REGISTRY
@@ -68,6 +69,13 @@ def prove(corpus, case, root):
     assert any(change["kind"] == "rule" and change["id"] == RULE for change in finding["changes"])
     assert finding["implementation"] == "not-assessed"
     assert reconcile({"candidate-fixture": w}) == observation
+    # Explicitly register actual project files against the consumer's effective
+    # Rule. It is not yet accepted, and a candidate is not a requirement.
+    tracked = tracker.register(w, {"id":"CCW018-GIT-TRANSPORT", "owner":CONSUMER,
+        "source":{"kind":"rule","origin":available[provider].metadata.id,"rule":RULE},
+        "dependent":"src/contextcanon/git_transport.py", "relation":"implements",
+        "title":"Review progress of potentially slow Git transport"}, expected=None)
+    assert tracked["tracks"][0]["status"] == "endpoint-absent"
     for p in before:
         if p != provider:
             assert artifact_files(before[p]) == artifact_files(available[p]), "Provider edit silently propagated"
@@ -94,6 +102,24 @@ def prove(corpus, case, root):
                         and row["provider_id"] == after[provider].metadata.id)
     assert accepted_row["state"] == "exact" and accepted_row["implementation"] == "not-assessed"
     assert any(r.id == RULE for r in after[consumer].inherited_rules)
+    track = tracker.observe(fresh)
+    row = track["tracks"][0]
+    assert row["status"] == "not-assessed" and row["confirmed"] is None
+    assert row["current"]["dependent"] == tracked["tracks"][0]["current"]["dependent"]
+    track = tracker.refresh(fresh, expected=ObjectRef(**track["ledger_revision"]))
+    # Record an explicit bounded audit finding for the real frozen code, not a
+    # claim of runtime verification. Quiet blocking Git clone is present in
+    # this exact file; the user-facing caller/progress contract needs review.
+    proof = (checkout / "src/contextcanon/git_transport.py").read_bytes()
+    assert b'"clone", "--quiet"' in proof and b'subprocess.run(' in proof
+    assessment = tracker.assess(fresh,"CCW018-GIT-TRANSPORT",
+        expected=ObjectRef(**track["ledger_revision"]),finding=row["finding"],
+        disposition="needs-change",actor="Disposable audit fixture",
+        rationale="Blocking quiet clone in the exact transport file; assess/add end-to-end operator progress where required. Not a runtime compliance proof.",
+        evidence_path="src/contextcanon/git_transport.py",evidence_revision=ObjectRef.of(proof))
+    assert assessment["tracks"][0]["status"] == "needs-change"
+    assert assessment["tracks"][0]["confirmed"] is None
+    assert tracker.observe(open_workspace()) == assessment
     topic = next(t for t in after[consumer].inherited_topics if t.id == TOPIC)
     target = next(t for t in topic.targets if t.resource_id == RESOURCE)
     expected_resource = (provider / "docs/operator-progress.md").read_bytes()
