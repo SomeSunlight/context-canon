@@ -67,6 +67,13 @@ class GuiServerTests(unittest.TestCase):
             "operation":operation,"observation":self.library["observation"],
             "loaded":["first","second","offline"], **params})
 
+    def test_shared_descriptive_guidance(self):
+        from contextcanon.process_guidance import describe
+        result=self.client.post('/api/v1/guidance',headers=self.headers,json={'process':'decision','state':'answered'})
+        self.assertEqual(200,result.status_code,result.text)
+        self.assertEqual(describe('decision','answered'),result.json())
+        self.assertEqual(422,self.client.post('/api/v1/guidance',headers=self.headers,json={'process':'task','state':'executing'}).status_code)
+
     def test_work_index_scope_native_decision_and_brief(self):
         def call(path,**fields):
             return self.client.post("/api/v1/"+path,headers=self.headers,json=fields)

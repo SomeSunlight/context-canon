@@ -933,6 +933,8 @@ def main(argv: list[str] | None = None) -> int:
     add_work_parser(sub)
     from .knowledge_cli import add_knowledge_parser, handle_knowledge_args
     add_knowledge_parser(sub)
+    from .guidance_cli import add_guidance_parser, handle_guidance_args
+    add_guidance_parser(sub)
     version_parser = sub.add_parser("version", help="inspect the executable version and optionally check GitHub")
     version_sub = version_parser.add_subparsers(dest="version_command", required=True)
     version_check_parser = version_sub.add_parser("check", help="check installed commit against a GitHub branch (network; read-only)")
@@ -1427,6 +1429,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "guidance":
+            return handle_guidance_args(args)
         if args.command == "knowledge":
             return handle_knowledge_args(args)
         if args.command == "work":

@@ -2,6 +2,7 @@ import React,{useEffect,useState} from "react";
 import {Alert,Button,Checkbox,Empty,Input,Modal,Select,Segmented,Spin,Tag} from "antd";
 import {request} from "./api";
 import type {Node} from "./api";
+import {ProcessHelp} from "./process-help";
 
 type Ref={sha256:string;size:number};
 type Provider={kind:string;host:string;repository:string;number:number};
@@ -127,7 +128,7 @@ export function Work({loaded,contexts,epoch,initialContext}:{loaded:string[];con
     {data&&<>
       {!data.editable&&<p className="muted">Read-only workspace; matching explicit processing scope and work write grant required.</p>}
       {issue&&<section className="change-card">
-        <h2>{issue.spec.title}</h2><p>{issue.spec.id} · {issue.spec.owner} · <Tag>{issue.status??"external"}</Tag><Tag>{issue.readiness.state}</Tag></p>
+        <h2>{issue.spec.title}</h2><p>{issue.spec.id} · {issue.spec.owner} · <Tag>{issue.status??"external"}</Tag><ProcessHelp process="issue" state={issue.status??"external"}/><Tag>{issue.readiness.state}</Tag><ProcessHelp process="readiness" state={issue.readiness.state}/></p>
         {issue.authority&&<p>Provider authority: {providerLabel(issue.authority)}. Freshness unknown. {issue.observation&&"Last observed "+issue.observation.state+" · "+issue.observation.updated_at}</p>}
         <p>{issue.spec.goal}</p><h3>Acceptance criteria</h3><ul>{issue.spec.criteria.map(c=><li key={c}>{c}</li>)}</ul>
         <p>Declared scope: {issue.spec.paths.join(", ")||"none"} · local priority {issue.spec.priority}</p>
@@ -140,9 +141,9 @@ export function Work({loaded,contexts,epoch,initialContext}:{loaded:string[];con
           {issue.authority===null&&(issue.status==="open"?["active","closed"]:issue.status==="active"?["open","closed"]:issue.status==="closed"?["open","archived"]:["open"]).map(s=><Button key={s} disabled={!data.editable||busy||(["active","closed"].includes(s)&&issue.readiness.state!=="ready")} onClick={()=>setEdit({...draft("transition",issue.spec.owner,issue.spec.id),status:s})}>Set {s}</Button>)}
         </div>
         {data.records.decisions.filter(d=>d.issues.includes(issue.spec.id)).map(d=><div key={d.id} className="change-compact"><Button type="link" onClick={()=>{setSelected({kind:"decision",id:d.id});setBrief(undefined);}}>{d.question}</Button><Tag>{d.state}</Tag></div>)}
-        {data.tasks.tasks.filter(t=>t.issue===issue.spec.id).map(t=><p key={t.id}>{t.id} · {t.recorded_state} · {t.freshness}</p>)}
+        {data.tasks.tasks.filter(t=>t.issue===issue.spec.id).map(t=><p key={t.id}>{t.id} · {t.recorded_state} · {t.freshness} <ProcessHelp process="task" state={t.recorded_state}/></p>)}
       </section>}
-      {decision&&<section className="change-card"><h2>{decision.question}</h2><p>{decision.id} · {decision.owner} · <Tag>{decision.state}</Tag>{decision.blocking&&<Tag>Blocking</Tag>}</p>
+      {decision&&<section className="change-card"><h2>{decision.question}</h2><p>{decision.id} · {decision.owner} · <Tag>{decision.state}</Tag><ProcessHelp process="decision" state={decision.state}/>{decision.blocking&&<Tag>Blocking</Tag>}</p>
         <ul>{decision.options.map(o=><li key={o}>{o}</li>)}</ul>
         {decision.answer&&<p>Answer: {decision.answer}</p>}
         <p>Affected Issues: {decision.issues.join(", ")}</p>

@@ -168,6 +168,12 @@ class TaskBriefSelection(WorkRecordSelection):
     inputs: list[str] = Field(max_length=100)
 
 
+class GuidanceRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    process: str = Field(min_length=1,max_length=64)
+    state: str | None = Field(default=None,max_length=64)
+
+
 class Session:
     """One observed snapshot, personal selections supplied per query."""
     def __init__(self, manifest, *, edit_scopes=(), processing_manifest=None, processing_routes=None, work_edit_scopes=()):
@@ -542,6 +548,11 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/query")
     def query(data: Query):
         return session.query(data)
+
+    @app.post("/api/v1/guidance")
+    def guidance_endpoint(data: GuidanceRequest):
+        from .process_guidance import describe
+        return describe(data.process,data.state)
 
     @app.post("/api/v1/work-index")
     def work_index_endpoint(data: WorkIndexRequest):

@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 import {Alert,Button,Empty,Input,Modal,Select,Spin,Tag} from "antd";
 import {request} from "./api";
+import {ProcessHelp} from "./process-help";
 
 type Ref={sha256:string;size:number};
 type ImportRow={consumer:{path:string;node_id:string};provider_id:string;relationship:string;state:string;version_conflict:boolean;finding_id:string|null;observation:string;changes:{kind:string;id:string;change:string}[]};
@@ -77,7 +78,7 @@ export function Changes({scopes,writable,nodes,epoch}:{scopes:string[];writable:
       {work.imports.current.filter(r=>r.state==="review-required").map(r=>{
         const saved=work.imports.findings.find(f=>f.id===r.finding_id);
         return <section className="change-card" key={r.finding_id}>
-          <div className="change-heading"><strong>{r.consumer.path} · {r.relationship}</strong>{tag(r.state)}</div>
+          <div className="change-heading"><strong>{r.consumer.path} · {r.relationship}</strong><span>{tag(r.state)}<ProcessHelp process="import" state={r.state}/></span></div>
           <p>Source: {r.provider_id}</p>
           {r.version_conflict&&<Alert type="warning" message="Provider version reused with different bytes; advance version before acceptance."/>}
           <ul>{r.changes.map((ch,i)=><li key={i}>{label(ch.change)} {ch.kind}: {ch.id}</li>)}</ul>
@@ -92,7 +93,7 @@ export function Changes({scopes,writable,nodes,epoch}:{scopes:string[];writable:
       {work.artifact_error&&<Alert type="warning" message={work.artifact_error}/>}
       {work.artifacts&&!work.artifacts.tracks.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No explicitly registered artifact relationships in this owner"/>}
       {work.artifacts?.tracks.map(r=><section className="change-card" key={r.spec.id}>
-        <div className="change-heading"><strong>{r.spec.title}</strong>{tag(r.status)}</div>
+        <div className="change-heading"><strong>{r.spec.title}</strong><span>{tag(r.status)}<ProcessHelp process="artifact" state={r.status}/></span></div>
         <p>{r.spec.relation} · {r.spec.dependent}</p>
         <div className="change-compact"><span>Source revision {short(r.current.source.revision?.sha256)} ({r.current.source.state})</span><Tag>{change(r.source_changed)}</Tag></div>
         <div className="change-compact"><span>Dependent revision {short(r.current.dependent.revision?.sha256)} ({r.current.dependent.state})</span><Tag>{change(r.dependent_changed)}</Tag></div>
