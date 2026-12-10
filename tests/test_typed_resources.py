@@ -101,6 +101,68 @@ class TypedResourceMoveTests(unittest.TestCase):
         self.assertEqual("moved", self.apply(reviewed, reconcile=True)["status"])
         self.assert_moved()
 
+    def test_historical_discovery_without_pre_rename_review(self):
+        import shutil
+        # Remove the legacy generated package carriers of the semantic owners.
+        # History must come from the sealed observation, not today's output.
+        for root in (self.repo, self.repo / "reader"):
+            for rel in ("CONTEXT", ".context"):
+                path = root / rel
+                if path.exists():
+                    shutil.rmtree(path)
+        self.old.rename(self.new)
+        rows = self.api.resource_status()["resources"]
+        row = next(r for r in rows if r["path"] == "docs/guide.md")
+        self.assertEqual("move-candidate", row["state"])
+        self.assertEqual(["docs/renamed.md"], row["candidates"])
+        self.assertEqual(2, len(row["owners"]))
+        reviewed = self.api.review_resource_move("docs/guide.md", "docs/renamed.md",
+                                                 expected=ObjectRef.of(self.content), historical=True)
+        self.assertEqual(row["baseline"]["record"], reviewed["historical_baseline"])
+        with self.assertRaisesRegex(TypedNodeError, "explicit reconciliation"):
+            self.apply(reviewed)
+        self.assertEqual("moved", self.apply(reviewed, reconcile=True)["status"])
+        self.assert_moved()
+
+    def test_historical_ambiguity_changed_bytes_and_closure(self):
+        self.old.rename(self.new)
+        copy = self.repo / "docs/copy.md"
+        copy.write_bytes(self.content)
+        row = self.api.resource_status()["resources"][0]
+        self.assertEqual("ambiguous", row["state"])
+        self.assertEqual(["docs/copy.md", "docs/renamed.md"], row["candidates"])
+        # Ambiguity is explicit; a human selects the exact candidate.
+        self.new.write_bytes(b"Changed content.")
+        with self.assertRaisesRegex(TypedNodeError, "exact prior bytes"):
+            self.api.review_resource_move("docs/guide.md", "docs/renamed.md",
+                                          expected=ObjectRef.of(self.content), historical=True)
+        copy.unlink()
+        self.new.unlink()
+        moved = self.repo / "docs/sub/renamed.md"
+        moved.write_bytes(self.content)
+        (moved.parent / "details.md").write_bytes(b"# Different closure\n")
+        self.assertEqual("missing", self.api.resource_status()["resources"][0]["state"])
+        with self.assertRaisesRegex(TypedNodeError, "prior Markdown closure"):
+            self.api.review_resource_move("docs/guide.md", "docs/sub/renamed.md",
+                                          expected=ObjectRef.of(self.content), historical=True)
+
+    def test_explicit_checkpoint_refreshes_history_without_publication(self):
+        initial = self.api.resource_status()["resources"][0]["baseline"]
+        changed = b"# Revised guide\n[Details](details.md)\n"
+        self.old.write_bytes(changed)
+        self.assertEqual("changed", self.api.resource_status()["resources"][0]["state"])
+        current = self.api.checkpoint_resources()
+        self.assertNotEqual(initial["record"], current["baseline"])
+        self.assertEqual("unchanged", self.api.resource_status()["resources"][0]["state"])
+        self.old.rename(self.new)
+        reviewed = self.api.review_resource_move("docs/guide.md", "docs/renamed.md",
+                                                 expected=ObjectRef.of(changed), historical=True)
+        self.assertEqual(current["baseline"], reviewed["historical_baseline"])
+        self.apply(reviewed, reconcile=True)
+        self.assertEqual(changed, self.new.read_bytes())
+        self.assertEqual(artifact_files(self.baseline[self.repo])["CONTEXT.md"],
+                         (self.repo / "CONTEXT.md").read_bytes())
+
     def test_closure_collision_and_stale_resource_rejected(self):
         with self.assertRaises(Exception):
             self.review("docs/sub/renamed.md")
