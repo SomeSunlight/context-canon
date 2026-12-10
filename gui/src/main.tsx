@@ -7,6 +7,7 @@ import { SafeMarkdown } from "./markdown";
 import { TopicEditor } from "./topic-editor";
 import { Changes } from "./changes";
 import { Work } from "./work";
+import { Knowledge } from "./knowledge";
 import type { TopicDraft } from "./topic-editor";
 import type { Coverage, Edge, Node, Query, Response, Link, RuleFields, RuleEditResult } from "./api";
 import "./style.css";
@@ -420,7 +421,8 @@ function App() {
   const address=useRoute();
   const [showChanges,setShowChanges]=useState(location.hash==="#/changes");
   const [showWork,setShowWork]=useState(location.hash==="#/work");
-  useEffect(()=>{const listener=()=>{setShowChanges(location.hash==="#/changes");setShowWork(location.hash==="#/work");};window.addEventListener("hashchange",listener);return()=>window.removeEventListener("hashchange",listener);},[]);
+  const [showKnowledge,setShowKnowledge]=useState(location.hash==="#/knowledge");
+  useEffect(()=>{const listener=()=>{setShowChanges(location.hash==="#/changes");setShowWork(location.hash==="#/work");setShowKnowledge(location.hash==="#/knowledge");};window.addEventListener("hashchange",listener);return()=>window.removeEventListener("hashchange",listener);},[]);
   const [library,setLibrary]=useState<Response>();
   const [draft,setDraft]=useState<RuleDraft>();
   const [topicDraft,setTopicDraft]=useState<TopicDraft>();
@@ -501,9 +503,10 @@ function App() {
     {address&&<a className="skip-link" href="#object-document" onClick={e=>{e.preventDefault();document.getElementById("object-document")?.focus();}}>Skip to document</a>}
     <header className="toolbar">
       <button className="brand" onClick={()=>route(null)}>Context<span>Canon</span></button>
-      <Button type={address||showChanges||showWork?"text":"primary"} onClick={()=>route(null)}>Library</Button>
+      <Button type={address||showChanges||showWork||showKnowledge?"text":"primary"} onClick={()=>route(null)}>Library</Button>
       <Button type={showChanges?"primary":"text"} onClick={()=>{location.hash="/changes";}}>Changes</Button>
       <Button type={showWork?"primary":"text"} onClick={()=>{location.hash="/work";}}>Work</Button>
+      <Button type={showKnowledge?"primary":"text"} onClick={()=>{location.hash="/knowledge";}}>Learning</Button>
       <div className="toolbar-space"/>
       <Tooltip title="Reobserve only the authorized workspaces; accepted packages do not change"><Button loading={busy} onClick={()=>void refresh(true)}>Refresh</Button></Tooltip>
       <span className="local-indicator">Local</span>
@@ -517,7 +520,7 @@ function App() {
     {library&&<>
       <div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
         <span className="muted">Observation {short(library.observation)}</span></div>
-      {showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
+      {showKnowledge?<Knowledge loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} refreshContext={()=>void refresh(true)}/>:showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
         <div className="controls">
           <Segmented aria-label="View scope" options={[{label:"All loaded Contexts",value:"all"},{label:"Current Context",value:"current"}]}
             value={scope} onChange={v=>{setScope(v as "all"|"current");resetPage();}}/>

@@ -67,6 +67,55 @@ class GuiServerTests(unittest.TestCase):
             "operation":operation,"observation":self.library["observation"],
             "loaded":["first","second","offline"], **params})
 
+    def test_knowledge_actions_exact_source_and_promotion_grants(self):
+        from contextcanon.graph_cli import load_workspaces
+        from contextcanon.snapshot_engine import ObjectRef
+        from contextcanon.typed_nodes import NODE_FILE
+        workspaces,_,_=load_workspaces(self.manifest)
+        w=workspaces["first"]
+        path="reader/source.txt"
+        (w.repo/path).write_bytes("Grüezi source".encode())
+        base={"scope":"first","loaded":["first","second"]}
+        actor={"actor":"fixture","rationale":"Explicit knowledge"}
+        def call(endpoint,**fields):
+            return self.client.post("/api/v1/"+endpoint,headers=self.headers,json=fields)
+        preview=call("knowledge-preview",**base,command={"op":"file","path":path})
+        self.assertEqual(200,preview.status_code,preview.text)
+        ref=preview.json()["revision"]
+        self.assertEqual(403,call("knowledge-preview",scope="second",loaded=base["loaded"],command={"op":"file","path":path}).status_code)
+        source={"op":"source-create","id":"S","owner":"reader","title":"Source","path":path,"original":ref,"representation":ref}
+        response=call("knowledge-apply",**base,expected=None,command=source,**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        value=response.json()["knowledge"]
+        revision=value["sources"][0]["current"]["revision"]
+        exact=call("knowledge-preview",**base,command={"op":"source","id":"S","revision":revision})
+        self.assertEqual("Grüezi source",exact.json()["text"])
+        quote=call("knowledge-preview",**base,command={"op":"excerpt","source":"S","revision":revision,"start":0,"end":7})
+        self.assertEqual(200,quote.status_code,quote.text)
+        e=quote.json()
+        self.assertEqual("Grüezi",e.pop("text"))
+        response=call("knowledge-apply",**base,expected=value["ledger_revision"],command={"op":"excerpt-create","id":"E","owner":"reader",**e},**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        value=response.json()["knowledge"]
+        response=call("knowledge-apply",**base,expected=value["ledger_revision"],command={"op":"interpretation-create","id":"I","owner":"reader","title":"Interpretation","text":"A reading","excerpts":["E"]},**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        value=response.json()["knowledge"]
+        lesson={"op":"lesson-create","id":"L","owner":"reader","title":"Lesson","lesson":"Learn","basis":[{"kind":"interpretation","id":"I","revision":value["interpretations"][0]["current"]["revision"]}],"proposed_rule":{"title":"Rule","statement":"Review exact source.","why":"Traceability.","group":"Learning"}}
+        response=call("knowledge-apply",**base,expected=value["ledger_revision"],command=lesson,**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        value=response.json()["knowledge"]
+        before=(w.repo/"reader"/NODE_FILE).read_bytes()
+        authority=call("knowledge-preview",**base,command={"op":"authority","id":"L"})
+        self.assertEqual(200,authority.status_code,authority.text)
+        response=call("knowledge-apply",**base,expected=value["ledger_revision"],command={"op":"prepare-promotion","id":"L","authority":authority.json()["authority"],"rule_id":"RULE-LEARNING"},**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        self.assertEqual(before,(w.repo/"reader"/NODE_FILE).read_bytes())
+        value=response.json()["knowledge"]
+        response=call("knowledge-apply",**base,expected=value["ledger_revision"],command={"op":"apply-promotion","id":"L"},**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        self.assertEqual("applied",response.json()["knowledge"]["lessons"][0]["promotion"]["state"])
+        self.assertNotEqual(before,(w.repo/"reader"/NODE_FILE).read_bytes())
+
     def test_task_actions_use_exact_shared_authority(self):
         from contextcanon.graph_cli import load_workspaces
         workspaces,_,_=load_workspaces(self.manifest)

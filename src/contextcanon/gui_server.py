@@ -184,6 +184,10 @@ class EvidenceSelection(WorkRecordSelection):
     paths: list[str] = Field(max_length=100)
 
 
+class KnowledgeRequest(WorkRecordSelection):
+    command: dict
+
+
 class GuidanceRequest(BaseModel):
     model_config=ConfigDict(extra="forbid",strict=True)
     process: str = Field(min_length=1,max_length=64)
@@ -355,6 +359,66 @@ class Session:
                 else:
                     raise GraphError("Unknown task operation")
                 return {"records":work_records.observe(w),"tasks":task_records.observe(w)}
+            except (ContextCanonError,OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
+                if str(exc).lower().startswith("stale"):
+                    raise HTTPException(409,str(exc)) from exc
+                raise GraphError(str(exc)) from exc
+
+    def knowledge_operation(self,data,*,write=False,preview=False):
+        from . import knowledge_records as knowledge
+        with self.lock:
+            w=self._work_view_workspace(data,write=write)
+            try:
+                candidate=self.processing.get(data.scope)
+                matches=candidate is not None and (candidate.repo,candidate.control,candidate.store.root,candidate.paths)==(w.repo,w.control,w.store.root,w.paths)
+                editable=matches and data.scope in self.work_edit_scopes
+                authoring=editable and data.scope in self.edit_scopes
+                if preview:
+                    cmd=data.command
+                    op=cmd.get("op")
+                    if op=="file":
+                        if not editable:
+                            raise HTTPException(403,"Source capture preview requires explicit project-owned work grant")
+                        work_records.fields(cmd,"op path")
+                        return knowledge.preview_source(w,cmd["path"])
+                    if op=="source":
+                        work_records.fields(cmd,"op id revision")
+                        return knowledge.read_source(w,cmd["id"],cmd["revision"])
+                    if op=="excerpt":
+                        work_records.fields(cmd,"op source revision start end")
+                        return knowledge.excerpt_preview(w,cmd["source"],cmd["revision"],cmd["start"],cmd["end"])
+                    if op=="authority":
+                        if not authoring:
+                            raise HTTPException(403,"Promotion requires separate Context authoring grant")
+                        work_records.fields(cmd,"op id")
+                        lesson=next((l for l in knowledge.observe(w)["lessons"] if l["id"]==cmd["id"]),None)
+                        if lesson is None:
+                            raise GraphError("Unknown lesson")
+                        _,revisions=w.read_authorities()
+                        return {"authority":asdict(revisions[w._node(lesson["owner"])]),"owner":lesson["owner"]}
+                    raise GraphError("Unknown knowledge preview")
+                if write:
+                    cmd=data.command
+                    options={"expected":data.expected.ref() if data.expected else None,"actor":data.actor,"rationale":data.rationale}
+                    if cmd.get("op") in ("prepare-promotion","apply-promotion"):
+                        if not authoring:
+                            raise HTTPException(403,"Promotion requires separate Context authoring grant")
+                        if cmd["op"]=="prepare-promotion":
+                            work_records.fields(cmd,"op id authority rule_id")
+                            knowledge.prepare_promotion(w,cmd["id"],authority=ObjectRef(**cmd["authority"]),rule_id=cmd["rule_id"],**options)
+                        else:
+                            work_records.fields(cmd,"op id")
+                            # Invalidate cached normative observation before attempting
+                            # the write; even an interrupted outcome may have changed it.
+                            self.identity=None
+                            knowledge.apply_promotion(w,cmd["id"],**options)
+                            self.refresh()
+                    else:
+                        knowledge.apply(w,cmd,**options)
+                view=knowledge.observe(w)
+                tasks=task_records.observe(w)
+                return {"knowledge":view,"editable":editable,"authoring":authoring,"nodes":list(w.paths),
+                        "tasks":tasks,"markdown":knowledge.render(view)}
             except (ContextCanonError,OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
                 if str(exc).lower().startswith("stale"):
                     raise HTTPException(409,str(exc)) from exc
@@ -621,6 +685,18 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/work-record-apply")
     def work_record_apply(data: WorkRecordCommand):
         return session.work_records(data,write=True)
+
+    @app.post("/api/v1/knowledge-records")
+    def knowledge_records_endpoint(data: WorkRecordSelection):
+        return session.knowledge_operation(data)
+
+    @app.post("/api/v1/knowledge-preview")
+    def knowledge_preview_endpoint(data: KnowledgeRequest):
+        return session.knowledge_operation(data,preview=True)
+
+    @app.post("/api/v1/knowledge-apply")
+    def knowledge_apply_endpoint(data: WorkRecordCommand):
+        return session.knowledge_operation(data,write=True)
 
     @app.post("/api/v1/task-action")
     def task_action(data: TaskAction):

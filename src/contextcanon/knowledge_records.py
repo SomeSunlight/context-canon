@@ -392,3 +392,38 @@ def render(view):
         state=l["promotion"]["state"] if l["promotion"] else "not promoted"
         lines.extend([f"- Lesson {l['id']} · {l['title']} · {state}", "  "+l["lesson"]])
     return "\n".join(lines)+"\n"
+
+
+def preview_source(w,path):
+    """Explicit bounded preview; capture still requires an exact revision."""
+    data=artifact_tracker._file_bytes(w,path)
+    work.require(data is not None and len(data)<=512*1024,"Source absent or exceeds inline text preview bound")
+    try:
+        text=data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise TypedNodeError("Only exact UTF-8 text representations are supported") from exc
+    return {"path":path,"revision":_ref(data),"text":text}
+
+
+def read_source(w,identity,revision):
+    """Read retained exact representation, never resolve the current locator."""
+    with w._locked():
+        _,_,state=_load(w,w._receipt())
+        row=_source_revision(state,identity,revision)
+        data=w.store.read(work.ref(row["representation"]))
+        work.require(len(data)<=512*1024,"Source exceeds inline text preview bound")
+        return {"source":identity,"source_revision":revision,"revision":row["representation"],"text":data.decode("utf-8")}
+
+
+def excerpt_preview(w,source,revision,start,end):
+    with w._locked():
+        _,_,state=_load(w,w._receipt())
+        row=_source_revision(state,source,revision)
+        data=w.store.read(work.ref(row["representation"]))
+        work.require(type(start) is int and type(end) is int and 0<=start<end<=len(data),"Invalid exact byte selector")
+        quote=data[start:end]
+        try:
+            text=quote.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise TypedNodeError("Excerpt splits a UTF-8 character") from exc
+        return {"source":source,"source_revision":revision,"start":start,"end":end,"quote":_ref(quote),"text":text}
