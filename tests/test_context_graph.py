@@ -166,8 +166,14 @@ class ContextGraphTests(unittest.TestCase):
         self.assertEqual(ObjectRef.of(b"# Registered guide\n").sha256,
                          resource[0]["revision"])
         all_edges = app.edges(current, incident=True)["edges"]
-        nav = [e for e in all_edges if e["kind"] == "requires"]
+        all_required = [e for e in all_edges if e["kind"] == "requires"]
+        self.assertEqual(3, len(all_required))
+        local_topic = app.lookup(current, "T")["nodes"][0]["address"]
+        nav = [e for e in all_required if e["source"] == local_topic]
         self.assertEqual(2, len(nav))
+        ref_topic = app.lookup(current, "RT")["nodes"][0]
+        self.assertEqual("accepted-reference", ref_topic["role"])
+        self.assertEqual(1, sum(e["source"] == ref_topic["address"] for e in all_required))
         self.assertTrue(any(OccurrenceId.parse(e["target"]).object == context_id("p")
                             and OccurrenceId.parse(e["target"]).slot == "current" for e in nav))
         parent_current = next(c for c in self.first.current if c.object == context_id("p"))

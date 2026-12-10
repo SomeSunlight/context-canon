@@ -89,6 +89,14 @@ def render_brief(result):
         if result["detail"][key]:
             lines.extend([f"## Local {key.title()}", "", result["detail"][key], ""])
     effective = result["effective"]
+    if effective["imports"]:
+        lines.extend(["## Accepted direct imports", ""])
+        for item in effective["imports"]:
+            meta = item["package"]["node"]
+            kind = item["edge"]["kind"]
+            lines.append(f"- {meta['name']} — {meta['version']} — "
+                         + ("Parent (normative)" if kind == "parent" else "Reference (informational)"))
+        lines.append("")
     lines.extend(["## Effective Rules", ""])
     if not effective["rules"]:
         lines.extend(["No effective Rules in this Node.", ""])
