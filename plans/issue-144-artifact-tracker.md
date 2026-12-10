@@ -23,3 +23,9 @@ First artifact slice verified at `5ff1ab59fc11a1dfd818bd2878eb37650d8e880c`: [co
 ## Combined work observation
 
 Import finding history qualified at `7a0f596` (corpus CI 48571822134, both platforms). `reconcile --owner ... --work` combines current import and artifact observations through the shared `work_status` module; `--cycle --project-owned` explicitly records both independently revision-bound owner-local ledgers. Failure of the second write is reported as an incomplete cycle; inspect new ledger revisions and explicitly retry. No distributed atomicity claim. `--publish --project-owned` optionally writes only `.context/work-status.md`, with generated marker, exact old-byte precondition, and observed revision. Manual PLAN/STATE and normative Context stay untouched. Qualification pending. Next GUI projection uses the same API and separate processing manifest/grant.
+
+## Changes GUI
+
+Separate launch options `--processing-manifest`, `--processing-routes`, and `--work-edit-scope` distinguish processing scope and work write authority from personal Library and authoring grants. Changes route renders the same current status and exact Markdown as headless API/CLI, with record cycle, explicit import disposition, opt-in file/effective-Rule artifact registration and current dependent-file evidence assessment. No arbitrary file browser or inferred compliance; CLI supports separate exact evidence files. Actual browser fixture with personal selection cleared, real #158 finding, actual file relationship and bounded code-audit rationale; no live adoption. Qualification pending.
+
+Combined headless cycle qualified at `b45e0a75`, corpus CI 48573011254 and GUI CI 48573011260 green. Tests cover independent revision preflight, no-op repeat, partial second-write interruption/retry, unchanged other workspaces, exact Markdown and unmanaged overwrite refusal.

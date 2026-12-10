@@ -10,6 +10,9 @@ def add_gui_parser(sub):
                         metavar="1024..65535")
     parser.add_argument("--edit-scope", action="append", default=[],
                         help="explicitly enable local authoring in one authorized typed workspace; repeatable")
+    parser.add_argument("--processing-manifest", type=Path, help="explicit independent Change Management processing scope")
+    parser.add_argument("--processing-routes", type=Path, help="explicit candidate routes for processing scope")
+    parser.add_argument("--work-edit-scope", action="append", default=[], help="explicitly authorize project-owned work record writes; repeatable")
     parser.add_argument("--assets", type=Path, help="explicit trusted built frontend directory for development")
 
 
@@ -21,7 +24,8 @@ def handle_gui_args(args):
         print(f"GUI dependencies missing; install contextcanon[gui]: {exc}", file=sys.stderr)
         return 2
     try:
-        launch(args.manifest, port=args.port, assets=args.assets, edit_scopes=args.edit_scope)
+        launch(args.manifest, port=args.port, assets=args.assets, edit_scopes=args.edit_scope,
+               processing_manifest=args.processing_manifest,processing_routes=args.processing_routes,work_edit_scopes=args.work_edit_scope)
         return 0
     except (ContextCanonError, OSError, ValueError) as exc:
         print(f"contextcanon gui: error: {exc}", file=sys.stderr)

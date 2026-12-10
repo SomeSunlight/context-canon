@@ -11,6 +11,7 @@ export type DocumentContent = {status: "available"|"unavailable"; revision?: {sh
 export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
   editable_scopes?: string[];
+  processing_scopes?:string[];work_edit_scopes?:string[];processing_nodes?:Record<string,string[]>;
   registry_key?: string; registration_keys?: Record<string,string>;
   document?: DocumentContent; links?: Link[];
   explanation?: {status:"current"|"stale"|"not-authored"|"unavailable"; node:Node|null; detail:{text:string;rule_revision:string;current_rule_revision:string;stale:boolean}|null};

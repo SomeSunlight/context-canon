@@ -5,6 +5,9 @@ on:
     paths:
       - 'gui/**'
       - 'src/contextcanon/gui_*.py'
+      - 'src/contextcanon/work_status.py'
+      - 'src/contextcanon/import_findings.py'
+      - 'src/contextcanon/artifact_tracker.py'
       - 'src/contextcanon/application_api.py'
       - 'src/contextcanon/context_graph.py'
       - 'src/contextcanon/graph_cli.py'
@@ -81,7 +84,7 @@ jobs:
         shell: bash
         run: |
           # Run the installed wheel outside the checkout, without --assets or Node.js on PATH.
-          (cd "$RUNNER_TEMP" && PATH="$RUNNER_TEMP/gui-venv/bin" "$RUNNER_TEMP/gui-venv/bin/python" -m contextcanon gui --manifest "$RUNNER_TEMP/mvr-gui/loaded.json" --edit-scope operator-progress-candidate) > "$RUNNER_TEMP/gui.log" 2>&1 &
+          (cd "$RUNNER_TEMP" && PATH="$RUNNER_TEMP/gui-venv/bin" "$RUNNER_TEMP/gui-venv/bin/python" -m contextcanon gui --manifest "$RUNNER_TEMP/mvr-gui/loaded.json" --edit-scope operator-progress-candidate --processing-manifest "$RUNNER_TEMP/mvr-gui/loaded.json" --work-edit-scope operator-progress-candidate) > "$RUNNER_TEMP/gui.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 120); do

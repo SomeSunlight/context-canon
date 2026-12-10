@@ -32,6 +32,13 @@ def prepare(corpus: Path, root: Path):
         workspace = TypedWorkspace(checkout, control, LocalObjectStore(store), node_paths=paths)
         workspace.prepare()
         workspace.activate()
+        if name=="operator-progress-candidate":
+            from contextcanon import artifact_tracker
+            compiled=workspace.build()
+            provider=compiled[checkout/"nodes/library/development-workflow"]
+            artifact_tracker.register(workspace,{"id":"CCW018-GIT-TRANSPORT","owner":"nodes/internal/framework-development",
+                "source":{"kind":"rule","origin":provider.metadata.id,"rule":"CCW-018"},
+                "dependent":"src/contextcanon/git_transport.py","relation":"implements","title":"Git transport progress review"},expected=None)
         workspaces.append({"scope":name,"repo":name+"/r","control":name+"/c",
                            "store":name+"/s","node_paths":paths})
         print(f"{name}: {len(paths)} real Nodes prepared", flush=True)

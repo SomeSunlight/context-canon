@@ -30,6 +30,7 @@ from .domain_commands import DomainCommands
 from .model import TopicTarget
 from .snapshot_engine import ObjectRef
 from .typed_nodes import TypedNodeError
+from . import work_status, import_findings, artifact_tracker
 
 
 class Query(BaseModel):
@@ -92,9 +93,54 @@ class TopicEdit(AuthoringSelection):
     targets: list[TargetEdit] = Field(min_length=1, max_length=100)
 
 
+class RevisionInput(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    sha256: str = Field(min_length=64,max_length=64,pattern=r"^[0-9a-f]{64}$")
+    size: int = Field(ge=0)
+
+    def ref(self):
+        return ObjectRef(self.sha256,self.size)
+
+
+class WorkSelection(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    owner: str = Field(min_length=1,max_length=1000)
+
+
+class WorkRecord(WorkSelection):
+    imports: RevisionInput | None
+    artifacts: RevisionInput | None
+
+
+class WorkDecision(WorkSelection):
+    imports: RevisionInput
+    finding: str = Field(min_length=66,max_length=66)
+    observation: str = Field(min_length=64,max_length=64)
+    disposition: Literal["plan-review","defer","dismiss","reopen"]
+    actor: str = Field(min_length=1,max_length=1000)
+    rationale: str = Field(min_length=1,max_length=16000)
+    group: str | None = Field(default=None,max_length=256)
+
+
+class ArtifactAssessment(WorkSelection):
+    artifacts: RevisionInput
+    identity: str = Field(min_length=1,max_length=128)
+    finding: str = Field(min_length=67,max_length=67)
+    disposition: Literal["compliant","inapplicable","needs-change"]
+    actor: str = Field(min_length=1,max_length=1000)
+    rationale: str = Field(min_length=1,max_length=16000)
+    evidence_path: str = Field(min_length=1,max_length=4096)
+    evidence: RevisionInput
+
+
+class ArtifactRegistration(WorkSelection):
+    artifacts: RevisionInput | None
+    spec: dict
+
+
 class Session:
     """One observed snapshot, personal selections supplied per query."""
-    def __init__(self, manifest, *, edit_scopes=()):
+    def __init__(self, manifest, *, edit_scopes=(), processing_manifest=None, processing_routes=None, work_edit_scopes=()):
         self.workspaces, self.unavailable, self.aliases = load_workspaces(manifest)
         self.registry_key = hashlib.sha256(str(Path(manifest).resolve(strict=True)).encode('utf-8')).hexdigest()
         def source_key(value):
@@ -105,6 +151,15 @@ class Session:
         self.edit_scopes = frozenset(edit_scopes)
         if not self.edit_scopes <= self.workspaces.keys():
             raise GraphError("Edit scope must be an explicitly authorized available workspace")
+        self.processing, self.processing_unavailable, self.processing_routes = {}, (), ()
+        if processing_manifest is not None:
+            self.processing,self.processing_unavailable,_ = load_workspaces(processing_manifest)
+            self.processing_routes=work_status.load_routes(processing_routes)
+        elif processing_routes is not None:
+            raise GraphError("Processing routes require an explicit processing manifest")
+        self.work_edit_scopes=frozenset(work_edit_scopes)
+        if not self.work_edit_scopes <= self.processing.keys():
+            raise GraphError("Work edit scope requires explicit local processing workspace")
         self.lock = RLock()
         self.app = None
         self.identity = None
@@ -132,8 +187,41 @@ class Session:
             if self.identity is None:
                 raise HTTPException(409, "Observation invalidated; refresh explicitly.")
             return {"observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
+                    "processing_scopes":sorted(self.processing), "work_edit_scopes":sorted(self.work_edit_scopes),
+                    "processing_nodes":{scope:list(w.paths) for scope,w in self.processing.items()},
                     "registry_key": self.registry_key, "registration_keys": self.registration_keys,
                     **self.app.contexts(self.app.all_loaded())}
+
+    def work(self, data, operation="status"):
+        with self.lock:
+            if data.owner not in self.processing:
+                raise GraphError("Owner is not in explicit processing manifest")
+            if operation!="status" and data.owner not in self.work_edit_scopes:
+                raise HTTPException(403,"Workspace is not enabled for project-owned work records")
+            options={"unavailable":self.processing_unavailable,"routes":self.processing_routes}
+            try:
+                if operation=="record":
+                    result=work_status.record(self.processing,data.owner,
+                        expected_imports=data.imports.ref() if data.imports else None,
+                        expected_artifacts=data.artifacts.ref() if data.artifacts else None,**options)
+                else:
+                    if operation=="decide":
+                        import_findings.decide(self.processing,data.owner,data.finding,expected=data.imports.ref(),
+                            observation=data.observation,disposition=data.disposition,actor=data.actor,
+                            rationale=data.rationale,group=data.group,**options)
+                    elif operation=="register-artifact":
+                        artifact_tracker.register(self.processing[data.owner],data.spec,
+                            expected=data.artifacts.ref() if data.artifacts else None)
+                    elif operation=="assess-artifact":
+                        artifact_tracker.assess(self.processing[data.owner],data.identity,expected=data.artifacts.ref(),
+                            finding=data.finding,disposition=data.disposition,actor=data.actor,
+                            rationale=data.rationale,evidence_path=data.evidence_path,evidence_revision=data.evidence.ref())
+                    result=work_status.observe(self.processing,data.owner,**options)
+                return {"work":result,"markdown":work_status.render(result)}
+            except (ContextCanonError,OSError,ValueError,TypeError,KeyError) as exc:
+                if str(exc).lower().startswith("stale") or "refresh first" in str(exc):
+                    raise HTTPException(409,str(exc)) from exc
+                raise GraphError(str(exc)) from exc
 
     def _authoring_selection(self, edit, kind, create):
         if edit.observation != self.identity:
@@ -323,13 +411,15 @@ class Session:
             return {"observation": self.identity, **result}
 
 
-def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = None, edit_scopes=()):
+def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = None, edit_scopes=(),
+               processing_manifest=None, processing_routes=None, work_edit_scopes=()):
     if not token or len(token) < 32:
         raise ValueError("A strong per-process GUI session token is required")
     if not host.startswith("127.0.0.1:") or not host.split(":")[-1].isdigit():
         raise ValueError("Only explicit IPv4 loopback binding is supported")
     origin = "http://" + host
-    session = Session(manifest, edit_scopes=edit_scopes)
+    session = Session(manifest, edit_scopes=edit_scopes, processing_manifest=processing_manifest,
+                      processing_routes=processing_routes,work_edit_scopes=work_edit_scopes)
     app = FastAPI(title="ContextCanon local Application API", version="1",
                   docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -378,6 +468,26 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     def query(data: Query):
         return session.query(data)
 
+    @app.post("/api/v1/work-status")
+    def work_status_endpoint(data: WorkSelection):
+        return session.work(data)
+
+    @app.post("/api/v1/work-record")
+    def work_record(data: WorkRecord):
+        return session.work(data,"record")
+
+    @app.post("/api/v1/work-decide")
+    def work_decide(data: WorkDecision):
+        return session.work(data,"decide")
+
+    @app.post("/api/v1/work-register-artifact")
+    def work_register_artifact(data: ArtifactRegistration):
+        return session.work(data,"register-artifact")
+
+    @app.post("/api/v1/work-assess-artifact")
+    def work_assess_artifact(data: ArtifactAssessment):
+        return session.work(data,"assess-artifact")
+
     @app.post("/api/v1/edit-rule")
     def edit_rule(data: RuleEdit):
         return session.edit_rule(data)
@@ -419,7 +529,7 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     return app
 
 
-def launch(manifest, *, port=8765, assets=None, edit_scopes=()):
+def launch(manifest, *, port=8765, assets=None, edit_scopes=(), processing_manifest=None, processing_routes=None,work_edit_scopes=()):
     import sys
     import uvicorn
     host = f"127.0.0.1:{port}"
@@ -427,7 +537,8 @@ def launch(manifest, *, port=8765, assets=None, edit_scopes=()):
     if assets is None:
         assets = Path(__file__).parent / "data" / "gui"
     print("Loading explicitly authorized Context observations...", file=sys.stderr, flush=True)
-    app = create_app(manifest, host=host, token=token, assets=assets, edit_scopes=edit_scopes)
+    app = create_app(manifest, host=host, token=token, assets=assets, edit_scopes=edit_scopes,
+                     processing_manifest=processing_manifest,processing_routes=processing_routes,work_edit_scopes=work_edit_scopes)
     # Fragment never enters HTTP request logs. Browser exchanges it for a
     # per-tab sessionStorage bearer and removes it from the visible route.
     print(f"Open ContextCanon in your browser: http://{host}/#session={token}", flush=True)

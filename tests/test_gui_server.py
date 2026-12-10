@@ -56,7 +56,8 @@ class GuiServerTests(unittest.TestCase):
                                                   "reason":"Fixture unavailable"}]}), encoding="utf-8")
         self.token = "x" * 48
         self.host = "127.0.0.1:8765"
-        app = create_app(self.manifest, host=self.host, token=self.token, edit_scopes=("first",))
+        app = create_app(self.manifest, host=self.host, token=self.token, edit_scopes=("first",),
+                         processing_manifest=self.manifest,work_edit_scopes=("first",))
         self.client = TestClient(app, base_url="http://" + self.host)
         self.headers = {"Authorization":"Bearer "+self.token}
         self.library = self.client.get("/api/v1/library", headers=self.headers).json()
@@ -65,6 +66,69 @@ class GuiServerTests(unittest.TestCase):
         return self.client.post("/api/v1/query", headers=self.headers, json={
             "operation":operation,"observation":self.library["observation"],
             "loaded":["first","second","offline"], **params})
+
+    def test_work_scope_and_shared_projection(self):
+        from contextcanon.graph_cli import load_workspaces
+        from contextcanon.work_status import observe,render
+        from contextcanon.snapshot_engine import ObjectRef
+        from contextcanon.typed_nodes import NODE_FILE,NodeAuthority
+        from dataclasses import replace
+        workspaces,unavailable,_=load_workspaces(self.manifest)
+        w=workspaces["first"]
+        raw=(w.repo/"parent"/NODE_FILE).read_bytes()
+        n=NodeAuthority.decode(raw)
+        changed=replace(n,metadata=replace(n.metadata,version="2"),
+                        rules=(replace(n.rules[0],statement="New source requirement."),))
+        w.edit("parent",expected=ObjectRef.of(raw),content=changed.encode())
+        def call(path,**fields):
+            return self.client.post("/api/v1/"+path,headers=self.headers,json=fields)
+        self.assertEqual(["first","second"],self.library["processing_scopes"])
+        self.assertEqual(422,call("work-status",owner="outside").status_code)
+        self.assertEqual(403,call("work-record",owner="second",imports=None,artifacts=None).status_code)
+        self.assertEqual(422,call("work-status",owner="first",loaded=[]).status_code)
+        spec={"id":"A-GUIDE","owner":"reader","source":{"kind":"rule","origin":"p","rule":"P"},
+              "dependent":"parent/guide.md","relation":"implements","title":"Guide review"}
+        self.assertEqual(403,call("work-register-artifact",owner="second",artifacts=None,spec=spec).status_code)
+        registered=call("work-register-artifact",owner="first",artifacts=None,spec=spec)
+        self.assertEqual(200,registered.status_code,registered.text)
+        response=call("work-status",owner="first")
+        self.assertEqual(200,response.status_code,response.text)
+        actual=response.json()
+        direct=observe(workspaces,"first",unavailable=unavailable)
+        self.assertEqual(direct,actual["work"])
+        self.assertEqual(render(direct),actual["markdown"])
+        result=call("work-record",owner="first",imports=None,artifacts=direct["artifacts"]["ledger_revision"])
+        self.assertEqual(200,result.status_code,result.text)
+        work=result.json()["work"]
+        self.assertFalse(work["imports"]["stale"])
+        self.assertTrue(work["artifacts"]["tracks"][0]["persisted"])
+        self.assertEqual(409,call("work-record",owner="first",imports=None,artifacts=None).status_code)
+        row=next(r for r in work["imports"]["current"] if r["finding_id"])
+        payload={"owner":"first","imports":work["imports"]["ledger_revision"],"finding":row["finding_id"],
+                 "observation":row["observation"],"disposition":"plan-review","actor":"fixture","rationale":"Inspect","group":"GH-157"}
+        self.assertEqual(403,call("work-decide",**{**payload,"owner":"second"}).status_code)
+        response=call("work-decide",**payload)
+        self.assertEqual(200,response.status_code,response.text)
+        work=response.json()["work"]
+        self.assertEqual("GH-157",work["imports"]["findings"][0]["group"])
+        self.assertEqual("not-assessed",work["artifacts"]["tracks"][0]["status"])
+        self.assertEqual(409,call("work-decide",**payload).status_code)
+        a=work["artifacts"]["tracks"][0]
+        result=call("work-assess-artifact",owner="first",artifacts=work["artifacts"]["ledger_revision"],
+                    identity=a["spec"]["id"],finding=a["finding"],disposition="compliant",
+                    actor="fixture",rationale="Explicit fixture evidence",evidence_path=a["spec"]["dependent"],
+                    evidence=a["current"]["dependent"]["revision"])
+        self.assertEqual(200,result.status_code,result.text)
+        self.assertEqual("compliant",result.json()["work"]["artifacts"]["tracks"][0]["status"])
+        direct=observe(workspaces,"first",unavailable=unavailable)
+        self.assertEqual(direct,result.json()["work"])
+        self.assertEqual(render(direct),result.json()["markdown"])
+        import contextlib,io
+        from contextcanon.cli import main
+        stdout=io.StringIO()
+        with contextlib.redirect_stdout(stdout),contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0,main(["reconcile","--manifest",str(self.manifest),"--owner","first","--work","--format","json"]))
+        self.assertEqual(direct,json.loads(stdout.getvalue()))
 
     def test_http_queries_are_exact_shared_api_pages(self):
         direct = load_observation(self.manifest)
