@@ -19,3 +19,5 @@
 .rows{border:1px solid #e0e6e8;border-radius:6px;overflow:hidden;background:white}.result-row{justify-content:space-between;gap:8px;padding:12px}.result-row strong{overflow-wrap:anywhere}.revision{font-size:10px}.edge-row{border-bottom:1px solid #e7ecef;padding:12px}.edge-row:last-child{border:0}.endpoints{display:flex;align-items:center;gap:8px}.edge-row small{display:block;line-height:1.5;margin:4px 0}.pagination{display:flex;justify-content:space-between;align-items:center;margin-top:20px;color:#71818b;font-size:12px}
 .initial{text-align:center;padding:42px 18px;color:#71818b}.loading-pad{min-height:100px}.spaced{margin-top:16px}.top-alert{margin:10px 22px}
 @media(max-width:760px){.toolbar{padding:0 12px}.coverage-strip{padding:8px 12px;flex-wrap:wrap}.library{padding:24px 16px}.controls{padding:10px 12px}.work-area{grid-template-columns:1fr}.sidebar{position:static;max-height:45vh;border-right:0;border-bottom:1px solid #dfe5e8}.document{padding:26px 18px}.document h1,.library h1{font-size:25px}}
+
+.sidebar .role-group > .ant-tree-node-content-wrapper{color:#52656e;font-weight:600}

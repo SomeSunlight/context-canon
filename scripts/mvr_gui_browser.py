@@ -42,13 +42,13 @@ def smoke(url, output):
         assert page.url == old_url
         # All loaded scope and search over real repeated logical identities.
         page.get_by_text("All loaded Contexts",exact=True).click()
-        search = page.get_by_role("textbox",name="Search observed objects")
+        search = page.get_by_placeholder("Search text or ID")
         search.fill("Development Workflow")
         search.press("Enter")
         page.locator(".result-row").first.wait_for()
         page.screenshot(path=str(output/"04-cross-context-search.png"))
         search.fill("")
-        page.get_by_role("combobox",name="View",exact=True).click()
+        page.locator(".controls .ant-select").filter(has_text="Knowledge").click()
         page.locator(".ant-select-item-option-content:visible").filter(has_text="Raw Edges").click()
         page.locator(".edge-row").first.wait_for()
         page.screenshot(path=str(output/"05-raw-edges.png"))

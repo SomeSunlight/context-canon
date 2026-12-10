@@ -115,8 +115,10 @@ function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
       const group=byRole.get(key)??[];
       group.push(n); byRole.set(key,group);
     }
-    const children = Array.from(byRole.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([role,rows])=>({
-      key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false,
+    const roleOrder = ["local","inherited","accepted-parent","accepted-reference","resource","local-change","removed","unresolved-navigation"];
+    const order = (role:string) => roleOrder.includes(role) ? roleOrder.indexOf(role) : roleOrder.length;
+    const children = Array.from(byRole.entries()).sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b)).map(([role,rows])=>({
+      key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false, className:"role-group",
       children:rows.map(n=>({key:n.address, title:<span className="tree-item">
         <span className="kind-glyph" aria-hidden="true">{n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
         <span>{n.label}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}</span>}))
@@ -271,7 +273,7 @@ function App() {
                 options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed"]:["context","rule","topic","resource","resource-path","exception"]).map(v=>({value:v,label:v}))}/></div>
             {browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
               term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
-              tree.length?<Tree key={library.observation+scope+current+offset} treeData={tree} defaultExpandAll
+              tree.length?<Tree key={library.observation+scope+current+offset} treeData={tree} defaultExpandedKeys={tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")).map(g=>g.key)])}
                 selectedKeys={[address]} onSelect={keys=>{const n=foundNodes.find(x=>x.address===keys[0]);if(n)open(n);else if(typeof keys[0]==="string"&&keys[0].startsWith("occ:"))route(keys[0]);}}/>:<Empty description="No observed objects"/>}
             {browse.data?.page&&<div className="pagination"><Button size="small" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-pageSize))}>Previous</Button>
               <span>{offset+1}–{offset+(browse.data.nodes??browse.data.edges??[]).length}</span>
