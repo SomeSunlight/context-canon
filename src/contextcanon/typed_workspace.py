@@ -348,12 +348,15 @@ class TypedWorkspace:
             receipt = ConversionReceipt(tuple(entries), tuple(packages))
             if len({e.node_id for e in entries}) != len(entries):
                 raise TypedNodeError("Duplicate Node identity in conversion")
-            self._compile(authorities, receipt)
+            compiled = self._compile(authorities, receipt)
+            from .typed_resource_history import seal_baseline, set_baseline
+            baseline = seal_baseline(self, receipt, compiled)
             for entry in entries:
                 if _read(self._node(entry.path) / LEGACY) != self._original(entry):
                     raise TypedNodeError("Legacy source changed during preparation")
             content = receipt.encode()
             self.store.put(content)
+            set_baseline(self, receipt, baseline)
             _write(self.control / RECEIPT, None, content)
             return receipt
 
