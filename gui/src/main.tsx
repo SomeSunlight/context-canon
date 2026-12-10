@@ -1,0 +1,290 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
+import type { TreeDataNode } from "antd";
+import { query, request } from "./api";
+import type { Coverage, Edge, Node, Query, Response } from "./api";
+import "./style.css";
+
+const roles: Record<string,string> = {
+  current: "Context", local: "Local knowledge", inherited: "Inherited knowledge",
+  "accepted-parent": "Accepted Parent", "accepted-reference": "Accepted Reference",
+  resource: "Resources", exception: "Exceptions", removed: "Removed rules",
+  "unresolved-navigation": "Unresolved target",
+};
+const roleName = (r: string) => roles[r] ?? r;
+const short = (r: string | null) => r?.slice(0, 12) ?? "unknown";
+const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
+const text = (v: unknown) => typeof v === "string" ? v : "";
+const field = (v: unknown) => typeof v === "object" && v !== null ? v as Record<string, unknown> : {};
+const title = (n: Node) => n.label + " · " + roleName(n.role);
+
+function readRoute(): string | null {
+  const route = location.hash;
+  if (!route.startsWith("#/object/")) return null;
+  try { return decodeURIComponent(route.slice(9)); } catch { return null; }
+}
+function route(address: string | null) {
+  location.hash = address ? "/object/" + encodeURIComponent(address) : "/library";
+}
+function useRoute() {
+  const [address, setAddress] = useState(readRoute);
+  useEffect(() => {
+    const listener = () => setAddress(readRoute());
+    window.addEventListener("hashchange", listener);
+    return () => window.removeEventListener("hashchange", listener);
+  }, []);
+  return address;
+}
+
+function useQuery(spec: Query | null) {
+  const key = JSON.stringify(spec);
+  const [state, setState] = useState<{key:string; data?:Response; error?:string}>({key:""});
+  useEffect(() => {
+    if (key === "null") return;
+    const controller = new AbortController();
+    query(JSON.parse(key) as Query, controller.signal).then(data => {
+      if (!controller.signal.aborted) setState({key, data});
+    }).catch(e => {
+      if (!controller.signal.aborted) setState({key, error:errorText(e)});
+    });
+    return () => controller.abort();
+  }, [key]);
+  return state.key === key ? state : {key};
+}
+
+function CoverageLine({coverage}: {coverage:Coverage[]}) {
+  const unknown = coverage.filter(c => c.availability !== "known");
+  return <div className="coverage">
+    <span>{coverage.filter(c => c.availability === "known").length} observed scope(s)</span>
+    {unknown.length > 0 && <Tooltip title={unknown.map(c => c.scope + ": " + c.reason).join("\n")}>
+      <span className="warning"> · {unknown.length} unavailable / unknown</span>
+    </Tooltip>}
+    <span className="muted"> · Explicit observation, not global coverage</span>
+  </div>;
+}
+
+function Library({data, loaded, setLoaded, open}: {
+  data:Response; loaded:string[]; setLoaded:(values:string[])=>void; open:(n:Node)=>void;
+}) {
+  const [filter, setFilter] = useState("");
+  const match = (n:Node) => (n.label + " " + n.locator + " " + n.scope).toLowerCase().includes(filter.toLowerCase());
+  return <main className="library">
+    <div className="eyebrow">Workspace</div>
+    <h1>Library</h1>
+    <p className="intro">Choose the Contexts you want to work with. Loading a workspace changes your view, not its imports or accepted knowledge.</p>
+    <Input.Search aria-label="Filter Library" placeholder="Find a Context or repository" allowClear
+      value={filter} onChange={e=>setFilter(e.target.value)} />
+    <div className="section-heading"><h2>Authorized workspaces</h2><span className="muted">{loaded.length} selected</span></div>
+    {data.coverage.map(c => {
+      const nodes = (data.nodes ?? []).filter(n=>n.scope===c.scope && match(n));
+      if (filter && !nodes.length && !c.scope.toLowerCase().includes(filter.toLowerCase())) return null;
+      const enabled = loaded.includes(c.scope);
+      return <section className="workspace" key={c.scope}>
+        <header className="workspace-head">
+          <Checkbox checked={enabled} onChange={e=>setLoaded(e.target.checked ? [...loaded,c.scope].sort() : loaded.filter(s=>s!==c.scope))}>
+            <strong>{c.scope}</strong>
+          </Checkbox>
+          <Tag color={c.availability==="known"?"default":"warning"}>{c.availability==="known"?"Observed":c.availability}</Tag>
+          <span className="muted">{nodes.length} Contexts</span>
+        </header>
+        {c.reason && <Alert type="warning" message={c.reason} showIcon/>}
+        {nodes.map(n=><button key={n.address} className="library-node" disabled={!enabled} onClick={()=>open(n)}>
+          <span className="node-glyph" aria-hidden="true">▤</span><span className="node-name"><strong>{n.label}</strong>
+          <small>{n.locator} <span>· {short(n.revision)}</span></small></span><span aria-hidden="true">›</span>
+        </button>)}
+      </section>;
+    })}
+    <p className="muted">Source registration is supplied by the explicit launch manifest. This view never discovers or adopts remote sources by itself.</p>
+  </main>;
+}
+
+function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
+  const groups = new Map<string,Node[]>();
+  for (const n of nodes) {
+    const key = n.owner_occurrence ?? n.address;
+    const group = groups.get(key) ?? [];
+    group.push(n); groups.set(key,group);
+  }
+  return Array.from(groups.entries()).map(([owner,items])=>{
+    const context = contexts.find(c=>c.address===owner) ?? items.find(n=>n.address===owner);
+    const byRole = new Map<string,Node[]>();
+    for(const n of items) {
+      if(n.address===owner) continue;
+      const key = n.role;
+      const group=byRole.get(key)??[];
+      group.push(n); byRole.set(key,group);
+    }
+    const children = Array.from(byRole.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([role,rows])=>({
+      key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false,
+      children:rows.map(n=>({key:n.address, title:<span className="tree-item">
+        <span className="kind-glyph" aria-hidden="true">{n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
+        <span>{n.label}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}</span>}))
+    }));
+    return {key:context?.address??"owner:"+owner, title:<strong>{context?.label??"Observed owner"}</strong>,
+      selectable:!!context, children};
+  });
+}
+
+function NodeRows({nodes, open}: {nodes:Node[];open:(n:Node)=>void}) {
+  if(!nodes.length) return <Empty description="No matching observed objects"/>;
+  return <div className="rows">{nodes.map(n=><button className="result-row" key={n.address} onClick={()=>open(n)}>
+    <span><strong>{n.label}</strong><small>{n.scope} · {n.kind} · {roleName(n.role)}</small></span>
+    <span className="muted revision">{short(n.revision)}</span>
+  </button>)}</div>;
+}
+
+function EdgeRows({edges, open}: {edges:Edge[];open:(address:string)=>void}) {
+  if(!edges.length) return <Empty description="No matching observed relationships"/>;
+  return <div className="rows">{edges.map(e=><div key={e.address} className="edge-row">
+    <Tag>{e.kind}</Tag><span className="muted">{e.scope}</span>
+    <div className="endpoints"><Button type="link" onClick={()=>open(e.source)}>Source</Button><span>→</span>
+      <Button type="link" onClick={()=>open(e.target)}>Target</Button></div>
+    <small className="address">{e.source}</small><small className="address">{e.target}</small>
+    {e.binding && <small>Accepted target revision: {short(e.binding.target_revision)}</small>}
+  </div>)}</div>;
+}
+
+function Document({result, error, pending, all, open}: {
+  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void;
+}) {
+  if(error) return <main className="document"><Alert type="warning" message="Exact object not available in this view" description={error} showIcon/>
+    <Button className="spaced" onClick={all}>Show all loaded Contexts</Button></main>;
+  if(pending) return <main className="document"><Spin tip="Loading exact object..."><div className="loading-pad"/></Spin></main>;
+  const n = result?.node, d = result?.detail;
+  if(!n||!d) return <main className="document"><Empty description="Select an observed object"/></main>;
+  const meta = field(d.node);
+  return <main className="document" aria-label="Object document">
+    <div className="eyebrow">{n.scope} / {n.kind} / {roleName(n.role)}</div>
+    <h1>{n.label}</h1>
+    <div className="meta"><Tag>{roleName(n.role)}</Tag>
+      {n.availability!=="known"&&<Tag color="warning">{n.availability}</Tag>}
+      {text(meta.version)&&<span>Version {text(meta.version)}</span>}
+      <span className="muted">Revision {short(n.revision)}</span></div>
+    {n.role==="inherited"&&<p className="subtle">Effective inherited knowledge; edit the originating Context, not this occurrence.</p>}
+    {n.role.startsWith("accepted-")&&<p className="subtle">Exact accepted package occurrence, not necessarily the current provider.</p>}
+    {n.kind==="rule"&&<>
+      <section><h2>Rule</h2><div className="prose statement">{text(d.statement)}</div></section>
+      <section><h2>Why</h2><div className="prose">{text(d.why)}</div></section>
+      <div className="muted">Origin: {text(d.origin_node_name)} · {text(d.id)} · {text(d.group)}</div>
+    </>}
+    {n.kind==="topic"&&<>
+      <section><h2>When to use</h2><div className="prose">{text(d.condition)}</div></section>
+      <section><h2>Targets</h2>{(Array.isArray(d.targets)?d.targets:[]).map((v,i)=>{
+        const t=field(v); return <div className="topic-target" key={i}><Tag>{text(t.intent)}</Tag> {text(t.locator)}{text(t.why)&&<p>{text(t.why)}</p>}</div>;
+      })}</section>
+    </>}
+    {n.kind==="context"&&<>
+      {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><div className="prose">{text(d[k])}</div></section>)}
+      {n.role==="current"&& !text(d.overview) && <p className="muted">No authored overview. Use the tree to inspect knowledge and imports.</p>}
+    </>}
+    {n.kind.startsWith("resource")&&<section><h2>Resource</h2><p className="address">{n.locator}</p><p>{d.registered?"Registered identity":"Provisional path identity"}</p>
+      <p className="muted">Exact package file metadata. Content viewer is a subsequent Light slice.</p></section>}
+    {n.availability!=="known"&&<Alert type="warning" message={text(d.reason)||"Exact revision is not observed"}/>}
+    {n.owner_occurrence&&<Button type="link" onClick={()=>open(n.owner_occurrence!)}>Owning Context</Button>}
+    <details className="technical"><summary>Technical details · exact identity and provenance</summary>
+      <dl><dt>Occurrence</dt><dd className="address">{n.address}</dd><dt>Logical identity</dt><dd className="address">{n.object}</dd>
+        <dt>Locator</dt><dd>{n.locator??"—"}</dd><dt>Revision</dt><dd className="address">{n.revision??"unknown"}</dd></dl>
+      <pre>{JSON.stringify(d,null,2)}</pre></details>
+  </main>;
+}
+
+function App() {
+  const address=useRoute();
+  const [library,setLibrary]=useState<Response>();
+  const [loaded,setLoaded]=useState<string[]>([]);
+  const [busy,setBusy]=useState(true);
+  const [failure,setFailure]=useState("");
+  const [current,setCurrent]=useState<string>();
+  const [scope,setScope]=useState<"all"|"current">("all");
+  const [view,setView]=useState<"knowledge"|"nodes"|"edges">("knowledge");
+  const [search,setSearch]=useState("");
+  const [term,setTerm]=useState("");
+  const [kinds,setKinds]=useState<string[]>([]);
+  const [offset,setOffset]=useState(0);
+  const [pageSize,setPageSize]=useState(100);
+  const refresh=async(force=false)=>{
+    setBusy(true);setFailure("");
+    try {
+      const data=await request(force?"refresh":"library",force?{}:undefined);
+      setLibrary(data);
+      setLoaded(previous=>force?previous.filter(s=>data.coverage.some(c=>c.scope===s)):data.coverage.map(c=>c.scope));
+    } catch(e){setFailure(errorText(e));}
+    finally{setBusy(false);}
+  };
+  useEffect(()=>{void refresh();},[]);
+  const contexts=useMemo(()=>library?.nodes??[],[library]);
+  const selectedContext=contexts.find(n=>n.address===current);
+  const currentAllowed=scope==="current"&&!!selectedContext&&loaded.includes(selectedContext.scope);
+  // A stale selection must not silently broaden the current scope.
+  const blocked=scope==="current"&&!currentAllowed;
+  const common=library&&!blocked?{observation:library.observation,loaded:loaded.slice().sort(),
+    ...(currentAllowed?{current}:{} )}:null;
+  const browse=useQuery(address&&common?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
+    ...(term?{text:term}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
+  const detail=useQuery(address&&common?{...common,operation:"detail",address}:null);
+  const foundNodes=browse.data?.nodes??[];
+  const tree=useMemo(()=>treeData(foundNodes,contexts),[foundNodes,contexts]);
+  const open=(n:Node)=>{
+    if(n.role==="current")setCurrent(n.address);
+    else if(n.owner_occurrence)setCurrent(n.owner_occurrence);
+    route(n.address);
+  };
+  const openLibrary=(n:Node)=>{setCurrent(n.address);setScope("current");setView("knowledge");setTerm("");setSearch("");setKinds([]);setOffset(0);route(n.address);};
+  // Browser history may bring back an exact Context address; resolve only
+  // against the current library, never substitute a newer revision.
+  useEffect(()=>{
+    if(address&&contexts.some(n=>n.address===address))setCurrent(address);
+  },[address,contexts]);
+  function resetPage(){setOffset(0);}
+  return <div className="app">
+    <header className="toolbar">
+      <button className="brand" onClick={()=>route(null)}>Context<span>Canon</span></button>
+      <Button type={address?"text":"primary"} onClick={()=>route(null)}>Library</Button>
+      <div className="toolbar-space"/>
+      <Tooltip title="Reobserve only the authorized workspaces; accepted packages do not change"><Button loading={busy} onClick={()=>void refresh(true)}>Refresh</Button></Tooltip>
+      <span className="local-indicator">Local</span>
+    </header>
+    {failure&&<Alert className="top-alert" type="error" showIcon message="Observation unavailable" description={failure}/>}
+    {busy&&!library&&<div className="initial"><Spin size="large"/><h2>Loading authorized Contexts</h2><p>Reading exact authority and accepted packages…</p></div>}
+    {library&&<>
+      <div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
+        <span className="muted">Observation {short(library.observation)}</span></div>
+      {!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);resetPage();}} open={openLibrary}/>:<>
+        <div className="controls">
+          <Segmented aria-label="View scope" options={[{label:"All loaded Contexts",value:"all"},{label:"Current Context",value:"current"}]}
+            value={scope} onChange={v=>{setScope(v as "all"|"current");resetPage();}}/>
+          {scope==="current"&&<Select aria-label="Current Context" value={selectedContext?.address}
+            placeholder="Select Context" options={contexts.filter(n=>loaded.includes(n.scope)).map(n=>({value:n.address,label:n.label+" · "+n.scope}))}
+            onChange={v=>{setCurrent(v);route(v);resetPage();}}/>}
+          <Select aria-label="View" value={view} options={[{label:"Knowledge",value:"knowledge"},{label:"Raw Nodes",value:"nodes"},{label:"Raw Edges",value:"edges"}]}
+            onChange={v=>{setView(v);setKinds([]);resetPage();}}/>
+          <Input.Search aria-label="Search observed objects" placeholder="Search text or ID" value={search} allowClear
+            onChange={e=>{setSearch(e.target.value);if(!e.target.value){setTerm("");resetPage();}}}
+            onSearch={v=>{setTerm(v.trim());resetPage();}}/>
+        </div>
+        {blocked?<div className="initial"><Alert type="warning" message="Current Context is not in this observation" description="Select an exact observed Context or explicitly switch to all loaded Contexts."/>
+          <Button className="spaced" onClick={()=>setScope("all")}>All loaded Contexts</Button></div>:<div className="work-area">
+          <aside className="sidebar" aria-label="Knowledge navigation">
+            <div className="side-heading"><h2>{term?"Search results":view==="knowledge"?"Knowledge":view==="nodes"?"Raw Nodes":"Raw Edges"}</h2>
+              <Select mode="multiple" aria-label="Filter types" placeholder="Types" value={kinds} onChange={v=>{setKinds(v);resetPage();}}
+                options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed"]:["context","rule","topic","resource","resource-path","exception"]).map(v=>({value:v,label:v}))}/></div>
+            {browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
+              term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
+              tree.length?<Tree key={library.observation+scope+current+offset} treeData={tree} defaultExpandAll
+                selectedKeys={[address]} onSelect={keys=>{const n=foundNodes.find(x=>x.address===keys[0]);if(n)open(n);else if(typeof keys[0]==="string"&&keys[0].startsWith("occ:"))route(keys[0]);}}/>:<Empty description="No observed objects"/>}
+            {browse.data?.page&&<div className="pagination"><Button size="small" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-pageSize))}>Previous</Button>
+              <span>{offset+1}–{offset+(browse.data.nodes??browse.data.edges??[]).length}</span>
+              <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
+            {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
+          </aside>
+          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route}/>
+        </div>}
+      </>}
+    </>}
+  </div>;
+}
+
+createRoot(document.getElementById("root")!).render(
+  <ConfigProvider theme={{token:{colorPrimary:"#235d70",colorText:"#26343c",borderRadius:6,fontFamily:"Inter, system-ui, -apple-system, sans-serif",colorBgContainer:"#ffffff"}}}><App/></ConfigProvider>
+);
