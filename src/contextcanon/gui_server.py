@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .application_api import ApplicationObservation, QueryScope
 from .context_graph import observe_workspace
-from .dependency_core import Availability, Coverage, GraphError, Direction
+from .dependency_core import Availability, Coverage, GraphError, Direction, ObjectId
 from .graph_cli import load_workspaces
 from .parser import ContextCanonError
 from .domain_commands import DomainCommands
@@ -106,7 +106,7 @@ class Session:
             return {"observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
                     **self.app.contexts(self.app.all_loaded())}
 
-    def edit_rule(self, edit: RuleEdit):
+    def edit_rule(self, edit: RuleEdit, *, create=False):
         with self.lock:
             if edit.observation != self.identity:
                 raise HTTPException(409, "Observation changed. Refresh before editing.")
@@ -117,17 +117,27 @@ class Session:
             n = selected["node"]
             if n["scope"] not in self.edit_scopes:
                 raise HTTPException(403, "Workspace is not enabled for authoring")
-            if n["kind"] != "rule" or n["role"] != "local" or not n["owner_occurrence"]:
-                raise GraphError("Only an exact authored local Rule can be edited")
-            scope = self.app.current_context(n["owner_occurrence"])
-            owner = self.app.detail(scope, n["owner_occurrence"])
+            if create:
+                if n["kind"] != "context" or n["role"] != "current":
+                    raise GraphError("Rule creation requires an exact current authored Context")
+                owner = selected
+            else:
+                if n["kind"] != "rule" or n["role"] != "local" or not n["owner_occurrence"]:
+                    raise GraphError("Only an exact authored local Rule can be edited")
+                scope = self.app.current_context(n["owner_occurrence"])
+                owner = self.app.detail(scope, n["owner_occurrence"])
             expected = ObjectRef(**owner["detail"]["authority_revision"])
             path = owner["detail"]["path"]
             command = DomainCommands(self.workspaces[n["scope"]])
             fields = edit.model_dump(include={"title", "statement", "why", "group"})
             try:
-                receipt = command.put_rule(path, expected=expected,
-                                           rule_id=selected["detail"]["id"], **fields)
+                if create:
+                    identity, receipt = command.create_rule(path, expected=expected, **fields)
+                    saved_object = ObjectId("rule", owner["detail"]["node"]["id"], identity).address
+                else:
+                    receipt = command.put_rule(path, expected=expected,
+                                               rule_id=selected["detail"]["id"], **fields)
+                    saved_object = n["object"]
             except TypedNodeError as exc:
                 if str(exc).startswith(("Stale typed authority revision", "Stale workspace revision")):
                     raise HTTPException(409, "Authority changed outside this observation. Refresh before editing.") from exc
@@ -155,7 +165,7 @@ class Session:
                     return result
                 matches = [v for v in self.app.nodes(fresh, kinds=frozenset(("rule",)),
                                                     roles=frozenset(("local",)))["nodes"]
-                           if v["object"] == n["object"]]
+                           if v["object"] == saved_object]
                 if len(matches) == 1:
                     result["saved_node"] = matches[0]
                 else:
@@ -295,6 +305,10 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/edit-rule")
     def edit_rule(data: RuleEdit):
         return session.edit_rule(data)
+
+    @app.post("/api/v1/create-rule")
+    def create_rule(data: RuleEdit):
+        return session.edit_rule(data, create=True)
 
     @app.get("/api/v1/openapi")
     def openapi():

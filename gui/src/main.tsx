@@ -260,7 +260,7 @@ function OfficialContext({spec,navigate,current}: {spec:Query;navigate:(node:Nod
       </details></>:<ExactContent spec={spec} isContext navigate={navigate}/>)}
   </details>;
 }
-type RuleDraft={spec:Query;node:Node;original:RuleFields};
+type RuleDraft={spec:Query;node:Node;original:RuleFields;create?:boolean};
 function RuleEditor({draft,close,saved}: {draft:RuleDraft;close:()=>void;saved:(result:RuleEditResult)=>void}) {
   const [fields,setFields]=useState(draft.original);
   const [busy,setBusy]=useState(false);
@@ -277,16 +277,16 @@ function RuleEditor({draft,close,saved}: {draft:RuleDraft;close:()=>void;saved:(
   const change=(k:keyof RuleFields,v:string)=>{setFields(previous=>({...previous,[k]:v}));setDiscard(false);};
   const save=async()=>{
     setBusy(true);setError("");setDiscard(false);
-    try{saved(await editRule(draft.spec,fields));}
+    try{saved(await editRule(draft.spec,fields,draft.create));}
     catch(e){const msg=errorText(e);setError(msg);if(msg.startsWith("Save not confirmed"))setUncertain(true);}
     finally{setBusy(false);}
   };
-  return <Modal open title="Edit local Rule" width={740} maskClosable={false} keyboard={false}
+  return <Modal open title={draft.create?"Create local Rule":"Edit local Rule"} width={740} maskClosable={false} keyboard={false}
     closable={false} footer={<div className="editor-actions">
       <Button disabled={busy} onClick={()=>dirty?setDiscard(true):close()}>Cancel</Button>
-      <Button type="primary" loading={busy} disabled={!dirty||!valid||uncertain||discard} onClick={()=>void save()}>Save Rule</Button>
+      <Button type="primary" loading={busy} disabled={!dirty||!valid||uncertain||discard} onClick={()=>void save()}>{draft.create?"Create Rule":"Save Rule"}</Button>
     </div>}>
-    <p className="muted">{draft.node.scope} · {draft.node.label} · {short(draft.node.revision)}. Saves only this local authored Rule. No version acceptance or publication.</p>
+    <p className="muted">{draft.node.scope} · {draft.node.label} · {short(draft.node.revision)}. {draft.create?"Creates a new local Rule with a stable ID.":"Saves only this local authored Rule."} No version acceptance or publication.</p>
     {error&&<Alert type="error" showIcon message={error} description="Your draft is retained. Copy it before discarding or refreshing."/>}
     {discard&&<Alert type="warning" message="Discard unsaved edits?" action={<Button danger size="small" onClick={close}>Discard draft</Button>}/>}
     <div className="rule-editor">
@@ -327,6 +327,7 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
       <section><h2>Targets</h2>{spec&&<DirectLinks key={n.address} spec={spec} open={navigate} topic/>}</section>
     </>}
     {n.kind==="context"&&<>
+      {editable&&spec&&n.role==="current"&&<Button onClick={()=>edit({spec,node:n,create:true,original:{title:"",statement:"",why:"",group:""}})}>Add Rule</Button>}
       {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><SafeMarkdown source={text(d[k])}/></section>)}
       {spec&&n.role==="current"&&<section><h2>Imports</h2><DirectLinks key={n.address} spec={spec} open={navigate} topic={false}/></section>}
       {spec&&n.availability==="known"&&<OfficialContext key={n.address+spec.observation} spec={spec} navigate={navigate} current={n.role==="current"}/>}

@@ -37,6 +37,16 @@ class DomainCommands:
         rules = (*node.rules, rule) if create else tuple(rule if r.id == rule_id else r for r in node.rules)
         return self._write(path, expected, replace(node, rules=rules))
 
+    def create_rule(self, path, *, expected, title, statement, why, group):
+        """Allocate a stable local identity once, independent of wording."""
+        from .authoring import _fresh_id
+        node = self._node(path, expected)
+        identity = _fresh_id("RULE", {r.id for r in node.rules})
+        receipt = self.put_rule(path, expected=expected, rule_id=identity,
+                                title=title, statement=statement, why=why,
+                                group=group, create=True)
+        return identity, receipt
+
     def put_topic(self, path, *, expected, topic_id, title, condition, targets, create=False):
         node = self._node(path, expected)
         matches = [t for t in node.topics if t.id == topic_id]

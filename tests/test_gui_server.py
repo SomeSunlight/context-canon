@@ -348,6 +348,56 @@ class GuiServerTests(unittest.TestCase):
         receipt=result["receipt"]
         self.assertTrue((self.root/"first/c"/("edit-"+receipt["record"]["sha256"]+".json")).is_file())
 
+    def test_rule_creation_exact_owner_and_accepted_consumer_isolation(self):
+        from dataclasses import replace
+        from contextcanon.typed_nodes import NodeAuthority, NODE_FILE
+        parent = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        other = next(n for n in self.library["nodes"] if n["scope"]=="second" and n["label"]=="Parent")
+        rules = self.query("nodes",current=reader["address"],kinds=["rule"]).json()["nodes"]
+        accepted = next(n for n in rules if n["role"]=="accepted-parent")
+        original_observation = self.library["observation"]
+        payload = {"observation":original_observation,"loaded":["first","second"],
+                   "address":parent["address"],"title":"New local Rule","statement":"Create only locally.",
+                   "why":"Prove isolation.","group":"Authoring"}
+        def create(**overrides):
+            return self.client.post("/api/v1/create-rule",headers=self.headers,json={**payload,**overrides})
+        source_path = self.root/"first/r/parent"/NODE_FILE
+        before = source_path.read_bytes()
+        authored = NodeAuthority.decode(before)
+        self.assertEqual(403,create(address=other["address"]).status_code)
+        self.assertEqual(422,create(address=accepted["address"]).status_code)
+        self.assertEqual(422,create(loaded=["second"]).status_code)
+        self.assertEqual(422,create(rule_id="FORGED").status_code)
+        self.assertEqual(422,create(statement=" ").status_code)
+        self.assertEqual(409,create(observation="0"*64).status_code)
+        self.assertEqual(before,source_path.read_bytes())
+        external=replace(authored,overview="Outside edit").encode()
+        source_path.write_bytes(external)
+        self.assertEqual(409,create().status_code)
+        self.assertEqual(external,source_path.read_bytes())
+        source_path.write_bytes(before)
+        self.library=self.client.post("/api/v1/refresh",headers=self.headers,json={}).json()
+        payload["observation"]=self.library["observation"]
+        old_reader=self.query("download-preview",address=reader["address"]).content
+        response=create()
+        self.assertEqual(200,response.status_code,response.text)
+        result=response.json()
+        self.assertIsNone(result["warning"])
+        self.assertEqual("local",result["saved_node"]["role"])
+        self.assertEqual(409,create().status_code)
+        self.library=result["library"]
+        revised=NodeAuthority.decode(source_path.read_bytes())
+        self.assertEqual(authored.rules,revised.rules[:-1])
+        rule=revised.rules[-1]
+        self.assertTrue(rule.id.startswith("RULE-"))
+        self.assertEqual(replace(authored,rules=(*authored.rules,rule)),revised)
+        self.assertEqual(payload["statement"],rule.statement)
+        self.assertEqual(rule.id,self.query("detail",address=result["saved_node"]["address"]).json()["detail"]["id"])
+        new_parent=next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        self.assertIn(b"Create only locally.",self.query("download-preview",address=new_parent["address"]).content)
+        self.assertEqual(old_reader,self.query("download-preview",address=reader["address"]).content)
+
     def test_refresh_never_silently_drops_failed_scope(self):
         first = self.root / "first/r/reader/CONTEXT.node.yaml"
         first.write_bytes(b"schema: invalid")
