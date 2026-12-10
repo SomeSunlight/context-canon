@@ -1,0 +1,93 @@
+"""Owner-local work authority, external boundary, exact replay and recovery."""
+from dataclasses import asdict
+from pathlib import Path
+import unittest
+
+from contextcanon import work_records as work, import_findings
+from contextcanon.durable_workspace import checkpoint, restore_checkpoint
+from contextcanon.snapshot_engine import ObjectRef, LocalObjectStore
+from contextcanon.typed_workspace import TypedWorkspace
+from contextcanon.typed_nodes import TypedNodeError
+from tests import test_typed_reconciliation as fixture
+
+
+class WorkRecordTests(unittest.TestCase):
+    setUp = fixture.ReconciliationTests.setUp
+    make = fixture.ReconciliationTests.make
+    change = fixture.ReconciliationTests.change
+
+    def spec(self, key, deps=(), **fields):
+        return {"id":key,"owner":"reader","title":key,"goal":"Review exact change",
+                "criteria":["Evidence reviewed"],"priority":10,"paths":["reader"],
+                "prerequisites":list(deps),"links":[],**fields}
+
+    def apply(self, command, view=None, **kwargs):
+        current = work.observe(self.w) if view is None else view
+        r = current["ledger_revision"]
+        return work.apply(self.w,command,expected=ObjectRef(**r) if r else None,
+                          actor="fixture",rationale="Explicit work event",**kwargs)
+
+    def row(self, view, key):
+        return next(i for i in view["issues"] if i["spec"]["id"]==key)
+
+    def test_native_decisions_dependencies_and_stale(self):
+        before = work.observe(self.w)
+        one = self.apply({"op":"create","spec":self.spec("A")},before)
+        self.assertEqual(one,self.apply({"op":"create","spec":self.spec("A")},one))
+        with self.assertRaisesRegex(TypedNodeError,"Stale"):
+            self.apply({"op":"create","spec":self.spec("B")},before)
+        two = self.apply({"op":"create","spec":self.spec("B",["A"])})
+        self.assertEqual("blocked",self.row(two,"B")["readiness"]["state"])
+        with self.assertRaisesRegex(TypedNodeError,"cycle"):
+            self.apply({"op":"revise","spec":self.spec("A",["B"])})
+        with self.assertRaises(TypedNodeError):
+            self.apply({"op":"create","spec":self.spec("X",owner="outside")})
+        ask = self.apply({"op":"ask","id":"D","owner":"reader","question":"Choose approach",
+                         "options":["One","Two"],"issues":["A"],"blocking":True})
+        self.assertEqual("blocked",self.row(ask,"A")["readiness"]["state"])
+        ans = self.apply({"op":"answer","id":"D","answer":"One"})
+        self.assertEqual("answered",ans["decisions"][0]["state"])
+        self.assertEqual("blocked",self.row(ans,"A")["readiness"]["state"])
+        with self.assertRaises(TypedNodeError):
+            self.apply({"op":"transition","id":"A","status":"closed"})
+        applied=self.apply({"op":"apply-decision","id":"D"})
+        self.assertEqual("ready",self.row(applied,"A")["readiness"]["state"])
+        closed=self.apply({"op":"transition","id":"A","status":"closed"})
+        self.assertEqual("ready",self.row(closed,"B")["readiness"]["state"])
+        archived=self.apply({"op":"transition","id":"A","status":"archived"})
+        self.assertEqual("archived",self.row(archived,"A")["status"])
+        self.assertNotIn("- A ·",work.render(archived,"plan"))
+        reopened=self.apply({"op":"transition","id":"A","status":"open"})
+        self.assertEqual("blocked",self.row(reopened,"B")["readiness"]["state"])
+        self.assertEqual(reopened,work.observe(self.w))
+        self.assertFalse((self.other.control/work.FILE).exists())
+
+    def test_external_authority_group_and_checkpoint(self):
+        self.change(self.w,statement="New requirement")
+        ledger=import_findings.refresh({"first":self.w},"first",expected=None)
+        finding=ledger["findings"][0]["id"]
+        authority={"kind":"github","host":"github.com","repository":"SomeSunlight/context-canon","number":157}
+        linked=self.apply({"op":"link-external","spec":self.spec("GH157",links=[{"kind":"import","id":finding}]),
+                           "provider":authority})
+        with self.assertRaisesRegex(TypedNodeError,"provider-owned"):
+            self.apply({"op":"transition","id":"GH157","status":"closed"})
+        with self.assertRaises(TypedNodeError):
+            self.apply({"op":"link-external","spec":self.spec("duplicate"),"provider":authority})
+        self.apply({"op":"create","spec":self.spec("Review",["GH157"])})
+        proof=b'{"id":157,"state":"closed"}'
+        observation={"provider":authority,"title":"Historical observed issue","state":"closed",
+                     "updated_at":"2026-12-10T12:00:00Z","evidence":asdict(ObjectRef.of(proof))}
+        command={"op":"observe-external","id":"GH157","observation":observation}
+        with self.assertRaises(TypedNodeError):
+            self.apply(command,evidence=b"wrong")
+        observed=self.apply(command,evidence=proof)
+        self.assertIsNone(self.row(observed,"GH157")["status"])
+        self.assertEqual("unknown",self.row(observed,"GH157")["provider_freshness"])
+        self.assertEqual("unknown",self.row(observed,"Review")["readiness"]["state"])
+        checkpoint(self.w)
+        destination=self.w.control.parent/"restored-work"
+        restored=restore_checkpoint(self.w.repo,destination)
+        other=TypedWorkspace(self.w.repo,Path(restored["control"]),LocalObjectStore(Path(restored["store"])),
+                             node_paths=restored["node_paths"])
+        self.assertEqual(observed,work.observe(other))
+        self.assertEqual(proof,other.store.read(ObjectRef.of(proof)))
