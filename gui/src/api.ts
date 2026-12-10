@@ -65,12 +65,23 @@ export async function downloadDocument(data: Query, name: string, operation: "do
 
 export type RuleFields = {title:string;statement:string;why:string;group:string};
 export type RuleEditResult = {status:"saved";receipt:unknown;library:Response|null;saved_node:Node|null;warning:string|null};
-export async function editRule(spec:Query, fields:RuleFields, create=false):Promise<RuleEditResult> {
+export function editRule(spec:Query, fields:RuleFields, create=false):Promise<RuleEditResult> {
+  return saveElement(spec, fields, create?"create-rule":"edit-rule");
+}
+export type TopicTargetFields = {kind:"resource"|"context-node";intent:"required"|"optional";locator:string;why:string|null};
+export type TopicFields = {title:string;condition:string;targets:TopicTargetFields[]};
+export async function readTopicDraft(spec:Query, signal?:AbortSignal):Promise<TopicFields> {
+  return await request("topic-draft",{observation:spec.observation,loaded:spec.loaded,address:spec.address},signal) as unknown as TopicFields;
+}
+export function editTopic(spec:Query, fields:TopicFields, create=false):Promise<RuleEditResult> {
+  return saveElement(spec, fields, create?"create-topic":"edit-topic");
+}
+async function saveElement(spec:Query, fields:RuleFields|TopicFields, endpoint:string):Promise<RuleEditResult> {
   const token=sessionStorage.getItem(KEY);
   if(!token)throw new Error("No local session.");
   let response:globalThis.Response;
   try{
-    response=await fetch(create?"/api/v1/create-rule":"/api/v1/edit-rule", {
+    response=await fetch("/api/v1/"+endpoint, {
       method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
       body:JSON.stringify({observation:spec.observation,loaded:spec.loaded,address:spec.address,...fields}),
       cache:"no-store",credentials:"omit",redirect:"error"

@@ -27,6 +27,7 @@ from .dependency_core import Availability, Coverage, GraphError, Direction, Obje
 from .graph_cli import load_workspaces
 from .parser import ContextCanonError
 from .domain_commands import DomainCommands
+from .model import TopicTarget
 from .snapshot_engine import ObjectRef
 from .typed_nodes import TypedNodeError
 
@@ -58,16 +59,33 @@ class Query(BaseModel):
         return self
 
 
-class RuleEdit(BaseModel):
-    """No client filesystem paths, identity changes, pin or origin fields."""
+class AuthoringSelection(BaseModel):
+    """Exact observed occurrence, not a client-selected owner path."""
     model_config = ConfigDict(extra="forbid", strict=True)
     observation: str = Field(min_length=64, max_length=64)
     loaded: list[str] = Field(max_length=200)
     address: str = Field(min_length=1, max_length=8192)
+
+
+class RuleEdit(AuthoringSelection):
     title: str = Field(min_length=1, max_length=1000)
     statement: str = Field(min_length=1, max_length=16000)
     why: str = Field(min_length=1, max_length=16000)
     group: str = Field(min_length=1, max_length=1000)
+
+
+class TargetEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    kind: Literal["resource", "context-node"]
+    intent: Literal["required", "optional"]
+    locator: str = Field(min_length=1, max_length=4096)
+    why: str | None = Field(default=None, min_length=1, max_length=8000)
+
+
+class TopicEdit(AuthoringSelection):
+    title: str = Field(min_length=1, max_length=1000)
+    condition: str = Field(min_length=1, max_length=16000)
+    targets: list[TargetEdit] = Field(min_length=1, max_length=100)
 
 
 class Session:
@@ -106,44 +124,72 @@ class Session:
             return {"observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
                     **self.app.contexts(self.app.all_loaded())}
 
-    def edit_rule(self, edit: RuleEdit, *, create=False):
+    def _authoring_selection(self, edit, kind, create):
+        if edit.observation != self.identity:
+            raise HTTPException(409, "Observation changed. Refresh before editing.")
+        loaded = frozenset(edit.loaded)
+        if len(loaded) != len(edit.loaded) or not loaded <= {c.scope for c in self.app.coverage}:
+            raise GraphError("Invalid selected loaded scopes")
+        selected = self.app.detail(QueryScope(loaded), edit.address)
+        n = selected["node"]
+        if n["scope"] not in self.edit_scopes:
+            raise HTTPException(403, "Workspace is not enabled for authoring")
+        if create:
+            if n["kind"] != "context" or n["role"] != "current":
+                raise GraphError("Creation requires an exact current authored Context")
+            owner = selected
+        else:
+            if n["kind"] != kind or n["role"] != "local" or not n["owner_occurrence"]:
+                raise GraphError("Only an exact authored local " + kind.title() + " can be edited")
+            scope = self.app.current_context(n["owner_occurrence"])
+            owner = self.app.detail(scope, n["owner_occurrence"])
+        return selected, owner, DomainCommands(self.workspaces[n["scope"]]), ObjectRef(**owner["detail"]["authority_revision"])
+
+    @staticmethod
+    def _authoring_error(exc):
+        if isinstance(exc, TypedNodeError) and str(exc).startswith(("Stale typed authority revision", "Stale workspace revision")):
+            raise HTTPException(409, "Authority changed outside this observation. Refresh before editing.") from exc
+        raise GraphError(str(exc)) from exc
+
+    def topic_draft(self, edit: AuthoringSelection):
         with self.lock:
-            if edit.observation != self.identity:
-                raise HTTPException(409, "Observation changed. Refresh before editing.")
-            loaded = frozenset(edit.loaded)
-            if len(loaded) != len(edit.loaded) or not loaded <= {c.scope for c in self.app.coverage}:
-                raise GraphError("Invalid selected loaded scopes")
-            selected = self.app.detail(QueryScope(loaded), edit.address)
-            n = selected["node"]
-            if n["scope"] not in self.edit_scopes:
-                raise HTTPException(403, "Workspace is not enabled for authoring")
-            if create:
-                if n["kind"] != "context" or n["role"] != "current":
-                    raise GraphError("Rule creation requires an exact current authored Context")
-                owner = selected
-            else:
-                if n["kind"] != "rule" or n["role"] != "local" or not n["owner_occurrence"]:
-                    raise GraphError("Only an exact authored local Rule can be edited")
-                scope = self.app.current_context(n["owner_occurrence"])
-                owner = self.app.detail(scope, n["owner_occurrence"])
-            expected = ObjectRef(**owner["detail"]["authority_revision"])
-            path = owner["detail"]["path"]
-            command = DomainCommands(self.workspaces[n["scope"]])
-            fields = edit.model_dump(include={"title", "statement", "why", "group"})
+            selected, owner, command, expected = self._authoring_selection(edit, "topic", False)
             try:
-                if create:
-                    identity, receipt = command.create_rule(path, expected=expected, **fields)
-                    saved_object = ObjectId("rule", owner["detail"]["node"]["id"], identity).address
-                else:
-                    receipt = command.put_rule(path, expected=expected,
-                                               rule_id=selected["detail"]["id"], **fields)
-                    saved_object = n["object"]
-            except TypedNodeError as exc:
-                if str(exc).startswith(("Stale typed authority revision", "Stale workspace revision")):
-                    raise HTTPException(409, "Authority changed outside this observation. Refresh before editing.") from exc
-                raise GraphError(str(exc)) from exc
+                topic = command.local_topic(owner["detail"]["path"], expected=expected,
+                                            topic_id=selected["detail"]["id"])
             except ContextCanonError as exc:
-                raise GraphError(str(exc)) from exc
+                self._authoring_error(exc)
+            return {"title": topic.title, "condition": topic.condition,
+                    "targets": [{"kind": t.kind, "locator": t.locator, "intent": t.intent,
+                                 "why": t.why} for t in topic.targets]}
+
+    def edit_rule(self, edit: RuleEdit, *, create=False):
+        return self._edit_element(edit, "rule", create)
+
+    def edit_topic(self, edit: TopicEdit, *, create=False):
+        return self._edit_element(edit, "topic", create)
+
+    def _edit_element(self, edit, kind, create):
+        with self.lock:
+            selected, owner, command, expected = self._authoring_selection(edit, kind, create)
+            n = selected["node"]
+            path = owner["detail"]["path"]
+            try:
+                if kind == "topic":
+                    identity, receipt = command.author_topic(
+                        path, expected=expected, topic_id=None if create else selected["detail"]["id"],
+                        title=edit.title, condition=edit.condition,
+                        targets=tuple(TopicTarget(**t.model_dump()) for t in edit.targets))
+                else:
+                    fields = edit.model_dump(include={"title", "statement", "why", "group"})
+                    if create:
+                        identity, receipt = command.create_rule(path, expected=expected, **fields)
+                    else:
+                        identity = selected["detail"]["id"]
+                        receipt = command.put_rule(path, expected=expected, rule_id=identity, **fields)
+                saved_object = ObjectId(kind, owner["detail"]["node"]["id"], identity).address
+            except ContextCanonError as exc:
+                self._authoring_error(exc)
 
             # A returned receipt means the edit completed. Refresh is a
             # separate operation; never describe a committed edit as rejected.
@@ -163,13 +209,13 @@ class Session:
                 if actual_owner["detail"]["authority_revision"] != receipt["replacement"]:
                     result["warning"] = "Saved, but the authority changed again. Refresh and inspect."
                     return result
-                matches = [v for v in self.app.nodes(fresh, kinds=frozenset(("rule",)),
+                matches = [v for v in self.app.nodes(fresh, kinds=frozenset((kind,)),
                                                     roles=frozenset(("local",)))["nodes"]
                            if v["object"] == saved_object]
                 if len(matches) == 1:
                     result["saved_node"] = matches[0]
                 else:
-                    result["warning"] = "Saved, but the edited Rule cannot be uniquely observed."
+                    result["warning"] = "Saved, but the authored object cannot be uniquely observed."
             except (ContextCanonError, OSError, ValueError) as exc:
                 result["warning"] = "Saved; refresh failed: " + str(exc)
             return result
@@ -309,6 +355,18 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/create-rule")
     def create_rule(data: RuleEdit):
         return session.edit_rule(data, create=True)
+
+    @app.post("/api/v1/topic-draft")
+    def topic_draft(data: AuthoringSelection):
+        return session.topic_draft(data)
+
+    @app.post("/api/v1/edit-topic")
+    def edit_topic(data: TopicEdit):
+        return session.edit_topic(data)
+
+    @app.post("/api/v1/create-topic")
+    def create_topic(data: TopicEdit):
+        return session.edit_topic(data, create=True)
 
     @app.get("/api/v1/openapi")
     def openapi():

@@ -398,6 +398,59 @@ class GuiServerTests(unittest.TestCase):
         self.assertIn(b"Create only locally.",self.query("download-preview",address=new_parent["address"]).content)
         self.assertEqual(old_reader,self.query("download-preview",address=reader["address"]).content)
 
+    def test_topic_authoring_original_locators_order_and_resource_identities(self):
+        from contextcanon.typed_nodes import NodeAuthority, NODE_FILE
+        parent = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        other = next(n for n in self.library["nodes"] if n["scope"]=="second" and n["label"]=="Parent")
+        local=next(n for n in self.query("nodes",current=parent["address"],kinds=["topic"]).json()["nodes"] if n["role"]=="local")
+        inherited=next(n for n in self.query("nodes",current=reader["address"],kinds=["topic"]).json()["nodes"] if n["role"]=="inherited")
+        def post(operation,address,**fields):
+            return self.client.post("/api/v1/"+operation,headers=self.headers,json={
+                "observation":self.library["observation"],"loaded":["first","second"],"address":address,**fields})
+        old_draft=post("topic-draft",local["address"]).json()
+        self.assertEqual("guide.md",old_draft["targets"][0]["locator"])
+        self.assertEqual(422,post("topic-draft",inherited["address"]).status_code)
+        source_path=self.root/"first/r/parent"/NODE_FILE
+        before=source_path.read_bytes()
+        original=NodeAuthority.decode(before)
+        old_reader=self.query("download-preview",address=reader["address"]).content
+        fields={"title":"Additional reading","condition":"When adding a Topic.",
+                "targets":[{"kind":"resource","intent":"required","locator":"guide.md","why":"Read first."},
+                           {"kind":"resource","intent":"optional","locator":"details file.md","why":None}]}
+        self.assertEqual(403,post("create-topic",other["address"],**fields).status_code)
+        self.assertEqual(422,post("edit-topic",inherited["address"],**fields).status_code)
+        self.assertEqual(422,post("create-topic",parent["address"],**{**fields,"targets":[{**fields["targets"][0],"resource_id":"FORGED"}]}).status_code)
+        self.assertEqual(422,post("create-topic",parent["address"],**{**fields,"targets":[{**fields["targets"][0],"locator":"missing.md"}]}).status_code)
+        self.assertEqual(422,post("create-topic",parent["address"],**{**fields,"targets":[{**fields["targets"][0],"locator":"C:/outside.md"}]}).status_code)
+        self.assertEqual(before,source_path.read_bytes())
+        response=post("create-topic",parent["address"],**fields)
+        self.assertEqual(200,response.status_code,response.text)
+        result=response.json()
+        self.assertIsNone(result["warning"])
+        self.library=result["library"]
+        created=result["saved_node"]
+        authored=NodeAuthority.decode(source_path.read_bytes())
+        self.assertEqual(original.topics,authored.topics[:-1])
+        topic=authored.topics[-1]
+        self.assertTrue(topic.id.startswith("TOPIC-"))
+        self.assertEqual("GUIDE",topic.targets[0].resource_id)
+        self.assertTrue(topic.targets[1].resource_id.startswith("RESOURCE-"))
+        self.assertEqual(fields,post("topic-draft",created["address"]).json())
+        reordered={**fields,"condition":"Revised condition.","targets":list(reversed(fields["targets"]))}
+        response=post("edit-topic",created["address"],**reordered)
+        self.assertEqual(200,response.status_code,response.text)
+        result=response.json()
+        self.assertIsNone(result["warning"])
+        self.assertEqual(created["object"],result["saved_node"]["object"])
+        self.library=result["library"]
+        updated=NodeAuthority.decode(source_path.read_bytes())
+        self.assertEqual(tuple(reversed(topic.targets)),updated.topics[-1].targets)
+        self.assertEqual(reordered,post("topic-draft",result["saved_node"]["address"]).json())
+        self.assertEqual(old_reader,self.query("download-preview",address=reader["address"]).content)
+        new_parent=next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        self.assertIn(b"Revised condition.",self.query("download-preview",address=new_parent["address"]).content)
+
     def test_refresh_never_silently_drops_failed_scope(self):
         first = self.root / "first/r/reader/CONTEXT.node.yaml"
         first.write_bytes(b"schema: invalid")

@@ -56,6 +56,52 @@ class DomainCommands:
         topics = (*node.topics, topic) if create else tuple(topic if t.id == topic_id else t for t in node.topics)
         return self._write(path, expected, replace(node, topics=topics))
 
+    def local_topic(self, path, *, expected, topic_id):
+        """Read exact authored targets, not compiler-rewritten package locators."""
+        node = self._node(path, expected)
+        matches = [t for t in node.topics if t.id == topic_id]
+        if len(matches) != 1:
+            raise TypedNodeError("Expected one authored local Topic")
+        return matches[0]
+
+    def author_topic(self, path, *, expected, topic_id, title, condition, targets):
+        """Create/edit a local Topic using authored relative locators.
+
+        Retain registrations for unchanged/reused locators. A changed locator
+        is a different target, never an implicit registered Resource move.
+        """
+        from pathlib import PurePosixPath, PureWindowsPath
+        from .authoring import _fresh_id
+        from .resources import _new_resource_id
+        node = self._node(path, expected)
+        create = topic_id is None
+        if create:
+            topic_id = _fresh_id("TOPIC", {t.id for t in node.topics})
+        ids = {}
+        for topic in node.topics:
+            for target in topic.targets:
+                if target.kind == "resource":
+                    if target.resource_id is not None or target.locator not in ids:
+                        ids[target.locator] = target.resource_id
+        used = {v for v in ids.values() if v is not None}
+        authored = []
+        for target in targets:
+            locator = target.locator
+            if (not locator.strip() or "\\" in locator or PurePosixPath(locator).is_absolute()
+                    or PureWindowsPath(locator).drive or any(ord(ch) < 32 for ch in locator)):
+                raise TypedNodeError("Topic targets require portable Node-relative locators")
+            if target.resource_id is not None or target.target_node_id is not None or target.target_node_name is not None:
+                raise TypedNodeError("Authoring may not supply resolved or registered identities")
+            if target.kind == "resource":
+                if locator not in ids:
+                    ids[locator] = _new_resource_id(used)
+                    used.add(ids[locator])
+                target = replace(target, resource_id=ids[locator])
+            authored.append(target)
+        receipt = self.put_topic(path, expected=expected, topic_id=topic_id,
+                                 title=title, condition=condition, targets=authored, create=create)
+        return topic_id, receipt
+
     def register_resources(self, path, *, expected):
         """Register missing local Resource identities using the existing allocator.
 

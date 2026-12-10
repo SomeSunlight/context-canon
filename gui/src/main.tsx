@@ -4,6 +4,8 @@ import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Modal, Segmented
 import type { TreeDataNode } from "antd";
 import { query, request, downloadDocument, editRule } from "./api";
 import { SafeMarkdown } from "./markdown";
+import { TopicEditor } from "./topic-editor";
+import type { TopicDraft } from "./topic-editor";
 import type { Coverage, Edge, Node, Query, Response, Link, RuleFields, RuleEditResult } from "./api";
 import "./style.css";
 
@@ -298,8 +300,8 @@ function RuleEditor({draft,close,saved}: {draft:RuleDraft;close:()=>void;saved:(
     {busy&&<p role="status" className="muted">Validating the complete typed workspace, saving exact authority and refreshing…</p>}
   </Modal>;
 }
-function Document({result, error, pending, all, open, spec, navigate, editable, edit}: {
-  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void; editable:boolean; edit:(draft:RuleDraft)=>void;
+function Document({result, error, pending, all, open, spec, navigate, editable, edit, editTopic}: {
+  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void; editable:boolean; edit:(draft:RuleDraft)=>void; editTopic:(draft:TopicDraft)=>void;
 }) {
   if(error) return <main className="document"><Alert type="warning" message="Exact object not available in this view" description={error} showIcon/>
     <Button className="spaced" onClick={all}>Show all loaded Contexts</Button></main>;
@@ -323,11 +325,12 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
       <div className="muted">Origin: {text(d.origin_node_name)} · {text(d.id)} · {text(d.group)}</div>
     </>}
     {n.kind==="topic"&&<>
+      {editable&&spec&&n.role==="local"&&<Button onClick={()=>editTopic({spec,node:n,create:false})}>Edit Topic</Button>}
       <section><h2>When to use</h2><SafeMarkdown source={text(d.condition)}/></section>
       <section><h2>Targets</h2>{spec&&<DirectLinks key={n.address} spec={spec} open={navigate} topic/>}</section>
     </>}
     {n.kind==="context"&&<>
-      {editable&&spec&&n.role==="current"&&<Button onClick={()=>edit({spec,node:n,create:true,original:{title:"",statement:"",why:"",group:""}})}>Add Rule</Button>}
+      {editable&&spec&&n.role==="current"&&<div className="author-actions"><Button onClick={()=>edit({spec,node:n,create:true,original:{title:"",statement:"",why:"",group:""}})}>Add Rule</Button><Button onClick={()=>editTopic({spec,node:n,create:true})}>Add Topic</Button></div>}
       {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><SafeMarkdown source={text(d[k])}/></section>)}
       {spec&&n.role==="current"&&<section><h2>Imports</h2><DirectLinks key={n.address} spec={spec} open={navigate} topic={false}/></section>}
       {spec&&n.availability==="known"&&<OfficialContext key={n.address+spec.observation} spec={spec} navigate={navigate} current={n.role==="current"}/>}
@@ -348,6 +351,7 @@ function App() {
   const address=useRoute();
   const [library,setLibrary]=useState<Response>();
   const [draft,setDraft]=useState<RuleDraft>();
+  const [topicDraft,setTopicDraft]=useState<TopicDraft>();
   const [saveNotice,setSaveNotice]=useState<{message:string;warning:boolean}>();
   const [loaded,setLoaded]=useState<string[]>([]);
   const [busy,setBusy]=useState(true);
@@ -397,11 +401,11 @@ function App() {
     if(routeOwner&&contexts.some(n=>n.address===routeOwner))setCurrent(routeOwner);
   },[routeOwner,contexts]);
   function resetPage(){setOffset(0);}
-  function saved(result:RuleEditResult){
-    setDraft(undefined);
-    setSaveNotice({message:result.warning??"Rule saved. Accepted packages are unchanged.",warning:!!result.warning});
+  function saved(result:RuleEditResult,kind="Rule"){
+    setDraft(undefined);setTopicDraft(undefined);
+    setSaveNotice({message:result.warning??kind+" saved. Accepted packages are unchanged.",warning:!!result.warning});
     if(result.library)setLibrary(result.library);
-    else setFailure("Rule saved, but observation needs explicit refresh.");
+    else setFailure(kind+" saved, but observation needs explicit refresh.");
     if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);open(result.saved_node);}
   }
   return <div className="app">
@@ -413,6 +417,7 @@ function App() {
       <span className="local-indicator">Local</span>
     </header>
     {draft&&<RuleEditor draft={draft} close={()=>setDraft(undefined)} saved={saved}/>}
+    {topicDraft&&<TopicEditor draft={topicDraft} close={()=>setTopicDraft(undefined)} saved={result=>saved(result,"Topic")}/>}
     {saveNotice&&<Alert className="top-alert" showIcon type={saveNotice.warning?"warning":"success"} message={saveNotice.message} closable onClose={()=>setSaveNotice(undefined)}/>}
     {failure&&<Alert className="top-alert" type="error" showIcon message="Observation unavailable" description={failure}/>}
     {busy&&!library&&<div className="initial"><Spin size="large"/><h2>Loading authorized Contexts</h2><p>Reading exact authority and accepted packages…</p></div>}
@@ -447,7 +452,7 @@ function App() {
               <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
             {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
           </aside>
-          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft}/>
+          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft} editTopic={setTopicDraft}/>
         </div>}
       </>}
     </>}

@@ -27,3 +27,5 @@
 .markdown-link{background:none;border:0;padding:0;display:inline;color:#235d70;font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;text-align:left;overflow-wrap:anywhere}.markdown-link:disabled{opacity:.6;cursor:wait}.exact-content .ant-alert{margin:10px 0}.markdown-link:hover{color:#153f4d}
 
 .rule-editor{display:grid;gap:9px;margin:18px 0}.rule-editor label{font-size:13px;font-weight:600;color:#405862;margin-top:9px}.editor-actions{display:flex;justify-content:flex-end;gap:8px}.rule-editor textarea{line-height:1.55}.legacy-preview{margin-top:22px}
+
+.author-actions{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.topic-target{min-width:0;border:1px solid #d8e0e3;border-radius:6px;padding:12px;display:grid;gap:8px}.topic-target legend{font-size:13px;font-weight:600;color:#405862;padding:0 4px}.topic-target-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.topic-target-controls .ant-select{min-width:124px}

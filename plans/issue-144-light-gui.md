@@ -75,6 +75,11 @@ Exact code head `8048ae2861ed4bf86462e0467fd1c64136a7c798`. [GUI CI 48543713873]
 Remaining I3: local Topic and Rule creation/editing, separate optional Explanation with explicit semantic/persistence boundary, Library registration/selection and tree refinement, accessibility, performance and packaged assets. No production write enablement, migration, publication or merge; isolated typed workspaces only. No writes to actual #158 branch or external projects.
 
 
-## Checkpoint 6 — local Rule creation (verification pending)
+## Checkpoint 6 — local Rule creation (verified)
 
-Extend the existing Rule dialog from exact editable current Contexts. The same revision-bound domain facade allocates an unused stable Rule ID, never a client-supplied origin or ID; the existing whole-scope validation, atomic write and post-save exact route apply. Added HTTP regression for scope, stale owner, validation, accepted Consumer isolation and preview, plus Chromium actual creation and preview. CI evidence pending; no live write, publication or approval request.
+Extend the existing Rule dialog from exact editable current Contexts. The same revision-bound domain facade allocates an unused stable Rule ID, never a client-supplied origin or ID; the existing whole-scope validation, atomic write and post-save exact route apply. Added HTTP regression for scope, stale owner, validation, accepted Consumer isolation and preview, plus Chromium actual creation and preview. Code head `886c39494493c4189a9f85d7200bd5bc842263a2`: [GUI CI 48550671520](https://github.com/SomeSunlight/context-canon/actions/runs/48550671520) and [corpus CI 48550671469](https://github.com/SomeSunlight/context-canon/actions/runs/48550671469) green. General tests still running when recorded. No live write, publication or approval request.
+
+
+## Checkpoint 7 — local Topic authoring (verification pending)
+
+Exact editable Topic draft loads original Node-relative authored locators under the observed authority revision, never compiler-rewritten package locations. Creation allocates a stable Topic ID and reuses registered Resource IDs for identical locators; new Resource targets get fresh IDs. Changing a locator selects another target, not a reviewed relocation. Explicit kind, Required/Optional, ordered targets and Resource Why; shared exact revision/owner write and post-save observation with stale/invalid/foreign refusal. HTTP tests and real Chromium creation/edit/preview added; exact-head CI pending. Existing compiler, legacy oracle and immutable fixtures unchanged. No live publication or adoption.
