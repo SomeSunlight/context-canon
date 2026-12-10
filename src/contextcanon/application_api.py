@@ -168,6 +168,78 @@ class ApplicationObservation:
         detail = self._details[occurrence]
         return self._response(scope, view, node=_vertex(v, detail), detail=detail.data())
 
+    def effective_context(self, scope: QueryScope, address: str):
+        """Resolved knowledge for one explicitly selected current Context.
+
+        The compiler already composed Parents/overrides/removals. This is a
+        view of its effective occurrences, never recomposition from raw YAML,
+        accepted carrier inspection, or live-provider fallback. Reference
+        Topics are separately informational; Reference Rules never apply.
+        """
+        selected = self.detail(scope, address)
+        if selected["node"]["role"] != "current":
+            raise GraphError("Effective Context requires an exact current authored Context")
+        current = self.current_context(address)
+        result = self.detail(current, address)
+        view = self._view(current)
+
+        def row(v):
+            detail = self._details[v.identity]
+            return {"node": _vertex(v, detail), "detail": detail.data()}
+
+        def topic(v):
+            return {**row(v), "targets": self.links(
+                current, v.identity.address,
+                kinds=frozenset(("requires", "optional")))["links"]}
+
+        vertices = view.vertices()
+        rules = [row(v) for v in vertices
+                 if v.identity.object.kind == "rule"
+                 and self._details[v.identity].role in ("local", "inherited")]
+        topics = [topic(v) for v in vertices
+                  if v.identity.object.kind == "topic"
+                  and self._details[v.identity].role in ("local", "inherited")]
+        direct = self.links(current, address, kinds=frozenset(("parent", "reference")))["links"]
+        imports = []
+        references = []
+        by_address = {v.identity.address: v for v in vertices}
+        contains = view.edges(kinds=frozenset(("contains",)))
+        for link in direct:
+            carrier = link["target"]
+            info = {**link, "package": self.detail(current, carrier["address"])["detail"]}
+            imports.append(info)
+            if link["edge"]["kind"] == "reference":
+                members = [by_address[e.target.address] for e in contains
+                           if e.source.address == carrier["address"]
+                           and e.target.address in by_address
+                           and e.target.object.kind == "topic"]
+                references.append({"node": carrier, "package": info["package"],
+                                   "topics": [topic(v) for v in members]})
+        return {**result, "effective": {
+            "rules": rules, "topics": topics, "imports": imports,
+            "references": references,
+            "removed_rules": [row(v) for v in vertices if self._details[v.identity].role == "removed"],
+            "local_changes": [row(v) for v in vertices if self._details[v.identity].role == "local-change"],
+        }}
+
+    def effective_topic(self, scope: QueryScope, address: str, selector: str):
+        """Exact alias or occurrence in effective or directly referenced Topics."""
+        result = self.effective_context(scope, address)
+        effective = result["effective"]
+        candidates = [(t, "effective") for t in effective["topics"]]
+        candidates.extend((t, "informational-reference")
+                          for ref in effective["references"] for t in ref["topics"])
+        matches = [(t, role) for t, role in candidates
+                   if selector in (t["node"]["address"], t["node"]["object"], *t["node"]["aliases"])]
+        if len(matches) != 1:
+            if not matches:
+                raise GraphError("Topic not found in effective or direct Reference Context")
+            raise GraphError("Ambiguous Topic; choose exact occurrence: "
+                             + ", ".join(t["node"]["address"] for t, _ in matches))
+        topic, role = matches[0]
+        return {k: v for k, v in result.items() if k != "effective"} | {
+            "topic": topic, "applicability": role}
+
     def document(self, scope: QueryScope, address: str):
         """Exact observed content, never a filesystem path or a latest lookup."""
         from .snapshot_engine import ObjectRef

@@ -913,6 +913,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="contextcanon", description="Deterministic ContextCanon compiler")
     parser.add_argument("--version", action=_RuntimeVersionAction, nargs=0)
     sub = parser.add_subparsers(dest="command", required=True)
+    from .consumption_cli import add_consumption_parser, handle_consumption_args
+    add_consumption_parser(sub)
     from .graph_cli import add_graph_parser, handle_graph_args
     add_graph_parser(sub)
     from .domain_cli import add_domain_parser, handle_domain_args
@@ -1415,6 +1417,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "gui":
             return handle_gui_args(args)
+        if args.command == "context":
+            return handle_consumption_args(args)
         if args.command == "graph":
             return handle_graph_args(args)
         if args.command == "typed":

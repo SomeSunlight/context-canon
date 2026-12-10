@@ -22,6 +22,7 @@ on:
       - 'src/contextcanon/domain_commands.py'
       - 'src/contextcanon/domain_cli.py'
       - 'src/contextcanon/graph_cli.py'
+      - 'src/contextcanon/consumption_cli.py'
       - 'src/contextcanon/cli.py'
       - 'tests/test_context_graph.py'
       - '.github/workflows/issue-144-mvr-corpus.yml'
