@@ -148,6 +148,33 @@ def prove_case(corpus, case, root):
             if any(r["owner_occurrence"] != current.address for r in rows
                    if r["address"] != current.address):
                 raise AssertionError("Current Context contains a foreign occurrence")
+            # On-demand consumption is a separate projection, not a second
+            # compiler. Compare complete resolved payloads to actual compiler
+            # results, including modifications and informational References.
+            effective = app.effective_context(scope,current.address)["effective"]
+            def compare_elements(rows, elements, label):
+                actual = sorted((r["detail"] for r in rows),
+                                key=lambda d: (d["origin_node_id"], d["id"]))
+                expected_rows = sorted((asdict(e) for e in elements),
+                                       key=lambda d: (d["origin_node_id"], d["id"]))
+                if canonical_bytes(actual) != canonical_bytes(expected_rows):
+                    raise AssertionError(f"Effective {label} differs from compiler: {node.metadata.id}")
+            compare_elements(effective["rules"], (*node.inherited_rules,*node.local_rules),"Rules")
+            compare_elements(effective["topics"], (*node.inherited_topics,*node.local_topics),"Topics")
+            refs = {r["package"]["node"]["id"]: r for r in effective["references"]}
+            expected_refs = {p.metadata.id:p for ref,p in zip(node.parsed.sources,node.source_packages)
+                             if ref.relationship=="reference"}
+            if refs.keys() != expected_refs.keys():
+                raise AssertionError("Effective view lost or added informational References")
+            for key, package in expected_refs.items():
+                compare_elements(refs[key]["topics"], package.topics,"Reference Topics")
+            for topic in (*effective["topics"], *(t for ref in effective["references"] for t in ref["topics"])):
+                declarations = [{k:v for k,v in link["declaration"].items() if k!="index"}
+                                for link in topic["targets"]]
+                if canonical_bytes(declarations) != canonical_bytes(topic["detail"]["targets"]):
+                    raise AssertionError("Effective Topic target order or declaration differs")
+            if app.document_bytes(scope,current.address) != node.official_markdown.encode("utf-8"):
+                raise AssertionError("Exact on-demand legacy export differs from compiler bytes")
             actual = app.edges(scope, kinds=frozenset(("parent", "reference")))["edges"]
             if len(actual) != len(node.parent_packages) + len(node.source_packages):
                 raise AssertionError("Graph lost exact direct import edges")
@@ -159,7 +186,7 @@ def prove_case(corpus, case, root):
                             if p.metadata.id == target["node"]["id"]]
                 if len(matching) != 1 or matching[0].package_digest != target["package_digest"]:
                     raise AssertionError("Accepted graph occurrence differs from compiled package")
-        print(f"{name}: {len(projection.vertices)} graph occurrences, {len(projection.edges)} edges, exact scoped identity and binding coverage verified", flush=True)
+        print(f"{name}: {len(projection.vertices)} graph occurrences, {len(projection.edges)} edges, exact scoped identity, effective on-demand knowledge, Topic order and binding coverage verified", flush=True)
 
         editable = next(path for path in roots if first[path].local_rules)
         rel = editable.relative_to(checkout).as_posix()

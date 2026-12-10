@@ -83,6 +83,24 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(direct.search(direct.all_loaded(),"Parent")["nodes"], self.query("search",text="Parent").json()["nodes"])
         self.assertEqual("unavailable", next(c for c in self.library["coverage"] if c["scope"]=="offline")["availability"])
 
+    def test_effective_context_and_topic_use_shared_read_contract(self):
+        reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        app=load_observation(self.manifest)
+        scope=app.current_context(reader["address"])
+        expected=app.effective_context(scope,reader["address"])
+        actual=self.query("effective-context",address=reader["address"],current=reader["address"])
+        self.assertEqual(200,actual.status_code,actual.text)
+        actual=actual.json()
+        del actual["observation"]
+        self.assertEqual(expected,actual)
+        topic=self.query("effective-topic",address=reader["address"],text="T")
+        self.assertEqual(200,topic.status_code,topic.text)
+        result=topic.json()
+        del result["observation"]
+        self.assertEqual(app.effective_topic(scope,reader["address"],"T"),result)
+        self.assertEqual(422,self.query("effective-context",address=reader["address"],loaded=["second"]).status_code)
+        self.assertEqual(409,self.query("effective-context",address=reader["address"],observation="0"*64).status_code)
+
     def test_scope_revision_and_request_boundary(self):
         reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
         self.assertEqual(401,self.client.get("/api/v1/library").status_code)

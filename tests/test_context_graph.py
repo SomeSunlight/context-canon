@@ -41,7 +41,10 @@ class ContextGraphTests(unittest.TestCase):
                  '<!-- ctx:topic id="T" -->\n')
         inputs = {
             "parent": source("p", "Parent", "P"),
-            "ref": source("r", "Reference", "R"),
+            "ref": source("r", "Reference", "R", topic=(
+                '\n## Local Topics\n\n### Reference background\n\nWhen useful:\n\n'
+                'Required:\n- Resource: \x60reference.md\x60\n'
+                '<!-- ctx:topic id="RT" -->\n')),
             "reader": source("b", "Reader", "B",
                              edge("Parent", "../parent", "p") + "\n\n"
                              + edge("Reference", "../ref", "r", "reference"),
@@ -52,6 +55,7 @@ class ContextGraphTests(unittest.TestCase):
             root.mkdir()
             (root / LEGACY).write_bytes(content)
         (self.repo / "reader/guide.md").write_bytes(b"# Registered guide\n")
+        (self.repo / "ref/reference.md").write_bytes(b"# Informational reference\n")
         compiler = Compiler(self.repo)
         for rel in self.paths:
             write_outputs(compiler.compile(self.repo / rel))
@@ -83,6 +87,72 @@ class ContextGraphTests(unittest.TestCase):
         self.assertEqual("reference", app.consumers(self.all, context_id("r").address)["edges"][0]["kind"])
         self.assertEqual("ambiguous", app.lookup(self.all, context_id("p").address)["status"])
         self.assertEqual("unknown", app.lookup(self.all, "unobserved-ID")["status"])
+
+    def test_headless_effective_context_is_resolved_without_generated_entry_files(self):
+        from contextcanon.cli import main
+        from unittest.mock import patch
+        current = self.app.current_context(self.reader.address)
+        expected = self.app.effective_context(current,self.reader.address)
+        self.assertEqual({"P","B"}, {r["detail"]["id"] for r in expected["effective"]["rules"]})
+        self.assertEqual(["T"], [t["detail"]["id"] for t in expected["effective"]["topics"]])
+        self.assertEqual(["RT"], [t["detail"]["id"] for r in expected["effective"]["references"]
+                                  for t in r["topics"]])
+        self.assertEqual({"parent","reference"}, {i["edge"]["kind"] for i in expected["effective"]["imports"]})
+        topic = self.app.effective_topic(current,self.reader.address,"Reader#T")
+        self.assertEqual("effective", topic["applicability"])
+        self.assertEqual(["resource","context-node"],[t["declaration"]["kind"] for t in topic["topic"]["targets"]])
+        self.assertEqual("informational-reference",self.app.effective_topic(current,self.reader.address,"RT")["applicability"])
+        with self.assertRaises(GraphError):
+            self.app.effective_topic(current,self.reader.address,"not-found")
+        imported = expected["effective"]["imports"][0]["target"]["address"]
+        with self.assertRaises(GraphError):
+            self.app.effective_context(current,imported)
+        official = self.app.document_bytes(current,self.reader.address)
+        # Remove the current generated entry and compatibility source, not
+        # immutable history. Typed authority and its sealed accepted packages
+        # must suffice, with no generation, even for byte-exact legacy output.
+        for name in self.paths:
+            for file in (LEGACY,"CONTEXT.md"):
+                (self.repo/name/file).unlink()
+        manifest = self.base/"loaded.json"
+        manifest.write_text(json.dumps({"schema":MANIFEST_SCHEMA,"workspaces":[
+            {"scope":"project","repo":"r","control":"c","store":"s","node_paths":list(self.paths)}],
+            "unavailable":[]}),encoding="utf-8")
+        prefix = ["context","--manifest",str(manifest)]
+        child = self.repo/"reader"/"nested"
+        child.mkdir()
+        def call(args, *, binary=False):
+            errors = io.StringIO()
+            raw = io.BytesIO()
+            out = io.TextIOWrapper(raw,encoding="utf-8") if binary else io.StringIO()
+            with contextlib.chdir(child), patch("sys.stdout",out), contextlib.redirect_stderr(errors):
+                code=main(prefix+args)
+            out.flush()
+            return code, raw.getvalue() if binary else out.getvalue(), errors.getvalue()
+        code, result, err=call(["--format","json"])
+        self.assertEqual(0,code,err)
+        self.assertEqual(expected,json.loads(result))
+        code, brief, err=call([])
+        self.assertEqual(0,code,err)
+        self.assertIn("Apply P.",brief)
+        self.assertIn("Apply B.",brief)
+        self.assertNotIn("Apply R.",brief)
+        self.assertIn("Reader#T",brief)
+        self.assertIn("Reference#RT",brief)
+        self.assertNotIn("# Registered guide",brief)
+        code, details, err=call(["--topic","T","--format","json","--expect-revision",self.reader.revision])
+        self.assertEqual(0,code,err)
+        self.assertEqual(topic,json.loads(details))
+        target=topic["topic"]["targets"][0]["target"]["address"]
+        self.assertEqual((0,b"# Registered guide\n"),call(["--read",target],binary=True)[:2])
+        self.assertEqual((0,official),call(["--format","official"],binary=True)[:2])
+        self.assertEqual(2,call(["--expect-revision","0"*64])[0])
+        self.assertEqual(2,call(["--scope","foreign"])[0])
+        self.assertEqual(2,call(["--node","../outside"])[0])
+        self.assertEqual(2,call(["--read","/etc/passwd"],binary=True)[0])
+        for name in self.paths:
+            self.assertFalse((self.repo/name/"CONTEXT.md").exists())
+            self.assertFalse((self.repo/name/LEGACY).exists())
 
     def test_resources_and_navigation_separate_from_parent_edges(self):
         app = self.app

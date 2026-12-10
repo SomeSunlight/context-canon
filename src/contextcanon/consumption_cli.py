@@ -69,7 +69,7 @@ def _heading(result):
             f"Observed Context revision: {n['revision']}", "",
             "Read-only on-demand view. Apply all effective Rules. For a matching effective Topic, "
             "read every Required target before continuing; Optional targets are discretionary. "
-            "Inspect a Topic with --topic ID (or Origin#ID); use its exact target address with --read. "
+            "Inspect a Topic with --topic ID (or Origin#ID); use its exact file target address with --read. "
             "Reuse --expect-revision with the revision above to reject a changed Context. "
             "Reference Topics are informational, not inherited Rules.", ""]
 
@@ -133,6 +133,8 @@ def render_topic(result):
             lines.append("  Why: " + link["declaration"]["why"])
         if target["kind"] == "context":
             lines.append("  Context target: inspect the explicitly identified Context; do not infer a Parent.")
+            if target["role"] == "current":
+                lines.append(f"  Select --node {target['locator']!r} and --expect-revision {target['revision']} for its effective Context.")
         if target["availability"] != "known":
             lines.append("  Exact target revision unknown; do not substitute the latest or guess.")
         elif not link["in_scope"]:
