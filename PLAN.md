@@ -11,7 +11,7 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 - [x] I1 — Snapshot Engine, authoritative typed storage and deterministic converter/compile vertical proof; preserve IDs and exact bindings, report ambiguity/loss, compare effective semantics and specified bytes, independent new-authority edit/rebuild, corruption and rollback.
 - [x] I2 — Dependency Core, shared Application API and CLI; safe scope, offline closure, authoring, review/acceptance/exception operations, stable human addresses, full legacy/onboarding seams.
 - [x] I3 — Light GUI using shared API: Library, independent Current Context / All loaded Contexts scope, composable views, raw Nodes/Edges, search, stable routes, editing and export, explanations, accessibility and measured performance.
-- [ ] I4 — Change Management and Artifact Tracker; headless reconciliation with independent processing scope, durable findings and consistent local Markdown/GUI/CLI; #157/#158 adoption vs artifact compliance, independent revision baselines, deduplication and explicit decisions/evidence.
+- [x] I4 — Change Management and Artifact Tracker; headless reconciliation with independent processing scope, durable findings and consistent local Markdown/GUI/CLI; #157/#158 adoption vs artifact compliance, independent revision baselines, deduplication and explicit decisions/evidence.
 - [ ] I5 — Work/continuity/knowledge evolution: native and external Issue authority, Decisions, grouped work, Plan/State/History, portable handoffs, review/evidence, Source/Interpretation, Process Guidance and Learning; restricted human/Copilot workflow.
 - [ ] I6 — Integrate, verify fresh onboarding and real-project parity, safety/privacy/recovery, Windows/Linux, no dual authority, full exact-head CI, coherent RC and owner review; pilot only by explicit owner approval. Mandatory #135 physical exposure/consumption, Git restoration, unmanaged adapters and self-hosted governing scope gates (architecture §3A).
 
@@ -72,10 +72,17 @@ Current I4 block — Change Management / Artifact Tracker (architecture §5A):
 - [x] Combined headless work status and two-ledger cycle, explicit optional fixed Markdown materialization, revision preconditions, partial-cycle retry. Corpus CI 48573011254 both platforms and GUI CI 48573011260 green at `b45e0a75`.
 - [x] Shared local Markdown/API/GUI parity, separate processing manifest/routes and work write grant, Changes screen and explicit import disposition/artifact registration/assessment; real browser flow independent of personal selection. GUI CI 48574890401 green at `b19c043` (toolbar 390px regression corrected).
 - [x] Actual grouped cross-project scenario and independent verification: #158 direct AIW/AIW Linux and indirect Dispatcher adoption, exact isolated review/acceptance, independent downstream pins, code audit, actual pinned Linux #17 progress tests, artifact revision invalidation and fresh offline Git restore. Corpus CI 48574890387 green at `b19c043`.
-- [ ] Read-only freshness/optional generated work projection check and post-mutation regression. Qualification pending; native Issue grouping and task export refresh belong to I5; production trigger/persistence integration remains I6.
-- [ ] Complete focused I4 exit and proceed to I5.
+- [x] Read-only freshness/optional generated work projection check and post-mutation regression. All three CI workflows green at `bd9d573`; native Issue grouping and task export refresh belong to I5; production trigger/persistence integration remains I6.
+- [x] Complete focused I4 exit at `bd9d573efed1a602612649f04c05b0e6a4fed50d`: [corpus](https://github.com/SomeSunlight/context-canon/actions/runs/48575816520), [GUI](https://github.com/SomeSunlight/context-canon/actions/runs/48575816679), [tests](https://github.com/SomeSunlight/context-canon/actions/runs/48575816548) green.
 
-Current action: finish I4 focused freshness/invalidation qualification; then I5 native/external Issue and continuity authority. Git-portable checkpoint qualification green; production durable record integration remains required. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.
+Current I5 block — [Work, decisions and continuity](plans/issue-144-work-continuity.md):
+
+- [ ] Owner-local native Issue records and external provider links/observations; explicit lifecycle, readiness, dependencies, decisions and grouping, exact optimistic revisions, durable history and Git restoration. First bounded slice.
+- [ ] Actual GitHub/GitHub Local read adapter, independent external authority and explicit unknown/stale/conflict; actual provider and restricted workflow regression.
+- [ ] Current task/continuation brief, result and evidence, separate review and acceptance; scoped PLAN/STATE/History projections and native/external group integration.
+- [ ] Immutable source/excerpt/interpretation and learning/promotion, descriptive Process Guidance, GUI/API/CLI parity and real scoped search; focused I5 exit.
+
+Current action: implement first I5 authority slice. Git-portable checkpoint qualification green; production durable record integration remains required. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.
 
 ## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
 
