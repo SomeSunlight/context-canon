@@ -22,6 +22,7 @@ from contextcanon.typed_acceptance import STATE
 from contextcanon.config import upsert_git_source, upsert_local_mapping
 
 from tests.test_git_transport import PROVIDER_TEMPLATE, CONSUMER_TEMPLATE
+from tests.test_typed_workspace import source, edge
 
 
 class TypedExternalCandidateTests(unittest.TestCase):
@@ -47,6 +48,7 @@ class TypedExternalCandidateTests(unittest.TestCase):
         self.second = self.publish("2.0.0", "New candidate rule.")
         self.second_commit = self.git("rev-parse", "HEAD")
         self.source_id = self.first.metadata.id
+        self.paths = (".",)
 
     def git(self, *args):
         return subprocess.run(["git", "-C", str(self.provider), *args], check=True,
@@ -62,7 +64,7 @@ class TypedExternalCandidateTests(unittest.TestCase):
         self.git("commit", "-m", version + " " + statement)
         return compiled
 
-    def setup_consumer(self, transport="git", exact=True, configured=False):
+    def setup_consumer(self, transport="git", exact=True, configured=False, mixed=False):
         (self.consumer / ".git").mkdir()
         src = CONSUMER_TEMPLATE.format(locator=self.origin,
             version=self.first.metadata.version, normalized=self.first.normalized_digest,
@@ -71,6 +73,13 @@ class TypedExternalCandidateTests(unittest.TestCase):
             src = src.replace(' transport="git" ref="main" node-path="' + self.node_path + '"', "")
         elif exact:
             src = src.replace('ref="main"', 'ref="' + self.first_commit + '"')
+        if mixed:
+            local = self.consumer / "local"
+            local.mkdir()
+            (local / "CONTEXT.src.md").write_bytes(source("local", "Local", "L"))
+            write_outputs(Compiler(self.consumer).compile(local))
+            src += "\n" + edge("Local", "local", "local") + "\n"
+            self.paths = (".", "local")
         (self.consumer / "CONTEXT.src.md").write_bytes(src.encode())
         carrier = self.consumer / ".context/sources" / self.first.package_digest
         for relative, content in artifact_files(self.first).items():
@@ -89,7 +98,7 @@ class TypedExternalCandidateTests(unittest.TestCase):
 
     def open(self):
         return TypedWorkspace(self.consumer, self.control, LocalObjectStore(self.store),
-                              node_paths=(".",))
+                              node_paths=self.paths)
 
     def rev(self):
         return ObjectRef.of((self.consumer / NODE_FILE).read_bytes())
@@ -157,6 +166,46 @@ class TypedExternalCandidateTests(unittest.TestCase):
             self.review(api)
         self.assertEqual(self.second.package_digest,
                          self.open().build()[self.consumer].source_packages[0].package_digest)
+
+    def test_explicit_git_discovery_uses_existing_transport_and_seals_exact_head(self):
+        # Local transport fixture exercises actual Git clone, not network.
+        self.origin = self.provider.as_posix()
+        api = self.setup_consumer()
+        before = self.rev()
+        reviewed = api.review_discovered(".", self.source_id, expected=before)
+        self.assertEqual(self.second_commit, reviewed["provider"]["commit"])
+        self.assertEqual(self.second.package_digest, reviewed["candidate"]["package_digest"])
+        self.assertEqual(before, self.rev())
+        self.assertFalse((self.control / STATE).exists())
+        exact = api.review_discovered(".", self.source_id, expected=before,
+                                      discovery_ref=self.second_commit)
+        self.assertEqual(reviewed, exact)
+        self.provider.rename(self.base / "offline-provider")
+        self.accept(api, reviewed)
+        self.assertEqual(self.second_commit, self.open().build()[self.consumer].parsed.sources[0].transport_ref)
+
+    def test_configured_local_discovery(self):
+        api = self.setup_consumer(transport="local", configured=True)
+        with self.assertRaisesRegex(TypedNodeError, "Discovery ref"):
+            api.review_discovered(".", self.source_id, expected=self.rev(), discovery_ref="main")
+        self.assertEqual(self.review(api), api.review_discovered(".", self.source_id, expected=self.rev()))
+
+    def test_mixed_local_and_external_vector(self):
+        api = self.setup_consumer(mixed=True)
+        local = self.consumer / "local" / NODE_FILE
+        raw = local.read_bytes()
+        node = NodeAuthority.decode(raw)
+        updated = replace(node, metadata=replace(node.metadata, version="2"),
+                          rules=(replace(node.rules[0], statement="New local wording."),))
+        self.open().edit("local", expected=ObjectRef.of(raw), content=updated.encode())
+        reviewed = api.review_group(".", ("local",), expected=self.rev(),
+                                    external=((self.source_id, self.node),))
+        self.assertEqual(2, len(reviewed["candidates"]))
+        self.provider.rename(self.base / "offline-provider")
+        self.assertEqual(2, len(self.accept(api, reviewed)["bindings"]))
+        compiled = self.open().build()[self.consumer]
+        self.assertEqual({"New candidate rule.", "New local wording."},
+                         {r.statement for r in compiled.inherited_rules})
 
     def test_extra_committed_package_file_is_rejected(self):
         api = self.setup_consumer()
