@@ -923,6 +923,8 @@ def main(argv: list[str] | None = None) -> int:
     add_gui_parser(sub)
     from .library_cli import add_library_parser, handle_library_args
     add_library_parser(sub)
+    from .durable_cli import add_durable_parser, handle_durable_args
+    add_durable_parser(sub)
     version_parser = sub.add_parser("version", help="inspect the executable version and optionally check GitHub")
     version_sub = version_parser.add_subparsers(dest="version_command", required=True)
     version_check_parser = version_sub.add_parser("check", help="check installed commit against a GitHub branch (network; read-only)")
@@ -1417,6 +1419,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "durable":
+            return handle_durable_args(args)
         if args.command == "library":
             return handle_library_args(args)
         if args.command == "gui":

@@ -1,0 +1,404 @@
+"""Explicit Git-portable checkpoint for the isolated typed workspace.
+
+Authored YAML/Resources stay in the checkout. Immutable project-owned evidence
+is content-addressed, encoded as binary objects; a small manifest binds the
+exact observed authority and compiler result. The runtime cache is rebuildable.
+No staging, commits, remote transport, migration, adoption or automatic pruning.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict
+import json
+from pathlib import Path
+import re
+import tempfile
+import zlib
+
+from .snapshot_engine import LocalObjectStore, ObjectRef, Snapshot
+from .typed_nodes import TypedNodeError, NODE_FILE
+from .typed_workspace import (
+    TypedWorkspace, ConversionReceipt, ACTIVE, RECEIPT, LOCK, RESOURCE_PENDING,
+    _canonical, _kind, _read, _root, _write,
+)
+from .typed_acceptance import STATE, _fingerprint
+from .typed_resource_history import POINTER, _baseline
+from .snapshot_packages import PackageBinding, resolve_package
+
+SCHEMA = "contextcanon/durable-workspace/v1"
+DIRECTORY = ".context/durable"
+INDEX = "checkpoint.json"
+MAGIC = b"CCO1\0"
+ATTRIBUTES = b"objects/** -text -diff\ncheckpoint.json text eol=lf\n"
+RECORDS = re.compile(r"(edit|acceptance-abort|resource-move)-([0-9a-f]{64})\.json")
+# Deliberately explicit and bounded for the MVR. No inspection of arbitrary
+# file content for apparent references, and no copy of unreferenced cache bytes.
+MAX_OBJECT = 256 * 1024 * 1024
+MAX_TOTAL = 1024 * 1024 * 1024
+MAX_COUNT = 100000
+
+
+def _ref(value):
+    try:
+        result = ObjectRef(**value)
+    except (TypeError, ValueError) as exc:
+        raise TypedNodeError("Invalid durable object reference") from exc
+    if result.size > MAX_OBJECT:
+        raise TypedNodeError("Durable object exceeds MVR size bound")
+    return result
+
+
+def _json(data):
+    try:
+        result = json.loads(data)
+        if _canonical(result) != data:
+            raise ValueError("noncanonical JSON")
+        return result
+    except (ValueError, TypeError, UnicodeError) as exc:
+        raise TypedNodeError("Invalid durable record encoding") from exc
+
+
+def _record_kind(name):
+    if name == RECEIPT:
+        return "conversion"
+    if name == ACTIVE:
+        return "active"
+    if name == STATE:
+        return "state"
+    if name == POINTER:
+        return "pointer"
+    match = RECORDS.fullmatch(name)
+    if match:
+        return match[1]
+    raise TypedNodeError("Unknown control record; classify before checkpoint: " + name)
+
+
+def _children(kind, data):
+    """Follow actual sealed-byte fields only, not digest-shaped observations."""
+    if kind == "leaf":
+        return []
+    if kind == "snapshot":
+        return [(e.object, "leaf") for e in Snapshot.decode(data).entries]
+    if kind == "conversion":
+        receipt = ConversionReceipt.decode(data)
+        return ([(r, k) for e in receipt.nodes for r, k in
+                 ((e.original, "snapshot"), (e.authority, "leaf"), (e.projection, "leaf"))]
+                + [(r, k) for p in receipt.packages for r, k in
+                   ((p.revision, "snapshot"), (p.presentation, "leaf"))])
+    value = _json(data)
+    refs = []
+    def add(v, k):
+        if v is not None:
+            refs.append((_ref(v), k))
+    def schema(*allowed):
+        if value.get("schema") not in allowed:
+            raise TypedNodeError("Unsupported durable evidence schema for " + kind)
+    if kind == "active":
+        if set(value) != {"receipt"}:
+            raise TypedNodeError("Invalid activation marker")
+        add(value["receipt"], "conversion")
+    elif kind == "pointer":
+        add(value, "baseline")
+    elif kind == "state":
+        schema("contextcanon/acceptance-state/v1")
+        if value["pending"] is not None:
+            raise TypedNodeError("Recover pending acceptance before durable checkpoint")
+        add(value["head"], "decision")
+    elif kind == "decision":
+        schema("contextcanon/acceptance-decision/v1")
+        add(value["conversion"], "conversion")
+        add(value["prior"], "decision")
+        add(value["review"], "review")
+    elif kind == "review":
+        schema("contextcanon/acceptance-review/v1", "contextcanon/acceptance-review/v2")
+        add(value["conversion"], "conversion")
+        add(value["prior"], "decision")
+        add(value["before"], "leaf")
+        add(value["after"], "leaf")
+        for item in value.get("candidates", [value]):
+            add(item["snapshot"], "snapshot")
+            add(item["presentation"], "leaf")
+    elif kind == "baseline":
+        schema("contextcanon/resource-baseline/v1")
+        add(value["conversion"], "conversion")
+        for item in value["packages"].values():
+            add(item["snapshot"], "snapshot")
+    elif kind == "edit":
+        schema("contextcanon/edit-attempt/v1")
+        add(value["conversion"], "conversion")
+        add(value["previous"], "leaf")
+        add(value["replacement"], "leaf")
+    elif kind == "acceptance-abort":
+        schema("contextcanon/acceptance-abort/v1")
+        add(value["decision"], "decision")
+        add(value["restored"], "leaf")
+    elif kind == "resource-move":
+        schema("contextcanon/resource-move-outcome/v1")
+        add(value["review"], "move-review")
+    elif kind == "move-review":
+        schema("contextcanon/resource-move-review/v1", "contextcanon/resource-move-review/v2")
+        add(value["conversion"], "conversion")
+        add(value["acceptance_head"], "decision")
+        add(value["resource"], "leaf")
+        add(value.get("historical_baseline"), "baseline")
+        for item in value["observed"].values():
+            add(item["authority"], "leaf")
+        for item in value["changes"].values():
+            add(item["before"], "leaf")
+            add(item["after"], "leaf")
+    else:
+        raise TypedNodeError("Unknown durable evidence role")
+    return refs
+
+
+def _controls(workspace):
+    result = {}
+    for p in sorted(workspace.control.iterdir()):
+        if p.name == LOCK:
+            continue
+        if p.name == RESOURCE_PENDING:
+            raise TypedNodeError("Recover pending Resource move before durable checkpoint")
+        kind = _record_kind(p.name)
+        content = _read(p)
+        if content is None:
+            raise TypedNodeError("Control record disappeared")
+        ref = ObjectRef.of(content)
+        match = RECORDS.fullmatch(p.name)
+        if match and (match[2] != ref.sha256 or workspace.store.read(ref) != content):
+            raise TypedNodeError("Control evidence differs from sealed identity")
+        if kind == "conversion" and workspace.store.read(ref) != content:
+            raise TypedNodeError("Conversion receipt differs from sealed identity")
+        result[p.name] = content
+    if not {RECEIPT, ACTIVE, POINTER} <= result.keys():
+        raise TypedNodeError("Missing active durable control records")
+    return result
+
+
+def _closure(controls, read):
+    objects, seen = {}, set()
+    todo = [(ObjectRef.of(content), _record_kind(name)) for name, content in controls.items()]
+    direct = {ObjectRef.of(content): content for content in controls.values()}
+    total = 0
+    while todo:
+        ref, kind = todo.pop()
+        if (ref, kind) in seen:
+            continue
+        seen.add((ref, kind))
+        if ref not in objects:
+            if ref.size > MAX_OBJECT or len(objects) >= MAX_COUNT or total + ref.size > MAX_TOTAL:
+                raise TypedNodeError("Durable checkpoint exceeds MVR bounds")
+            content = direct[ref] if ref in direct else read(ref)
+            if ObjectRef.of(content) != ref:
+                raise TypedNodeError("Durable object content mismatch")
+            objects[ref] = content
+            total += ref.size
+        try:
+            todo.extend(_children(kind, objects[ref]))
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise TypedNodeError("Invalid durable evidence structure: " + kind) from exc
+    return objects
+
+
+def _directory(path):
+    if not _kind(path, directory=True):
+        path.mkdir()
+    if not _kind(path, directory=True):
+        raise TypedNodeError("Durable directory unavailable")
+    return path
+
+
+def _root_dir(repo, *, create=False):
+    base = _root(repo)
+    for part in DIRECTORY.split("/"):
+        base = base / part
+        if create:
+            _directory(base)
+        elif not _kind(base, directory=True):
+            raise TypedNodeError("No durable checkpoint directory")
+    return base
+
+
+def _object_path(root, ref, *, create=False):
+    for part in ("objects", ref.sha256[:2]):
+        root = root / part
+        if create:
+            _directory(root)
+        elif not _kind(root, directory=True):
+            raise TypedNodeError("Missing durable object directory")
+    return root / (ref.sha256[2:] + ".cco")
+
+
+def _unpack(data, ref):
+    if data is None or not data.startswith(MAGIC):
+        raise TypedNodeError("Missing or invalid durable object envelope")
+    try:
+        decoder = zlib.decompressobj()
+        content = decoder.decompress(data[len(MAGIC):], ref.size + 1)
+        if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail or ObjectRef.of(content) != ref:
+            raise ValueError("size, digest or envelope mismatch")
+        return content
+    except (ValueError, zlib.error) as exc:
+        raise TypedNodeError("Corrupt durable object: " + ref.sha256) from exc
+
+
+def _read_object(root, ref):
+    p = _object_path(root, ref)
+    if not _kind(p):
+        raise TypedNodeError("Missing durable object: " + ref.sha256)
+    # A compressed object may be slightly bigger than the uncompressed bytes.
+    if p.stat().st_size > ref.size + ref.size // 100 + 1024:
+        raise TypedNodeError("Excessive durable envelope size")
+    return _unpack(_read(p), ref)
+
+
+def _put_object(root, ref, content):
+    path = _object_path(root, ref, create=True)
+    before = _read(path)
+    if before is None:
+        _write(path, None, MAGIC + zlib.compress(content, level=9))
+    if _read_object(root, ref) != content:
+        raise TypedNodeError("Durable object collision")
+
+
+def _observe_locked(w):
+    receipt = w._receipt()
+    authorities, revisions, registry = w._active_inputs(receipt)
+    compiled = w._compile(authorities, registry)
+    # Baseline packages and original legacy source must remain recoverable,
+    # even if not consulted during ordinary build.
+    _, entries = _baseline(w, receipt)
+    for item in entries.values():
+        resolve_package(w.store, _ref(item["snapshot"]), PackageBinding(**item["binding"]))
+    return _fingerprint(w, compiled, revisions)
+
+
+def checkpoint(w, *, expected=None):
+    """Explicit project-owned checkpoint; current Node authority stays in Git YAML.
+
+    An existing index requires exact optimistic revision. Publish objects first,
+    index last. Unreferenced objects are never automatically pruned.
+    """
+    with w._locked():
+        observed = _observe_locked(w)
+        controls = _controls(w)
+        objects = _closure(controls, w.store.read)
+        if _observe_locked(w) != observed or _controls(w) != controls:
+            raise TypedNodeError("Workspace changed during durable checkpoint")
+        root = _root_dir(w.repo, create=True)
+        index = root / INDEX
+        before = _read(index)
+        if (ObjectRef.of(before) if before is not None else None) != expected:
+            raise TypedNodeError("Stale durable checkpoint; inspect exact index before replacing")
+        attrs = _read(root / ".gitattributes")
+        if attrs not in (None, ATTRIBUTES):
+            raise TypedNodeError("Unmanaged durable Git attributes; inspect explicitly")
+        if before is None and any(p.name not in {".gitattributes", "objects"} for p in root.iterdir()):
+            raise TypedNodeError("Unmanaged files in durable checkpoint directory")
+        _write(root / ".gitattributes", attrs, ATTRIBUTES)
+        for ref, content in sorted(objects.items(), key=lambda item: item[0].sha256):
+            _put_object(root, ref, content)
+        payload = _canonical({"schema": SCHEMA, "observed": observed,
+                              "controls": {n: asdict(ObjectRef.of(b)) for n, b in controls.items()},
+                              "objects": [asdict(r) for r in sorted(objects, key=lambda r: r.sha256)]})
+        # Check inputs again before committing the index. External editors do
+        # not participate in this advisory lock; no multi-file atomicity claim.
+        if _observe_locked(w) != observed or _controls(w) != controls:
+            raise TypedNodeError("Workspace changed before durable checkpoint publication")
+        _write(index, before, payload)
+        return {"status": "checkpointed", "path": DIRECTORY + "/" + INDEX,
+                "revision": asdict(ObjectRef.of(payload)), "objects": len(objects),
+                "payload_bytes": sum(r.size for r in objects),
+                "envelope_bytes": sum(_object_path(root, r).stat().st_size for r in objects)}
+
+
+def _load_checkpoint(repo):
+    root = _root_dir(repo)
+    index = root / INDEX
+    if not _kind(index) or index.stat().st_size > 32 * 1024 * 1024:
+        raise TypedNodeError("Missing or excessive durable index")
+    data = _read(index)
+    if data is None or len(data) > 32 * 1024 * 1024:
+        raise TypedNodeError("Missing or excessive durable index")
+    value = _json(data)
+    if (not isinstance(value, dict) or set(value) != {"schema", "observed", "controls", "objects"}
+            or value["schema"] != SCHEMA or not isinstance(value["observed"], dict)
+            or not isinstance(value["controls"], dict) or not isinstance(value["objects"], list)):
+        raise TypedNodeError("Unsupported durable index")
+    refs = [_ref(r) for r in value["objects"]]
+    if (len(refs) > MAX_COUNT or [r.sha256 for r in refs] != sorted({r.sha256 for r in refs})
+            or sum(r.size for r in refs) > MAX_TOTAL):
+        raise TypedNodeError("Invalid or excessive durable object index")
+    known = set(refs)
+    def read(ref):
+        if ref not in known:
+            raise TypedNodeError("Durable reference missing from index")
+        return _read_object(root, ref)
+    controls = {}
+    for name, item in value["controls"].items():
+        _record_kind(name)
+        ref = _ref(item)
+        if RECORDS.fullmatch(name) and RECORDS.fullmatch(name)[2] != ref.sha256:
+            raise TypedNodeError("Durable control filename differs from evidence identity")
+        controls[name] = read(ref)
+    if not {RECEIPT, ACTIVE, POINTER} <= controls.keys():
+        raise TypedNodeError("Missing required durable control records")
+    objects = _closure(controls, read)
+    if set(objects) != known:
+        raise TypedNodeError("Durable checkpoint object closure differs from manifest")
+    receipt = ConversionReceipt.decode(controls[RECEIPT])
+    if (set(value["observed"]) != {e.path for e in receipt.nodes}
+            or any(not isinstance(v, dict) or set(v) != {"authority", "binding"}
+                   for v in value["observed"].values())):
+        raise TypedNodeError("Durable checkpoint scope differs from conversion")
+    return data, value, controls, objects, receipt
+
+
+def restore_checkpoint(repo, destination):
+    """Rebuild an absent external runtime directory from the exact checkout.
+
+    Preflight all evidence and compile in an isolated sibling staging directory.
+    No checkout writes or implicit mode switch. Commit the recovered runtime
+    directory only after validation; refuse existing destination.
+    """
+    repo = _root(repo)
+    destination = Path(destination).absolute()
+    parent = _root(destination.parent)
+    destination = parent / destination.name
+    if destination.is_relative_to(repo) or repo.is_relative_to(destination) or destination.exists() or destination.is_symlink():
+        raise TypedNodeError("Restore requires an absent external runtime directory")
+    data, value, controls, objects, receipt = _load_checkpoint(repo)
+    # Reject a different Git branch/worktree before creating runtime files.
+    for entry in receipt.nodes:
+        path = repo
+        for part in Path(entry.path).parts:
+            path = path / part
+            if not _kind(path, directory=True):
+                raise TypedNodeError("Missing authorized durable Node")
+        raw = _read(path / NODE_FILE)
+        if raw is None or ObjectRef.of(raw) != _ref(value["observed"][entry.path]["authority"]):
+            raise TypedNodeError("Checkout authority differs from durable checkpoint: " + entry.path)
+    with tempfile.TemporaryDirectory(prefix="cc-durable-", dir=parent) as temp:
+        staged = Path(temp) / "runtime"
+        staged.mkdir()
+        control, store = staged / "control", staged / "store"
+        control.mkdir()
+        store.mkdir()
+        local = LocalObjectStore(store)
+        for ref, content in objects.items():
+            if local.put(content) != ref:
+                raise TypedNodeError("Runtime object restoration mismatch")
+        for name, content in controls.items():
+            _write(control / name, None, content)
+        workspace = TypedWorkspace(repo, control, local, node_paths=[e.path for e in receipt.nodes])
+        with workspace._locked():
+            if _observe_locked(workspace) != value["observed"]:
+                raise TypedNodeError("Checkout Resources or compiled result differ from durable checkpoint")
+            if _controls(workspace) != controls:
+                raise TypedNodeError("Restored control records differ")
+        if _read(_root_dir(repo) / INDEX) != data:
+            raise TypedNodeError("Durable index changed during restore")
+        if destination.exists() or destination.is_symlink():
+            raise TypedNodeError("Restore destination appeared; no overwrite")
+        staged.rename(destination)
+    return {"status": "restored", "control": str(destination / "control"),
+            "store": str(destination / "store"), "node_paths": [e.path for e in receipt.nodes],
+            "revision": asdict(ObjectRef.of(data))}
