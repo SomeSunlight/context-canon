@@ -925,6 +925,8 @@ def main(argv: list[str] | None = None) -> int:
     add_library_parser(sub)
     from .durable_cli import add_durable_parser, handle_durable_args
     add_durable_parser(sub)
+    from .reconciliation_cli import add_reconciliation_parser, handle_reconciliation_args
+    add_reconciliation_parser(sub)
     version_parser = sub.add_parser("version", help="inspect the executable version and optionally check GitHub")
     version_sub = version_parser.add_subparsers(dest="version_command", required=True)
     version_check_parser = version_sub.add_parser("check", help="check installed commit against a GitHub branch (network; read-only)")
@@ -1419,6 +1421,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "reconcile":
+            return handle_reconciliation_args(args)
         if args.command == "durable":
             return handle_durable_args(args)
         if args.command == "library":

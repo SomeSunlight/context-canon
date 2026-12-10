@@ -20,6 +20,7 @@ from contextcanon.typed_workspace import TypedWorkspace
 from contextcanon.versioning import minimum_patch_bump
 from contextcanon.context_graph import context_id, observe_workspace
 from contextcanon.application_api import ApplicationObservation
+from contextcanon.reconciliation import reconcile
 
 from scripts.mvr_corpus import checkout_raw, git, verify
 from scripts.mvr_corpus_ci import REGISTRY
@@ -60,6 +61,13 @@ def prove(corpus, case, root):
     api = DomainCommands(w)
     api.set_version(PROVIDER, expected=ObjectRef.of(raw), version=new_version)
     available = w.build()
+    observation = reconcile({"candidate-fixture": w})
+    finding = next(row for row in observation["imports"] if row["consumer"]["path"] == CONSUMER
+                   and row["provider_id"] == available[provider].metadata.id)
+    assert finding["state"] == "review-required" and not finding["version_conflict"]
+    assert any(change["kind"] == "rule" and change["id"] == RULE for change in finding["changes"])
+    assert finding["implementation"] == "not-assessed"
+    assert reconcile({"candidate-fixture": w}) == observation
     for p in before:
         if p != provider:
             assert artifact_files(before[p]) == artifact_files(available[p]), "Provider edit silently propagated"
@@ -81,6 +89,10 @@ def prove(corpus, case, root):
     assert decision["status"] == "accepted"
     fresh = open_workspace()
     after = fresh.build()
+    observed_after = reconcile({"candidate-fixture": fresh})
+    accepted_row = next(row for row in observed_after["imports"] if row["consumer"]["path"] == CONSUMER
+                        and row["provider_id"] == after[provider].metadata.id)
+    assert accepted_row["state"] == "exact" and accepted_row["implementation"] == "not-assessed"
     assert any(r.id == RULE for r in after[consumer].inherited_rules)
     topic = next(t for t in after[consumer].inherited_topics if t.id == TOPIC)
     target = next(t for t in topic.targets if t.resource_id == RESOURCE)
