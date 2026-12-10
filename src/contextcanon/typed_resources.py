@@ -20,6 +20,7 @@ from .typed_workspace import (
 )
 
 SCHEMA = "contextcanon/resource-move-review/v1"
+HISTORICAL_SCHEMA = "contextcanon/resource-move-review/v2"
 PENDING = "contextcanon/resource-move-pending/v1"
 RESERVED = {NODE_FILE.casefold(), LEGACY.casefold(), "context.md",
             "agents.md", ".goosehints", ".contextcanon.yaml", ".contextcanon.yml"}
@@ -124,15 +125,25 @@ def _preview(w, registry, authorities, revisions, source, destination, content):
                         for p in sorted(replacements)}}
 
 
-def review_move(w, old, new, *, expected):
-    """Seal a review before any move. Can also be used after an external rename."""
+def review_move(w, old, new, *, expected, historical=False):
+    """Seal a review before moving, or reconstruct from exact historical evidence."""
     with w._locked():
         receipt = w._receipt()
         authorities, revisions, registry = w._active_inputs(receipt)
         source, destination = _paths(w, old, new)
-        content = _read(source)
-        if content is None or ObjectRef.of(content) != expected or _read(destination) is not None:
-            raise TypedNodeError("Resource move source revision or destination precondition failed")
+        left, right = _read(source), _read(destination)
+        baseline = None
+        if historical:
+            from .typed_resource_history import historical as prior_resource
+            baseline, content, deps = prior_resource(w, receipt, authorities, old)
+            if (left is not None or right != content or ObjectRef.of(content) != expected):
+                raise TypedNodeError("Historical Resource candidate does not match exact prior bytes")
+            if _live_dependencies(w.repo, destination) != deps:
+                raise TypedNodeError("Historical Resource candidate changes prior Markdown closure")
+        else:
+            content = left
+            if content is None or ObjectRef.of(content) != expected or right is not None:
+                raise TypedNodeError("Resource move source revision or destination precondition failed")
         for p in authorities:
             raw = _read(p / NODE_FILE)
             if raw is None or ObjectRef.of(raw) != revisions[p]:
@@ -142,19 +153,28 @@ def review_move(w, old, new, *, expected):
                 "acceptance_head": _state(w)[1]["head"], "old": old, "new": new,
                 "resource": asdict(w.store.put(content)),
                 "inbound_markdown_links": list(_inbound_markdown_links(w.repo, source))}
+        if baseline is not None:
+            data.update(schema=HISTORICAL_SCHEMA, historical_baseline=asdict(baseline))
         data.update(_preview(w, registry, authorities, revisions, source, destination, content))
-        if (w._load(receipt)[1] != revisions or _read(source) != content
-                or _read(destination) is not None):
+        if (w._load(receipt)[1] != revisions or _read(source) != left
+                or _read(destination) != right):
             raise TypedNodeError("Resource or authority changed during review")
         ref = w.store.put(_canonical(data))
         return {"status": "reviewed-not-moved", "review": asdict(ref), **data}
 
 
 def _load_review(w, ref):
-    return _decode(w.store.read(ref), (
-        "conversion", "acceptance_head", "old", "new", "resource",
-        "inbound_markdown_links", "observed", "preview", "changes", "identities", "effects",
-    ), SCHEMA)
+    content = w.store.read(ref)
+    import json
+    try:
+        schema = json.loads(content)["schema"]
+    except (ValueError, TypeError, KeyError) as exc:
+        raise TypedNodeError("Invalid Resource move review") from exc
+    keys = ("conversion", "acceptance_head", "old", "new", "resource",
+            "inbound_markdown_links", "observed", "preview", "changes", "identities", "effects")
+    if schema == HISTORICAL_SCHEMA:
+        return _decode(content, (*keys, "historical_baseline"), HISTORICAL_SCHEMA)
+    return _decode(content, keys, SCHEMA)
 
 
 def _review_inputs(w, receipt, review, *, pending):
@@ -193,6 +213,12 @@ def _review_inputs(w, receipt, review, *, pending):
         node = NodeAuthority.decode(before)
         w._check_edit(approved[rel], node)
         authorities[root], revisions[root] = node, rev
+    if review["schema"] == HISTORICAL_SCHEMA:
+        from .typed_resource_history import historical as prior_resource
+        _, prior, deps = prior_resource(w, receipt, authorities, review["old"],
+                                         ref=_ref(review["historical_baseline"]))
+        if prior != content or _live_dependencies(w.repo, destination, root_content=content) != deps:
+            raise TypedNodeError("Historical Resource evidence or closure changed")
     computed = _preview(w, registry, authorities, revisions, source, destination, content)
     if any(_canonical(computed[k]) != _canonical(review[k]) for k in computed):
         raise TypedNodeError("Resource move reviewed effect changed; preserve evidence")
@@ -261,6 +287,8 @@ def apply_move(w, review_ref, *, reconcile=False):
         receipt = w._receipt()
         accepted_state(w, receipt)
         review = _load_review(w, review_ref)
+        if review["schema"] == HISTORICAL_SCHEMA and not reconcile:
+            raise TypedNodeError("Select explicit reconciliation for a historical Resource review")
         _, _, content, left, right, _, _ = _review_inputs(w, receipt, review, pending=False)
         if (left, right) != ((None, content) if reconcile else (content, None)):
             raise TypedNodeError("Resource move precondition differs; select explicit move or reconciliation")
