@@ -78,9 +78,17 @@ class DomainCommands:
         return {"status": "registered", "added": added,
                 "edit": self._write(path, expected, updated)}
 
-    def review_resource_move(self, old, new, *, expected):
+    def checkpoint_resources(self):
+        from .typed_resource_history import checkpoint
+        return checkpoint(self.workspace)
+
+    def resource_status(self):
+        from .typed_resource_history import status
+        return status(self.workspace)
+
+    def review_resource_move(self, old, new, *, expected, historical=False):
         from .typed_resources import review_move
-        return review_move(self.workspace, old, new, expected=expected)
+        return review_move(self.workspace, old, new, expected=expected, historical=historical)
 
     def apply_resource_move(self, review, *, reconcile=False):
         from .typed_resources import apply_move
