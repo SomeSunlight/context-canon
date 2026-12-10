@@ -26,8 +26,9 @@ def _mapping(pairs):
 def load_workspaces(manifest: Path):
     """The user explicitly authorizes the roots in this manifest.
 
-    Only already-activated isolated typed workspaces are supported at I2.
-    No inferred discovery, network access, activation or migration.
+    Only explicitly authorized isolated workspaces are constructed here.
+    Query/build require activation; lifecycle operations are separate explicit
+    CLI commands. No inferred discovery, network or automatic migration.
     """
     manifest = manifest.resolve(strict=True)
     raw = json.loads(manifest.read_text(encoding="utf-8"), object_pairs_hook=_mapping)
