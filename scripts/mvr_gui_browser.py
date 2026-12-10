@@ -355,7 +355,14 @@ def smoke(url, output):
         reader.press("Control+a")
         all_selected = reader.evaluate("(e) => ({start:e.selectionStart,end:e.selectionEnd,length:e.value.length})")
         assert all_selected == {"start": 0, "end": all_selected["length"], "length": all_selected["length"]} and all_selected["length"] > 0, all_selected
-        reader.evaluate("(e) => { e.scrollTop = 0; e.scrollLeft = 0; }")
+        # Reopen the exact same retained revision for an independent mouse
+        # test; a subsequent double-click on an existing full selection can
+        # preserve that selection rather than start a new one in Chromium.
+        page.get_by_role("button",name="Close reader",exact=True).click()
+        reader.wait_for(state="detached")
+        page.get_by_role("button",name="Read exact source",exact=True).click(timeout=60000)
+        reader.wait_for(timeout=60000)
+        assert reader.input_value() == source_text
         # Compute a point inside the first word using the actual rendered font.
         point = reader.evaluate("""e => {
             const s = getComputedStyle(e);
