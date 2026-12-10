@@ -1,0 +1,89 @@
+name: MVR Light GUI
+
+on:
+  pull_request:
+    paths:
+      - 'gui/**'
+      - 'src/contextcanon/gui_*.py'
+      - 'src/contextcanon/application_api.py'
+      - 'src/contextcanon/context_graph.py'
+      - 'src/contextcanon/graph_cli.py'
+      - 'tests/test_gui_server.py'
+      - 'scripts/mvr_gui_*.py'
+      - 'pyproject.toml'
+      - '.github/workflows/issue-144-mvr-gui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mvr-gui-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e ".[gui]" httpx==0.28.1
+      - run: python -m unittest tests.test_gui_server -v
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build production React/Ant Design assets
+        working-directory: gui
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+      - run: python -m pip install -e ".[gui]" playwright==1.52.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Acquire immutable public corpus
+        run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus" --capture-only
+      - name: Prepare actual isolated typed workspaces
+        run: python -m scripts.mvr_gui_fixture "$RUNNER_TEMP/mvr-corpus" "$RUNNER_TEMP/mvr-gui"
+      - name: Launch actual GUI and exercise Chromium
+        shell: bash
+        run: |
+          python -m contextcanon gui --manifest "$RUNNER_TEMP/mvr-gui/loaded.json" --assets gui/dist > "$RUNNER_TEMP/gui.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            url=$(sed -n 's/^Open ContextCanon in your browser: //p' "$RUNNER_TEMP/gui.log" | tail -1)
+            if [ -n "$url" ] && curl -fsS http://127.0.0.1:8765/ >/dev/null 2>&1; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then sed -E 's/#session=[^ ]+/#session=REDACTED/g' "$RUNNER_TEMP/gui.log"; exit 1; fi
+            sleep 1
+          done
+          test -n "$url"
+          python -m scripts.mvr_gui_browser "$url" "$RUNNER_TEMP/gui-screens"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: light-gui-public-corpus-screenshots
+          path: ${{ runner.temp }}/gui-screens
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: light-gui-built-assets
+          path: gui/dist

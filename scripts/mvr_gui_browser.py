@@ -1,0 +1,61 @@
+"""Real Chromium smoke against the HTTP API and pinned corpus, not mock data."""
+import json
+from pathlib import Path
+import sys
+import time
+
+from playwright.sync_api import sync_playwright
+
+
+def smoke(url, output):
+    output.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        page = browser.new_page(viewport={"width":1440,"height":1000}, device_scale_factor=1)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(url)
+        page.get_by_role("heading",name="Library",exact=True).wait_for(timeout=60000)
+        page.get_by_text("offline-example",exact=True).wait_for()
+        assert page.locator(".library-node").count() == 25
+        page.screenshot(path=str(output/"01-library.png"),full_page=True)
+        # Use real fixture identity/label, not a synthetic mock.
+        button = page.locator(".workspace").filter(has=page.get_by_text("llama-dispatcher",exact=True)).locator(".library-node").first
+        button.click()
+        page.get_by_role("main",name="Object document").wait_for()
+        page.get_by_text("Effective inherited knowledge",exact=False).count()
+        page.locator(".ant-tree-treenode").first.wait_for()
+        page.screenshot(path=str(output/"02-context.png"))
+        # Select an actual Rule through the tree, then inspect Why and exact identity.
+        rule = page.locator(".tree-item").filter(has_text="§").first
+        rule.wait_for()
+        rule.click()
+        page.get_by_role("heading",name="Rule",exact=True).wait_for()
+        page.get_by_role("heading",name="Why",exact=True).wait_for()
+        page.screenshot(path=str(output/"03-rule.png"))
+        old_url = page.url
+        page.go_back()
+        page.get_by_role("main",name="Object document").wait_for()
+        page.go_forward()
+        page.get_by_role("heading",name="Rule",exact=True).wait_for()
+        assert page.url == old_url
+        # All loaded scope and search over real repeated logical identities.
+        page.get_by_text("All loaded Contexts",exact=True).click()
+        search = page.get_by_role("textbox",name="Search observed objects")
+        search.fill("Development Workflow")
+        search.press("Enter")
+        page.locator(".result-row").first.wait_for()
+        page.screenshot(path=str(output/"04-cross-context-search.png"))
+        search.fill("")
+        page.get_by_label("View",exact=True).click()
+        page.get_by_text("Raw Edges",exact=True).last.click()
+        page.locator(".edge-row").first.wait_for()
+        page.screenshot(path=str(output/"05-raw-edges.png"))
+        assert not errors, errors
+        print(f"Chromium real-corpus Library (25 Nodes), current/all, rule detail, browser history, search and raw edges verified in {time.monotonic()-start:.2f}s",flush=True)
+        browser.close()
+
+
+if __name__ == "__main__":
+    smoke(sys.argv[1], Path(sys.argv[2]))
