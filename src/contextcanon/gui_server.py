@@ -92,6 +92,8 @@ class Session:
                 raise HTTPException(409, "Observation changed. Refresh Library and select exact revision again.")
             app = self.app
             loaded = frozenset(query.loaded)
+            if not loaded <= {c.scope for c in app.coverage}:
+                raise GraphError("Query scope exceeds authorized observation")
             if query.current is not None:
                 scope = app.current_context(query.current)
                 if not scope.loaded <= loaded:
