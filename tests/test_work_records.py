@@ -135,3 +135,15 @@ class WorkRecordTests(unittest.TestCase):
                 "--project-owned","--actor","fixture","--rationale","Observed response",
                 "--expected-sha256",rev["sha256"],"--expected-size",str(rev["size"])]))
         self.assertEqual(obs,work.observe(self.w)["issues"][0]["observation"])
+
+    def test_actual_issue156_public_projection(self):
+        from contextcanon.issue_provider import normalize
+        raw=(Path(__file__).parent/"fixtures/issue156-observation.json").read_bytes()
+        authority={"kind":"github","host":"github.com","repository":"SomeSunlight/context-canon","number":156}
+        observed=normalize(authority,raw)
+        self.assertEqual("closed",observed["state"])
+        self.assertIn("Self-host ContextCanon",observed["title"])
+        self.apply({"op":"link-external","spec":self.spec("GH156"),"provider":authority})
+        view=self.apply({"op":"observe-external","id":"GH156","observation":observed},evidence=raw)
+        self.assertEqual("unknown",self.row(view,"GH156")["provider_freshness"])
+        self.assertIsNone(self.row(view,"GH156")["status"])

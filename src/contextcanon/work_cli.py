@@ -18,6 +18,10 @@ def add_work_parser(sub):
     commands = p.add_subparsers(dest="work_command", required=True)
     for name in ("state", "plan", "history"):
         commands.add_parser(name)
+    brief = commands.add_parser("brief", help="fresh portable task/continuation observation")
+    brief.add_argument("id")
+    brief.add_argument("--input", action="append", default=[], help="explicit repo-relative file; repeatable, no directory scan")
+    brief.add_argument("--routes", type=Path)
     cmd = commands.add_parser("apply")
     cmd.add_argument("--project-owned", action="store_true", required=True)
     cmd.add_argument("--expected-sha256")
@@ -42,7 +46,7 @@ def add_work_parser(sub):
 def handle_work_args(args):
     try:
         print("Observing explicitly authorized work records...", file=sys.stderr, flush=True)
-        workspaces, _, _ = load_workspaces(args.manifest)
+        workspaces, unavailable, _ = load_workspaces(args.manifest)
         if args.scope not in workspaces:
             raise TypedNodeError("Scope is not an authorized local workspace")
         w = workspaces[args.scope]
@@ -55,6 +59,10 @@ def handle_work_args(args):
                 raise TypedNodeError("External observation evidence too large")
             result = work_records.apply(w, command, expected=expected, actor=args.actor, rationale=args.rationale,
                                         evidence=args.evidence.read_bytes() if args.evidence is not None else None)
+        elif args.work_command == "brief":
+            from . import task_brief, work_status
+            result = task_brief.brief(workspaces, args.scope, args.id, inputs=args.input,
+                                      unavailable=unavailable, routes=work_status.load_routes(args.routes))
         elif args.work_command == "external-read":
             from .issue_provider import fetch, normalize, MAX_RESPONSE
             current = work_records.observe(w)
@@ -86,7 +94,7 @@ def handle_work_args(args):
         else:
             result = work_records.observe(w)
         output = (json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
-                  if args.format == "json" else work_records.render(result, args.work_command))
+                  if args.format == "json" else task_brief.render(result) if args.work_command == "brief" else work_records.render(result, args.work_command))
         if hasattr(sys.stdout, "buffer"):
             sys.stdout.buffer.write(output.encode("utf-8"))
             sys.stdout.buffer.flush()
