@@ -191,12 +191,12 @@ class ApplicationObservation:
             raise GraphError("Exact document bytes are not observed")
         return content
 
-    def links(self, scope: QueryScope, address: str):
+    def links(self, scope: QueryScope, address: str, *, kinds=None):
         """Direct observed relationships, including explicit scope boundaries."""
         result = self.detail(scope, address)
         view = self._view(scope)
         rows = []
-        for edge in view.edges(incident=True):
+        for edge in view.edges(incident=True, kinds=kinds):
             if edge.source.address != address:
                 continue
             target = self._graph.select(Selection(scope.loaded)).lookup(edge.target.address)

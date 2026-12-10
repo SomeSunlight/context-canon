@@ -38,21 +38,6 @@ def smoke(url, output):
         page.locator(".exact-content .markdown").wait_for()
         page.screenshot(path=str(output/"06-official-context.png"))
         page.get_by_text("Official Context · exact observed package",exact=True).click()
-        topic = page.locator(".tree-item:visible").filter(has_text="◈").first
-        if topic.count():
-            topic.click()
-            page.get_by_role("heading",name="Targets",exact=True).wait_for()
-            page.locator(".direct-links .document-link").first.wait_for()
-            page.screenshot(path=str(output/"07-topic.png"))
-            # A real resource target is selected if present in this Topic.
-            resources = page.locator(".direct-links .document-link").filter(has_text=".md")
-            if resources.count():
-                resources.first.click()
-                page.get_by_role("button",name="Download original",exact=True).wait_for()
-                page.screenshot(path=str(output/"08-resource.png"))
-                page.go_back()
-            page.go_back()
-            page.get_by_role("main",name="Object document").wait_for()
         # Select an actual Rule through the tree, then inspect Why and exact identity.
         rule = page.locator(".tree-item:visible").filter(has_text="§").first
         rule.wait_for()
@@ -78,6 +63,30 @@ def smoke(url, output):
         page.locator(".ant-select-item-option-content:visible").filter(has_text="Raw Edges").click()
         page.locator(".edge-row").first.wait_for()
         page.screenshot(path=str(output/"05-raw-edges.png"))
+        # Navigate an actual unpublished #158 Topic; do not rely on a
+        # conditional "if present" assertion. The accepted baseline remains separate.
+        page.get_by_role("button",name="Library",exact=True).click()
+        candidate = page.locator(".workspace").filter(has=page.get_by_text("operator-progress-candidate",exact=True))
+        candidate.get_by_role("button").filter(has_text="Development Workflow").click()
+        search = page.get_by_placeholder("Search text or ID")
+        search.fill("CCW-TOPIC-OPERATOR-PROGRESS")
+        search.press("Enter")
+        page.locator(".result-row").filter(has_text="Progress feedback for long-running operations").first.click()
+        page.get_by_role("heading",name="Targets",exact=True).wait_for()
+        link = page.get_by_role("button",name="operator-progress.md",exact=True)
+        link.wait_for()
+        page.screenshot(path=str(output/"07-topic.png"))
+        topic_url = page.url
+        link.click()
+        page.get_by_role("button",name="Download original",exact=True).wait_for()
+        page.locator(".exact-content .markdown").wait_for()
+        page.screenshot(path=str(output/"08-resource.png"))
+        with page.expect_download() as event:
+            page.get_by_role("button",name="Download original",exact=True).click()
+        assert event.value.suggested_filename == "operator-progress.md"
+        page.go_back()
+        page.get_by_role("heading",name="Targets",exact=True).wait_for()
+        assert page.url == topic_url
         assert not errors, errors
         print(f"Chromium real-corpus Library (25 Nodes), current/all, rule detail, browser history, search and raw edges verified in {time.monotonic()-start:.2f}s",flush=True)
         browser.close()

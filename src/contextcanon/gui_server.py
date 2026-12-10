@@ -116,7 +116,7 @@ class Session:
             elif op == "document":
                 result = app.document(scope, query.address)
             elif op == "links":
-                result = app.links(scope, query.address)
+                result = app.links(scope, query.address, kinds=kinds)
             elif op == "download":
                 # Always attachment/octet-stream, never execute untrusted HTML.
                 content = app.document_bytes(scope, query.address)

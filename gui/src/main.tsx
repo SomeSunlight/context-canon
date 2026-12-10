@@ -175,7 +175,7 @@ function ExactContent({spec, isContext}: {spec:Query;isContext:boolean}) {
 }
 function DirectLinks({spec, open, topic}: {spec:Query;open:(n:Node)=>void;topic:boolean}) {
   const [offset,setOffset]=useState(0);
-  const state=useQuery({...spec,operation:"links",offset,limit:100});
+  const state=useQuery({...spec,operation:"links",kinds:topic?["requires","optional"]:["parent","reference"],offset,limit:100});
   const rows=(state.data?.links??[]).filter(l=>topic?["requires","optional"].includes(l.edge.kind):["parent","reference"].includes(l.edge.kind));
   if(state.error)return <Alert type="warning" message={state.error}/>;
   if(!state.data)return <Spin size="small"/>;
@@ -270,12 +270,15 @@ function App() {
   };
   useEffect(()=>{void refresh();},[]);
   const contexts=useMemo(()=>library?.nodes??[],[library]);
-  const selectedContext=contexts.find(n=>n.address===current);
+  const routeDetail=useQuery(address&&library?{observation:library.observation,loaded:loaded.slice().sort(),operation:"detail",address}:null);
+  const routeNode=routeDetail.data?.node;
+  const routeOwner=routeNode?.role==="current"?routeNode.address:routeNode?.owner_occurrence;
+  const selectedContext=contexts.find(n=>n.address===(routeOwner??current));
   const currentAllowed=scope==="current"&&!!selectedContext&&loaded.includes(selectedContext.scope);
   // A stale selection must not silently broaden the current scope.
   const blocked=scope==="current"&&!currentAllowed;
   const common=library&&!blocked?{observation:library.observation,loaded:loaded.slice().sort(),
-    ...(currentAllowed?{current}:{} )}:null;
+    ...(currentAllowed?{current:selectedContext!.address}:{} )}:null;
   const browse=useQuery(address&&common?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
     ...(term?{text:term}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
   const detail=useQuery(address&&common?{...common,operation:"detail",address}:null);
@@ -290,8 +293,8 @@ function App() {
   // Browser history may bring back an exact Context address; resolve only
   // against the current library, never substitute a newer revision.
   useEffect(()=>{
-    if(address&&contexts.some(n=>n.address===address))setCurrent(address);
-  },[address,contexts]);
+    if(routeOwner&&contexts.some(n=>n.address===routeOwner))setCurrent(routeOwner);
+  },[routeOwner,contexts]);
   function resetPage(){setOffset(0);}
   return <div className="app">
     <header className="toolbar">
@@ -327,7 +330,7 @@ function App() {
                 options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed"]:["context","rule","topic","resource","resource-path","exception"]).map(v=>({value:v,label:v}))}/></div>
             {browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
               term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
-              tree.length?<Tree key={library.observation+scope+current+offset} treeData={tree} defaultExpandedKeys={tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")).map(g=>g.key)])}
+              tree.length?<Tree key={library.observation+scope+selectedContext?.address+offset} treeData={tree} defaultExpandedKeys={tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")).map(g=>g.key)])}
                 selectedKeys={[address]} onSelect={keys=>{const n=foundNodes.find(x=>x.address===keys[0]);if(n)open(n);else if(typeof keys[0]==="string"&&keys[0].startsWith("occ:"))route(keys[0]);}}/>:<Empty description="No observed objects"/>}
             {browse.data?.page&&<div className="pagination"><Button size="small" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-pageSize))}>Previous</Button>
               <span>{offset+1}–{offset+(browse.data.nodes??browse.data.edges??[]).length}</span>
