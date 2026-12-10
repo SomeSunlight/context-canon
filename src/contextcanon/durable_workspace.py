@@ -58,6 +58,8 @@ def _json(data):
 
 
 def _record_kind(name):
+    if name == "task-records.json":
+        return "task-records"
     if name == "work-records.json":
         return "work-records"
     if name == "import-findings.json":
@@ -80,6 +82,10 @@ def _record_kind(name):
 
 def _children(kind, data):
     """Follow actual sealed-byte fields only, not digest-shaped observations."""
+    if kind in ("task-records", "task-brief", "task-result"):
+        from . import task_records
+        return {"task-records":task_records.retained_refs,"task-brief":task_records.brief_refs,
+                "task-result":task_records.result_refs}[kind](data)
     if kind == "work-records":
         from .work_records import retained_refs
         return retained_refs(data)
@@ -288,6 +294,8 @@ def _observe_locked(w):
     from .work_records import _load as load_work, _validate_links
     _, _, issues, _ = load_work(w, receipt)
     _validate_links(w, receipt, issues)
+    from .task_records import _load as load_tasks
+    load_tasks(w, receipt)
     _, entries = _baseline(w, receipt)
     for item in entries.values():
         resolve_package(w.store, _ref(item["snapshot"]), PackageBinding(**item["binding"]))

@@ -1,0 +1,69 @@
+"""Exact optional task attempts, result evidence, review and restore."""
+from dataclasses import asdict
+from pathlib import Path
+import unittest
+
+from contextcanon import task_brief, task_records as tasks, work_records as work
+from contextcanon.durable_workspace import checkpoint, restore_checkpoint
+from contextcanon.snapshot_engine import ObjectRef, LocalObjectStore
+from contextcanon.typed_nodes import TypedNodeError
+from contextcanon.typed_workspace import TypedWorkspace
+from tests import test_typed_reconciliation as fixture
+
+
+class TaskRecordsTests(unittest.TestCase):
+    setUp=fixture.ReconciliationTests.setUp
+    make=fixture.ReconciliationTests.make
+    change=fixture.ReconciliationTests.change
+
+    def rev(self,view):
+        r=view["ledger_revision"]
+        return ObjectRef(**r) if r else None
+
+    def test_prepare_submit_review_restore_and_stale(self):
+        w=self.w
+        ws={"first":w}
+        spec={"id":"T","owner":"reader","title":"Task","goal":"Change file","criteria":["Inspect evidence"],
+              "priority":10,"paths":["reader"],"prerequisites":[],"links":[]}
+        original=work.apply(w,{"op":"create","spec":spec},expected=None,actor="fixture",rationale="Task")
+        path="reader/task.md"
+        target=w.repo/path
+        target.write_bytes(b"before")
+        before=asdict(ObjectRef.of(b"before"))
+        options={"actor":"fixture","rationale":"Explicit"}
+        prepared=tasks.prepare(ws,"first","attempt-1","T",inputs=[path],expected=None,**options)
+        self.assertEqual(prepared,tasks.prepare(ws,"first","attempt-1","T",inputs=[path],expected=self.rev(prepared),**options))
+        self.assertEqual("prepared",prepared["tasks"][0]["recorded_state"])
+        self.assertEqual(b"before",w.store.read(ObjectRef(**before)))
+        target.write_bytes(b"after")
+        after=asdict(ObjectRef.of(b"after"))
+        evidence="reader/proof.txt"
+        (w.repo/evidence).write_bytes(b"test output")
+        proof=asdict(ObjectRef.of(b"test output"))
+        result={"schema":"contextcanon/task-result/v1","brief_revision":prepared["tasks"][0]["brief_revision"],
+                "summary":"Changed input","changed_files":[{"path":path,"before":before,"after":after}],
+                "evidence":[{"path":evidence,"revision":proof}],"unresolved_questions":[]}
+        with self.assertRaises(TypedNodeError):
+            tasks.submit(ws,"first","attempt-1",{**result,"changed_files":[]},expected=self.rev(prepared),**options)
+        submitted=tasks.submit(ws,"first","attempt-1",result,expected=self.rev(prepared),**options)
+        self.assertEqual("submitted",submitted["tasks"][0]["recorded_state"])
+        self.assertEqual(original,work.observe(w))
+        with self.assertRaises(TypedNodeError):
+            tasks.review(ws,"first","attempt-1",expected=self.rev(submitted),disposition="accepted",criteria=["not-met"],**options)
+        (w.repo/evidence).write_bytes(b"tampered")
+        with self.assertRaises(TypedNodeError):
+            tasks.review(ws,"first","attempt-1",expected=self.rev(submitted),disposition="accepted",criteria=["met"],**options)
+        (w.repo/evidence).write_bytes(b"test output")
+        reviewed=tasks.review(ws,"first","attempt-1",expected=self.rev(submitted),disposition="accepted",criteria=["met"],**options)
+        self.assertEqual("accepted",reviewed["tasks"][0]["recorded_state"])
+        self.assertEqual("open",work.observe(w)["issues"][0]["status"])
+        self.assertEqual(reviewed,tasks.review(ws,"first","attempt-1",expected=self.rev(reviewed),disposition="accepted",criteria=["met"],**options))
+        checkpoint(w)
+        restored=restore_checkpoint(w.repo,self.root/"restored-task")
+        fresh=TypedWorkspace(w.repo,Path(restored["control"]),LocalObjectStore(Path(restored["store"])),node_paths=restored["node_paths"])
+        self.assertEqual(reviewed,tasks.observe(fresh))
+        self.assertEqual(b"before",fresh.store.read(ObjectRef(**before)))
+        self.assertEqual(b"test output",fresh.store.read(ObjectRef(**proof)))
+        self.change(w,statement="New upstream")
+        with self.assertRaisesRegex(TypedNodeError,"Stale prepared task"):
+            tasks.review(ws,"first","attempt-1",expected=self.rev(reviewed),disposition="rejected",criteria=["not-met"],**options)

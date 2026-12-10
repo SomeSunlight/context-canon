@@ -30,6 +30,24 @@ def add_work_parser(sub):
     cmd.add_argument("--actor", required=True)
     cmd.add_argument("--rationale", required=True)
     cmd.add_argument("--evidence", type=Path)
+    commands.add_parser("tasks", help="recorded optional task attempts and review history")
+    for name in ("task-prepare","task-submit","task-review"):
+        task = commands.add_parser(name)
+        task.add_argument("id")
+        task.add_argument("--project-owned",action="store_true",required=True)
+        task.add_argument("--expected-sha256")
+        task.add_argument("--expected-size",type=int)
+        task.add_argument("--actor",required=True)
+        task.add_argument("--rationale",required=True)
+        task.add_argument("--routes",type=Path)
+        if name=="task-prepare":
+            task.add_argument("--issue",required=True)
+            task.add_argument("--input",action="append",default=[])
+        elif name=="task-submit":
+            task.add_argument("--result",type=Path,required=True)
+        else:
+            task.add_argument("--disposition",choices=("accepted","rejected"),required=True)
+            task.add_argument("--criterion",choices=("met","not-met"),action="append",required=True)
     external = commands.add_parser("external-read", help="explicit provider observation, no implicit writes")
     external.add_argument("id")
     source = external.add_mutually_exclusive_group(required=True)
@@ -59,6 +77,27 @@ def handle_work_args(args):
                 raise TypedNodeError("External observation evidence too large")
             result = work_records.apply(w, command, expected=expected, actor=args.actor, rationale=args.rationale,
                                         evidence=args.evidence.read_bytes() if args.evidence is not None else None)
+        elif args.work_command == "tasks" or args.work_command.startswith("task-"):
+            from . import task_records, work_status
+            if args.work_command=="tasks":
+                result=task_records.observe(w)
+            else:
+                if (args.expected_sha256 is None)!=(args.expected_size is None):
+                    raise TypedNodeError("Supply both prior task revision fields")
+                expected=None if args.expected_sha256 is None else ObjectRef(args.expected_sha256,args.expected_size)
+                options={"expected":expected,"actor":args.actor,"rationale":args.rationale,
+                         "unavailable":unavailable,"routes":work_status.load_routes(args.routes)}
+                if args.work_command=="task-prepare":
+                    result=task_records.prepare(workspaces,args.scope,args.id,args.issue,inputs=args.input,**options)
+                elif args.work_command=="task-submit":
+                    result=task_records.submit(workspaces,args.scope,args.id,json.loads(args.result.read_text(encoding="utf-8"),object_pairs_hook=_mapping),**options)
+                else:
+                    result=task_records.review(workspaces,args.scope,args.id,disposition=args.disposition,criteria=args.criterion,**options)
+            if args.format=="markdown":
+                sys.stdout.write("# Recorded task attempts (freshness not rechecked)\n\n")
+                for row in result["tasks"]:
+                    sys.stdout.write(f"- {row['id']} · {row['issue']} · {row['recorded_state']}\n")
+                return 0
         elif args.work_command == "brief":
             from . import task_brief, work_status
             result = task_brief.brief(workspaces, args.scope, args.id, inputs=args.input,
