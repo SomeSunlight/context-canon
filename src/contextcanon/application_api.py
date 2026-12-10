@@ -6,6 +6,7 @@ explicit; a filter cannot discover, accept, mutate or broaden authorized data.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
+import json
 from typing import Iterable
 
 from .context_graph import ContextProjection, current_selection, observe_workspace
