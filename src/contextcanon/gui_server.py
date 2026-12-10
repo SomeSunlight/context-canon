@@ -26,6 +26,9 @@ from .context_graph import observe_workspace
 from .dependency_core import Availability, Coverage, GraphError, Direction
 from .graph_cli import load_workspaces
 from .parser import ContextCanonError
+from .domain_commands import DomainCommands
+from .snapshot_engine import ObjectRef
+from .typed_nodes import TypedNodeError
 
 
 class Query(BaseModel):
@@ -55,10 +58,25 @@ class Query(BaseModel):
         return self
 
 
+class RuleEdit(BaseModel):
+    """No client filesystem paths, identity changes, pin or origin fields."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    observation: str = Field(min_length=64, max_length=64)
+    loaded: list[str] = Field(max_length=200)
+    address: str = Field(min_length=1, max_length=8192)
+    title: str = Field(min_length=1, max_length=1000)
+    statement: str = Field(min_length=1, max_length=16000)
+    why: str = Field(min_length=1, max_length=16000)
+    group: str = Field(min_length=1, max_length=1000)
+
+
 class Session:
     """One observed snapshot, personal selections supplied per query."""
-    def __init__(self, manifest):
+    def __init__(self, manifest, *, edit_scopes=()):
         self.workspaces, self.unavailable, self.aliases = load_workspaces(manifest)
+        self.edit_scopes = frozenset(edit_scopes)
+        if not self.edit_scopes <= self.workspaces.keys():
+            raise GraphError("Edit scope must be an explicitly authorized available workspace")
         self.lock = RLock()
         self.app = None
         self.identity = None
@@ -83,8 +101,68 @@ class Session:
 
     def library(self):
         with self.lock:
-            return {"observation": self.identity,
+            if self.identity is None:
+                raise HTTPException(409, "Observation invalidated; refresh explicitly.")
+            return {"observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
                     **self.app.contexts(self.app.all_loaded())}
+
+    def edit_rule(self, edit: RuleEdit):
+        with self.lock:
+            if edit.observation != self.identity:
+                raise HTTPException(409, "Observation changed. Refresh before editing.")
+            loaded = frozenset(edit.loaded)
+            if len(loaded) != len(edit.loaded) or not loaded <= {c.scope for c in self.app.coverage}:
+                raise GraphError("Invalid selected loaded scopes")
+            selected = self.app.detail(QueryScope(loaded), edit.address)
+            n = selected["node"]
+            if n["scope"] not in self.edit_scopes:
+                raise HTTPException(403, "Workspace is not enabled for authoring")
+            if n["kind"] != "rule" or n["role"] != "local" or not n["owner_occurrence"]:
+                raise GraphError("Only an exact authored local Rule can be edited")
+            scope = self.app.current_context(n["owner_occurrence"])
+            owner = self.app.detail(scope, n["owner_occurrence"])
+            expected = ObjectRef(**owner["detail"]["authority_revision"])
+            path = owner["detail"]["path"]
+            command = DomainCommands(self.workspaces[n["scope"]])
+            fields = edit.model_dump(include={"title", "statement", "why", "group"})
+            try:
+                receipt = command.put_rule(path, expected=expected,
+                                           rule_id=selected["detail"]["id"], **fields)
+            except TypedNodeError as exc:
+                if str(exc).startswith(("Stale typed authority revision", "Stale workspace revision")):
+                    raise HTTPException(409, "Authority changed outside this observation. Refresh before editing.") from exc
+                raise GraphError(str(exc)) from exc
+            except ContextCanonError as exc:
+                raise GraphError(str(exc)) from exc
+
+            # A returned receipt means the edit completed. Refresh is a
+            # separate operation; never describe a committed edit as rejected.
+            self.identity = None
+            result = {"status": "saved", "receipt": receipt, "library": None,
+                      "saved_node": None, "warning": None}
+            try:
+                library = self.refresh()
+                result["library"] = library
+                owners = [v for v in library["nodes"]
+                          if v["scope"] == n["scope"] and v["object"] == owner["node"]["object"]]
+                if len(owners) != 1:
+                    result["warning"] = "Saved, but the edited Context is not observable. Refresh explicitly."
+                    return result
+                fresh = self.app.current_context(owners[0]["address"])
+                actual_owner = self.app.detail(fresh, owners[0]["address"])
+                if actual_owner["detail"]["authority_revision"] != receipt["replacement"]:
+                    result["warning"] = "Saved, but the authority changed again. Refresh and inspect."
+                    return result
+                matches = [v for v in self.app.nodes(fresh, kinds=frozenset(("rule",)),
+                                                    roles=frozenset(("local",)))["nodes"]
+                           if v["object"] == n["object"]]
+                if len(matches) == 1:
+                    result["saved_node"] = matches[0]
+                else:
+                    result["warning"] = "Saved, but the edited Rule cannot be uniquely observed."
+            except (ContextCanonError, OSError, ValueError) as exc:
+                result["warning"] = "Saved; refresh failed: " + str(exc)
+            return result
 
     def query(self, query: Query):
         with self.lock:
@@ -159,13 +237,13 @@ class Session:
             return {"observation": self.identity, **result}
 
 
-def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = None):
+def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = None, edit_scopes=()):
     if not token or len(token) < 32:
         raise ValueError("A strong per-process GUI session token is required")
     if not host.startswith("127.0.0.1:") or not host.split(":")[-1].isdigit():
         raise ValueError("Only explicit IPv4 loopback binding is supported")
     origin = "http://" + host
-    session = Session(manifest)
+    session = Session(manifest, edit_scopes=edit_scopes)
     app = FastAPI(title="ContextCanon local Application API", version="1",
                   docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -214,6 +292,10 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     def query(data: Query):
         return session.query(data)
 
+    @app.post("/api/v1/edit-rule")
+    def edit_rule(data: RuleEdit):
+        return session.edit_rule(data)
+
     @app.get("/api/v1/openapi")
     def openapi():
         return app.openapi()
@@ -231,7 +313,7 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     return app
 
 
-def launch(manifest, *, port=8765, assets=None):
+def launch(manifest, *, port=8765, assets=None, edit_scopes=()):
     import sys
     import uvicorn
     host = f"127.0.0.1:{port}"
@@ -239,7 +321,7 @@ def launch(manifest, *, port=8765, assets=None):
     if assets is None:
         assets = Path(__file__).parent / "data" / "gui"
     print("Loading explicitly authorized Context observations...", file=sys.stderr, flush=True)
-    app = create_app(manifest, host=host, token=token, assets=assets)
+    app = create_app(manifest, host=host, token=token, assets=assets, edit_scopes=edit_scopes)
     # Fragment never enters HTTP request logs. Browser exchanges it for a
     # per-tab sessionStorage bearer and removes it from the visible route.
     print(f"Open ContextCanon in your browser: http://{host}/#session={token}", flush=True)

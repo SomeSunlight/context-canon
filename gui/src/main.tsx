@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
+import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Modal, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
 import type { TreeDataNode } from "antd";
-import { query, request, downloadDocument } from "./api";
+import { query, request, downloadDocument, editRule } from "./api";
 import { SafeMarkdown } from "./markdown";
-import type { Coverage, Edge, Node, Query, Response, Link } from "./api";
+import type { Coverage, Edge, Node, Query, Response, Link, RuleFields, RuleEditResult } from "./api";
 import "./style.css";
 
 const roles: Record<string,string> = {
@@ -260,8 +260,46 @@ function OfficialContext({spec,navigate,current}: {spec:Query;navigate:(node:Nod
       </details></>:<ExactContent spec={spec} isContext navigate={navigate}/>)}
   </details>;
 }
-function Document({result, error, pending, all, open, spec, navigate}: {
-  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void;
+type RuleDraft={spec:Query;node:Node;original:RuleFields};
+function RuleEditor({draft,close,saved}: {draft:RuleDraft;close:()=>void;saved:(result:RuleEditResult)=>void}) {
+  const [fields,setFields]=useState(draft.original);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [discard,setDiscard]=useState(false);
+  const [uncertain,setUncertain]=useState(false);
+  const dirty=Object.keys(fields).some(k=>fields[k as keyof RuleFields]!==draft.original[k as keyof RuleFields]);
+  const valid=Object.values(fields).every(v=>v.trim().length>0);
+  useEffect(()=>{
+    const warn=(e:BeforeUnloadEvent)=>{if(dirty||busy){e.preventDefault();e.returnValue="";}};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty,busy]);
+  const change=(k:keyof RuleFields,v:string)=>{setFields(previous=>({...previous,[k]:v}));setDiscard(false);};
+  const save=async()=>{
+    setBusy(true);setError("");setDiscard(false);
+    try{saved(await editRule(draft.spec,fields));}
+    catch(e){const msg=errorText(e);setError(msg);if(msg.startsWith("Save not confirmed"))setUncertain(true);}
+    finally{setBusy(false);}
+  };
+  return <Modal open title="Edit local Rule" width={740} maskClosable={false} keyboard={false}
+    closable={false} footer={<div className="editor-actions">
+      <Button disabled={busy} onClick={()=>dirty?setDiscard(true):close()}>Cancel</Button>
+      <Button type="primary" loading={busy} disabled={!dirty||!valid||uncertain||discard} onClick={()=>void save()}>Save Rule</Button>
+    </div>}>
+    <p className="muted">{draft.node.scope} · {draft.node.label} · {short(draft.node.revision)}. Saves only this local authored Rule. No version acceptance or publication.</p>
+    {error&&<Alert type="error" showIcon message={error} description="Your draft is retained. Copy it before discarding or refreshing."/>}
+    {discard&&<Alert type="warning" message="Discard unsaved edits?" action={<Button danger size="small" onClick={close}>Discard draft</Button>}/>}
+    <div className="rule-editor">
+      <label htmlFor="rule-title">Title</label><Input id="rule-title" value={fields.title} maxLength={1000} disabled={busy} onChange={e=>change("title",e.target.value)}/>
+      <label htmlFor="rule-group">Group</label><Input id="rule-group" value={fields.group} maxLength={1000} disabled={busy} onChange={e=>change("group",e.target.value)}/>
+      <label htmlFor="rule-statement">Rule statement · normative</label><Input.TextArea id="rule-statement" value={fields.statement} maxLength={16000} autoSize={{minRows:4,maxRows:12}} disabled={busy} onChange={e=>change("statement",e.target.value)}/>
+      <label htmlFor="rule-why">Why · rationale</label><Input.TextArea id="rule-why" value={fields.why} maxLength={16000} autoSize={{minRows:3,maxRows:10}} disabled={busy} onChange={e=>change("why",e.target.value)}/>
+    </div>
+    {busy&&<p role="status" className="muted">Validating the complete typed workspace, saving exact authority and refreshing…</p>}
+  </Modal>;
+}
+function Document({result, error, pending, all, open, spec, navigate, editable, edit}: {
+  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void; editable:boolean; edit:(draft:RuleDraft)=>void;
 }) {
   if(error) return <main className="document"><Alert type="warning" message="Exact object not available in this view" description={error} showIcon/>
     <Button className="spaced" onClick={all}>Show all loaded Contexts</Button></main>;
@@ -279,6 +317,7 @@ function Document({result, error, pending, all, open, spec, navigate}: {
     {n.role==="inherited"&&<p className="subtle">Effective inherited knowledge; edit the originating Context, not this occurrence.</p>}
     {n.role.startsWith("accepted-")&&<p className="subtle">Exact accepted package occurrence, not necessarily the current provider.</p>}
     {n.kind==="rule"&&<>
+      {editable&&spec&&n.role==="local"&&<Button onClick={()=>edit({spec,node:n,original:{title:text(d.title),statement:text(d.statement),why:text(d.why),group:text(d.group)}})}>Edit Rule</Button>}
       <section><h2>Rule</h2><div className="statement"><SafeMarkdown source={text(d.statement)}/></div></section>
       <section><h2>Why</h2><SafeMarkdown source={text(d.why)}/></section>
       <div className="muted">Origin: {text(d.origin_node_name)} · {text(d.id)} · {text(d.group)}</div>
@@ -307,6 +346,8 @@ function Document({result, error, pending, all, open, spec, navigate}: {
 function App() {
   const address=useRoute();
   const [library,setLibrary]=useState<Response>();
+  const [draft,setDraft]=useState<RuleDraft>();
+  const [saveNotice,setSaveNotice]=useState<{message:string;warning:boolean}>();
   const [loaded,setLoaded]=useState<string[]>([]);
   const [busy,setBusy]=useState(true);
   const [failure,setFailure]=useState("");
@@ -355,6 +396,13 @@ function App() {
     if(routeOwner&&contexts.some(n=>n.address===routeOwner))setCurrent(routeOwner);
   },[routeOwner,contexts]);
   function resetPage(){setOffset(0);}
+  function saved(result:RuleEditResult){
+    setDraft(undefined);
+    setSaveNotice({message:result.warning??"Rule saved. Accepted packages are unchanged.",warning:!!result.warning});
+    if(result.library)setLibrary(result.library);
+    else setFailure("Rule saved, but observation needs explicit refresh.");
+    if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);open(result.saved_node);}
+  }
   return <div className="app">
     <header className="toolbar">
       <button className="brand" onClick={()=>route(null)}>Context<span>Canon</span></button>
@@ -363,6 +411,8 @@ function App() {
       <Tooltip title="Reobserve only the authorized workspaces; accepted packages do not change"><Button loading={busy} onClick={()=>void refresh(true)}>Refresh</Button></Tooltip>
       <span className="local-indicator">Local</span>
     </header>
+    {draft&&<RuleEditor draft={draft} close={()=>setDraft(undefined)} saved={saved}/>}
+    {saveNotice&&<Alert className="top-alert" showIcon type={saveNotice.warning?"warning":"success"} message={saveNotice.message} closable onClose={()=>setSaveNotice(undefined)}/>}
     {failure&&<Alert className="top-alert" type="error" showIcon message="Observation unavailable" description={failure}/>}
     {busy&&!library&&<div className="initial"><Spin size="large"/><h2>Loading authorized Contexts</h2><p>Reading exact authority and accepted packages…</p></div>}
     {library&&<>
@@ -396,7 +446,7 @@ function App() {
               <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
             {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
           </aside>
-          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open}/>
+          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft}/>
         </div>}
       </>}
     </>}

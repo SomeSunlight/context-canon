@@ -10,6 +10,7 @@ export type Link = {edge: Edge; target: Node; in_scope: boolean; declaration: Re
 export type DocumentContent = {status: "available"|"unavailable"; revision?: {sha256:string;size:number}; name?:string; carrier?:string|null; package_path?:string|null; text?:string|null; format?:"markdown"|"text"};
 export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
+  editable_scopes?: string[];
   document?: DocumentContent; links?: Link[];
   preview?: {format:"markdown"; name:string; revision:{sha256:string;size:number}; text:string|null};
   resolution?: {status:string;target:Node|null;package_path?:string|null;fragment?:string|null};
@@ -60,4 +61,26 @@ export async function downloadDocument(data: Query, name: string, operation: "do
   const a = document.createElement("a");
   a.href=url; a.download=name.replace(/[\\/]/g,"_"); document.body.appendChild(a);
   a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+export type RuleFields = {title:string;statement:string;why:string;group:string};
+export type RuleEditResult = {status:"saved";receipt:unknown;library:Response|null;saved_node:Node|null;warning:string|null};
+export async function editRule(spec:Query, fields:RuleFields):Promise<RuleEditResult> {
+  const token=sessionStorage.getItem(KEY);
+  if(!token)throw new Error("No local session.");
+  let response:globalThis.Response;
+  try{
+    response=await fetch("/api/v1/edit-rule", {
+      method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+      body:JSON.stringify({observation:spec.observation,loaded:spec.loaded,address:spec.address,...fields}),
+      cache:"no-store",credentials:"omit",redirect:"error"
+    });
+  }catch{
+    throw new Error("Save not confirmed. Refresh and inspect the authority before retrying.");
+  }
+  if(response.status>=500)throw new Error("Save not confirmed. Refresh and inspect the authority before retrying.");
+  const data=await response.json();
+  if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail));
+  if(data.status!=="saved")throw new Error("Save not confirmed. Refresh and inspect before retrying.");
+  return data as RuleEditResult;
 }
