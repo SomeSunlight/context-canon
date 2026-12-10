@@ -79,7 +79,8 @@ export async function editRule(spec:Query, fields:RuleFields):Promise<RuleEditRe
     throw new Error("Save not confirmed. Refresh and inspect the authority before retrying.");
   }
   if(response.status>=500)throw new Error("Save not confirmed. Refresh and inspect the authority before retrying.");
-  const data=await response.json();
+  let data;
+  try{data=await response.json();}catch{throw new Error("Save not confirmed. Refresh and inspect the authority before retrying.");}
   if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:JSON.stringify(data.detail));
   if(data.status!=="saved")throw new Error("Save not confirmed. Refresh and inspect before retrying.");
   return data as RuleEditResult;

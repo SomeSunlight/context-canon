@@ -56,7 +56,7 @@ class GuiServerTests(unittest.TestCase):
                                                   "reason":"Fixture unavailable"}]}), encoding="utf-8")
         self.token = "x" * 48
         self.host = "127.0.0.1:8765"
-        app = create_app(self.manifest, host=self.host, token=self.token)
+        app = create_app(self.manifest, host=self.host, token=self.token, edit_scopes=("first",))
         self.client = TestClient(app, base_url="http://" + self.host)
         self.headers = {"Authorization":"Bearer "+self.token}
         self.library = self.client.get("/api/v1/library", headers=self.headers).json()
@@ -267,6 +267,86 @@ class GuiServerTests(unittest.TestCase):
         new_detail=self.query("resolve-link",address=current_guide["address"],text="details%20file.md").json()["resolution"]["target"]
         self.assertNotEqual(detail["address"],new_detail["address"])
         self.assertEqual(b"# New detail\n",self.query("download",address=new_detail["address"]).content)
+
+    def test_rule_editor_revision_scope_and_accepted_consumer_isolation(self):
+        from dataclasses import replace
+        from contextcanon.typed_nodes import NodeAuthority, NODE_FILE
+        parent = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        other = next(n for n in self.library["nodes"] if n["scope"]=="second" and n["label"]=="Parent")
+        def rules(ctx):
+            return self.query("nodes",current=ctx["address"],kinds=["rule"]).json()["nodes"]
+        local = next(n for n in rules(parent) if n["role"]=="local")
+        inherited = next(n for n in rules(reader) if n["role"]=="inherited")
+        accepted = next(n for n in rules(reader) if n["role"]=="accepted-parent")
+        foreign = next(n for n in rules(other) if n["role"]=="local")
+        original = self.query("detail",address=local["address"]).json()["detail"]
+        fields = {k:original[k] for k in ("title","statement","why","group")}
+        fields["statement"] += " Edited via GUI."
+        def edit(address=local["address"], **overrides):
+            return self.client.post("/api/v1/edit-rule",headers=self.headers,json={
+                "observation":self.library["observation"],"loaded":["first","second"],"address":address,
+                **fields,**overrides})
+        def source_files():
+            return {str(p.relative_to(self.root)):p.read_bytes()
+                    for scope in ("first","second")
+                    for p in (self.root/scope/"r").rglob("*") if p.is_file()}
+        before = source_files()
+        self.assertEqual(["first"],self.library["editable_scopes"])
+        self.assertEqual(403,edit(foreign["address"]).status_code)
+        self.assertEqual(422,edit(inherited["address"]).status_code)
+        self.assertEqual(422,edit(accepted["address"]).status_code)
+        self.assertEqual(422,edit(loaded=["second"]).status_code)
+        self.assertEqual(422,edit(path="parent").status_code)
+        self.assertEqual(422,edit(statement=" ").status_code)
+        self.assertEqual(409,edit(observation="0"*64).status_code)
+        self.assertEqual(before,source_files())
+        old_reader = self.query("download-preview",address=reader["address"]).content
+        old_package = self.query("download",address=parent["address"]).content
+        # No write authority is implied by a read-only manifest.
+        read_only = TestClient(create_app(self.manifest,host=self.host,token=self.token),
+                               base_url="http://"+self.host)
+        self.assertEqual([],read_only.get("/api/v1/library",headers=self.headers).json()["editable_scopes"])
+        self.assertEqual(403,read_only.post("/api/v1/edit-rule",headers=self.headers,json={
+            "observation":self.library["observation"],"loaded":["first"],"address":local["address"],**fields}).status_code)
+        # A direct editor change to any field of the owner makes the old
+        # authoring revision stale, even if the Rule occurrence itself is unchanged.
+        source_path=self.root/"first/r/parent"/NODE_FILE
+        authored=NodeAuthority.decode(source_path.read_bytes())
+        external=replace(authored,overview="External editor change").encode()
+        source_path.write_bytes(external)
+        self.assertEqual(409,edit().status_code)
+        self.assertEqual(external,source_path.read_bytes())
+        # Restore exact fixture authority and explicitly refresh before saving.
+        source_path.write_bytes(before[str(source_path.relative_to(self.root))])
+        self.library=self.client.post("/api/v1/refresh",headers=self.headers,json={}).json()
+        old_observation=self.library["observation"]
+        response=edit()
+        self.assertEqual(200,response.status_code,response.text)
+        result=response.json()
+        self.assertEqual("saved",result["status"])
+        self.assertIsNone(result["warning"])
+        self.assertNotEqual(old_observation,result["library"]["observation"])
+        self.assertEqual(local["object"],result["saved_node"]["object"])
+        self.assertNotEqual(local["address"],result["saved_node"]["address"])
+        self.assertEqual(409,edit().status_code)
+        self.library=result["library"]
+        self.assertEqual(422,edit().status_code)
+        changed=source_files()
+        self.assertEqual({str(source_path.relative_to(self.root))},
+                         {p for p in before if before[p]!=changed[p]})
+        self.assertEqual(set(before),set(changed))
+        revised=NodeAuthority.decode(source_path.read_bytes())
+        self.assertEqual(replace(authored,rules=(replace(authored.rules[0],statement=fields["statement"]),)),revised)
+        new_parent=next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        new_reader=next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        self.assertIn(b"Edited via GUI.",self.query("download-preview",address=new_parent["address"]).content)
+        self.assertNotEqual(old_package,self.query("download",address=new_parent["address"]).content)
+        self.assertEqual(old_reader,self.query("download-preview",address=new_reader["address"]).content)
+        self.assertEqual(reader["address"],new_reader["address"])
+        self.assertEqual(fields["statement"],self.query("detail",address=result["saved_node"]["address"]).json()["detail"]["statement"])
+        receipt=result["receipt"]
+        self.assertTrue((self.root/"first/c"/("edit-"+receipt["record"]["sha256"]+".json")).is_file())
 
     def test_refresh_never_silently_drops_failed_scope(self):
         first = self.root / "first/r/reader/CONTEXT.node.yaml"
