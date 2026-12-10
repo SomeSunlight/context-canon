@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 import sys
 
@@ -23,6 +24,13 @@ def add_domain_parser(sub):
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--scope", required=True, help="one authorized workspace scope")
     commands = parser.add_subparsers(dest="typed_command", required=True)
+
+    for name, help_text in (("prepare", "seal and validate a completed legacy Node set"),
+                            ("activate", "activate typed authority only in a disposable checkout"),
+                            ("rollback-activation", "restore original legacy bytes of an unedited conversion")):
+        lifecycle = commands.add_parser(name, help=help_text)
+        lifecycle.add_argument("--disposable", action="store_true", required=True,
+                               help="confirm explicitly authorized disposable test checkout (not production migration)")
 
     def node_command(name, help):
         cmd = commands.add_parser(name, help=help)
@@ -127,9 +135,20 @@ def handle_domain_args(args):
         workspaces, _, _ = load_workspaces(args.manifest)
         if args.scope not in workspaces:
             raise TypedNodeError("Operation scope is not an explicitly authorized loaded workspace")
-        api = DomainCommands(workspaces[args.scope])
+        workspace = workspaces[args.scope]
+        api = DomainCommands(workspace)
         op = args.typed_command
-        if op == "accept":
+        if op == "prepare":
+            receipt = workspace.prepare()
+            result = {"status": "prepared", "conversion": asdict(ObjectRef.of(receipt.encode())),
+                      "nodes": [asdict(entry) for entry in receipt.nodes]}
+        elif op == "activate":
+            workspace.activate()
+            result = {"status": "activated", "nodes": list(workspace.paths)}
+        elif op == "rollback-activation":
+            workspace.rollback_activation()
+            result = {"status": "rolled-back", "nodes": list(workspace.paths)}
+        elif op == "accept":
             result = api.accept(ObjectRef(args.review_sha256, args.review_size),
                                 actor=args.actor, rationale=args.rationale)
         elif op == "resource-status":
