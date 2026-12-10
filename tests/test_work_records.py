@@ -103,14 +103,16 @@ class WorkRecordTests(unittest.TestCase):
         manifest=self.root/"manifest.json"
         manifest.write_text(json.dumps({"schema":"contextcanon/loaded-workspaces/v1",
             "workspaces":[{"scope":"first","repo":"first/r","control":"first/c","store":"first/s",
-                           "node_paths":list(self.w.paths)}]}),encoding="utf-8")
+                           "node_paths":list(self.w.paths)}],"unavailable":[]}),encoding="utf-8")
         base=["work","--manifest",str(manifest),"--scope","first"]
         command=self.root/"command.json"
         authority={"kind":"github-local","host":"github.local","repository":"team/project","number":156}
         command.write_text(json.dumps({"op":"link-external","spec":self.spec("Local156"),"provider":authority}),encoding="utf-8")
         out=io.StringIO()
-        with contextlib.redirect_stdout(out),contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(0,main(base+["apply","--project-owned","--command",str(command),"--actor","fixture","--rationale","Link"]))
+        errors=io.StringIO()
+        with contextlib.redirect_stdout(out),contextlib.redirect_stderr(errors):
+            code=main(base+["apply","--project-owned","--command",str(command),"--actor","fixture","--rationale","Link"])
+        self.assertEqual(0,code,errors.getvalue())
         current=json.loads(out.getvalue())
         proof=b'{"number":156,"state":"open","title":"Actual provider response shape","updated_at":"2026-12-10T12:00:00Z","html_url":"http://github.local/team/project/issues/156"}'
         response=self.root/"issue.json"
