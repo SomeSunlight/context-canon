@@ -17,9 +17,11 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 
 ## Active I6 block — integration and hardening (#144 / #135)
 
+I6.1 exact code head `c7b942baa033c6ea2326913bfb5bb55932a7c836`: [tests 48626828575](https://github.com/SomeSunlight/context-canon/actions/runs/48626828575), [corpus 48626828556](https://github.com/SomeSunlight/context-canon/actions/runs/48626828556), [GUI 48626828531](https://github.com/SomeSunlight/context-canon/actions/runs/48626828531) all green. I6.2a active: shared project checkpoint write lock, explicit project-owned write-through for ordinary Node edits and native work ledger events, fail-closed pending journal and exact recovery, no implicit privacy grant.
+
 I5 closure checkpoint `38986323b13efc65ec405e266c15756caf796620` passed all three workflows (48614662124, 48614662173, 48614662137). Continue the already authorized track; no live migration, release, automatic merge, consumer changes or reusable Context publication. [I6 integration contract](plans/issue-144-integration.md).
 
-- [ ] I6.1: explicit offline consumption from exact durable checkout without a persistent runtime or personal manifest; share existing renderer/CLI semantics, refuse absent/corrupt/stale checkpoints and unauthorized Node selectors, verify clone/branch/byte parity. No automatic restore over a working runtime.
+- [x] I6.1: explicit offline consumption from exact durable checkout without a persistent runtime or personal manifest; share existing renderer/CLI semantics, refuse absent/corrupt/stale checkpoints and unauthorized Node selectors, verify clone/branch/byte parity. No automatic restore over a working runtime.
 - [ ] I6.2: production durable record lifecycle, recovery and Git visibility, including direct edits and explicit mutation boundaries; no hidden loss of operational records or implicit private retention.
 - [ ] I6.3: optional read-only static Markdown/resource export, small harness bootstrap and unmanaged adapter ownership (#129); exact default preview parity and legacy oracle preserved.
 - [ ] I6.4: reconciliation/invalidation at relevant mutations and fresh handoff, explicit processing configuration and read-only check; actual #157/#158 repeated offline.
