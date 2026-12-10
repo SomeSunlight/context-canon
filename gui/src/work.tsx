@@ -3,6 +3,7 @@ import {Alert,Button,Checkbox,Empty,Input,Modal,Select,Segmented,Spin,Tag} from 
 import {request} from "./api";
 import type {Node} from "./api";
 import {ProcessHelp} from "./process-help";
+import {TaskPanel,type Attempt} from "./task-panel";
 
 type Ref={sha256:string;size:number};
 type Provider={kind:string;host:string;repository:string;number:number};
@@ -11,8 +12,8 @@ type Issue={spec:Spec;authority:Provider|null;status:string|null;provider_freshn
 type Decision={id:string;owner:string;question:string;options:string[];issues:string[];blocking:boolean;state:string;answer:string|null};
 type Row={scope:string;owner:string;kind:"issue"|"decision";id:string;title:string;status:string;readiness:string|null;authority:Provider|null;revision:Ref|null};
 type Index={rows:Row[];coverage:{scope:string;availability:string;reason:string|null}[];complete:boolean;page:{count:number;offset:number;limit:number;has_more:boolean};revision:string};
-type Records={records:{ledger_revision:Ref|null;issues:Issue[];decisions:Decision[];revision:string};tasks:{tasks:{id:string;issue:string;recorded_state:string;freshness:string}[]};editable:boolean;processing:boolean;nodes:string[];markdown:Record<string,string>};
-type Brief={brief:{revision:string;ready_for_preparation:boolean};markdown:string};
+type Records={records:{ledger_revision:Ref|null;issues:Issue[];decisions:Decision[];revision:string};tasks:{ledger_revision:Ref|null;tasks:Attempt[]};editable:boolean;processing:boolean;nodes:string[];markdown:Record<string,string>};
+type Brief={brief:{revision:string;ready_for_preparation:boolean;inputs:{path:string}[]};markdown:string};
 type Draft={op:string;id:string;owner:string;title:string;goal:string;criteria:string;paths:string;priority:string;prerequisites:string;links:string;providerKind:string;host:string;repo:string;number:string;question:string;options:string;answer:string;blocking:boolean;status:string;actor:string;rationale:string};
 const lines=(v:string)=>v.split("\n").map(s=>s.trim()).filter(Boolean);
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -138,10 +139,10 @@ export function Work({loaded,contexts,epoch,initialContext}:{loaded:string[];con
           <Button disabled={!data.editable||busy} onClick={()=>setEdit(draft("ask",issue.spec.owner))}>Ask Decision</Button>
           <Button disabled={!data.processing||busy} onClick={()=>setBriefInputs("")}>Generate task brief</Button>
           <Button disabled={!data.editable||busy||issue.status==="archived"||issue.status==="closed"} onClick={()=>{const s=issue.spec;setEdit({...draft("revise",s.owner,s.id),title:s.title,goal:s.goal,criteria:s.criteria.join("\n"),paths:s.paths.join("\n"),priority:String(s.priority),prerequisites:s.prerequisites.join("\n"),links:s.links.map(l=>l.kind+":"+l.id).join("\n")});}}>Edit local work intent</Button>
-          {issue.authority===null&&(issue.status==="open"?["active","closed"]:issue.status==="active"?["open","closed"]:issue.status==="closed"?["open","archived"]:["open"]).map(s=><Button key={s} disabled={!data.editable||busy||(["active","closed"].includes(s)&&issue.readiness.state!=="ready")} onClick={()=>setEdit({...draft("transition",issue.spec.owner,issue.spec.id),status:s})}>Set {s}</Button>)}
+          {issue.authority===null&&(issue.status==="open"?["active"]:issue.status==="active"?["open"]:issue.status==="closed"?["open","archived"]:["open"]).map(s=><Button key={s} disabled={!data.editable||busy||(["active","closed"].includes(s)&&issue.readiness.state!=="ready")} onClick={()=>setEdit({...draft("transition",issue.spec.owner,issue.spec.id),status:s})}>Set {s}</Button>)}
         </div>
         {data.records.decisions.filter(d=>d.issues.includes(issue.spec.id)).map(d=><div key={d.id} className="change-compact"><Button type="link" onClick={()=>{setSelected({kind:"decision",id:d.id});setBrief(undefined);}}>{d.question}</Button><Tag>{d.state}</Tag></div>)}
-        {data.tasks.tasks.filter(t=>t.issue===issue.spec.id).map(t=><p key={t.id}>{t.id} · {t.recorded_state} · {t.freshness} <ProcessHelp process="task" state={t.recorded_state}/></p>)}
+        <TaskPanel key={detailScope+":"+issue.spec.id} scope={detailScope} loaded={loaded} issue={issue} attempts={data.tasks.tasks.filter(t=>t.issue===issue.spec.id)} brief={brief} editable={data.editable} workRevision={data.records.ledger_revision} taskRevision={data.tasks.ledger_revision} updated={()=>{setBrief(undefined);setRefresh(n=>n+1);}}/>
       </section>}
       {decision&&<section className="change-card"><h2>{decision.question}</h2><p>{decision.id} · {decision.owner} · <Tag>{decision.state}</Tag><ProcessHelp process="decision" state={decision.state}/>{decision.blocking&&<Tag>Blocking</Tag>}</p>
         <ul>{decision.options.map(o=><li key={o}>{o}</li>)}</ul>

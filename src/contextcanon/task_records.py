@@ -234,13 +234,14 @@ def _check_work_locked(w,receipt,brief):
     work.require((None if raw is None else _ref(raw))==brief["work_ledger"],"Work ledger changed during task operation")
 
 
-def prepare(workspaces,scope,identity,issue,*,inputs,expected,actor,rationale,unavailable=(),routes=()):
+def prepare(workspaces,scope,identity,issue,*,inputs,expected,actor,rationale,unavailable=(),routes=(),expected_brief=None):
     work.identity(identity)
     work.text(actor)
     work.text(rationale)
     w=workspaces[scope]
     brief=task_brief.brief(workspaces,scope,issue,inputs=inputs,unavailable=unavailable,routes=routes)
     work.require(brief["ready_for_preparation"],"Issue not ready for optional task preparation")
+    work.require(expected_brief is None or brief["revision"]==expected_brief,"Stale previewed task brief")
     payload=_canonical(brief)
     _brief(payload)
     with w._locked():
@@ -337,3 +338,37 @@ def review(workspaces,scope,identity,*,expected,actor,rationale,disposition,crit
         entry["prior"]=previous["id"] if previous else None
         item["reviews"].append({"id":work.digest(entry),**entry})
         return _save(w,raw,value)
+
+
+def evidence_preview(w,spec,paths):
+    work.string_list(paths,paths=True)
+    rows=[]
+    for path in paths:
+        work.require(task_brief._inside(path,spec["paths"]),"Evidence outside declared Issue scope")
+        data=artifact_tracker._file_bytes(w,path)
+        work.require(data is not None,"Evidence file absent: "+path)
+        rows.append({"path":path,"revision":_ref(data)})
+    return rows
+
+
+def result_draft(workspaces,scope,identity,*,summary,evidence_paths,unresolved_questions,unavailable=(),routes=()):
+    """Observe a candidate result, without recording it or assessing criteria."""
+    w=workspaces[scope]
+    old,(brief,previous)=_get(w,identity)
+    work.require(previous is None,"Task already has immutable result")
+    current=_current(workspaces,scope,brief,{"unavailable":unavailable,"routes":routes})
+    before={i["path"]:i["revision"] for i in brief["inputs"]}
+    changed=[{"path":i["path"],"before":before[i["path"]],"after":i["revision"]}
+             for i in current["inputs"] if before[i["path"]]!=i["revision"]]
+    result={"schema":"contextcanon/task-result/v1","brief_revision":brief["revision"],"summary":summary,
+            "changed_files":changed,"evidence":evidence_preview(w,brief["issue"]["spec"],evidence_paths),
+            "unresolved_questions":unresolved_questions}
+    _result(result)
+    _check_result_against_brief(result,brief)
+    with w._locked():
+        receipt=w._receipt()
+        raw,value=_load(w,receipt)
+        work.require(raw==old,"Task changed during result observation")
+        _check_work_locked(w,receipt,brief)
+        _validate_current_material(w,result,brief,current)
+    return result

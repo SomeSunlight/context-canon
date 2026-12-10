@@ -168,6 +168,22 @@ class TaskBriefSelection(WorkRecordSelection):
     inputs: list[str] = Field(max_length=100)
 
 
+class TaskAction(WorkRecordCommand):
+    pass
+
+
+class TaskDraftSelection(WorkRecordSelection):
+    identity: str = Field(min_length=1,max_length=128)
+    summary: str = Field(min_length=1,max_length=16000)
+    evidence_paths: list[str] = Field(max_length=100)
+    unresolved_questions: list[str] = Field(max_length=100)
+
+
+class EvidenceSelection(WorkRecordSelection):
+    issue: str = Field(min_length=1,max_length=128)
+    paths: list[str] = Field(max_length=100)
+
+
 class GuidanceRequest(BaseModel):
     model_config=ConfigDict(extra="forbid",strict=True)
     process: str = Field(min_length=1,max_length=64)
@@ -299,6 +315,46 @@ class Session:
                 return {"records":value,"tasks":tasks,"editable":matches and data.scope in self.work_edit_scopes,
                         "processing":matches,"nodes":list(w.paths),
                         "markdown":{mode:work_records.render(value,mode) for mode in ("state","plan","history")}}
+            except (ContextCanonError,OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
+                if str(exc).lower().startswith("stale"):
+                    raise HTTPException(409,str(exc)) from exc
+                raise GraphError(str(exc)) from exc
+
+    def task_operation(self,data,operation):
+        from . import work_closure
+        with self.lock:
+            w=self._work_view_workspace(data,write=operation=="apply",processing=True)
+            options={"unavailable":self.processing_unavailable,"routes":self.processing_routes}
+            try:
+                if operation=="draft":
+                    return {"result":task_records.result_draft(self.processing,data.scope,data.identity,
+                        summary=data.summary,evidence_paths=data.evidence_paths,
+                        unresolved_questions=data.unresolved_questions,**options)}
+                if operation=="evidence":
+                    issue=task_brief._find_issue(work_records.observe(w),data.issue)
+                    return {"evidence":task_records.evidence_preview(w,issue["spec"],data.paths)}
+                cmd=data.command
+                op=cmd.get("op")
+                opts={**options,"expected":data.expected.ref() if data.expected else None,
+                      "actor":data.actor,"rationale":data.rationale}
+                if op=="prepare":
+                    work_records.fields(cmd,"op id issue inputs brief_revision")
+                    task_records.prepare(self.processing,data.scope,cmd["id"],cmd["issue"],inputs=cmd["inputs"],
+                        expected_brief=cmd["brief_revision"],**opts)
+                elif op=="submit":
+                    work_records.fields(cmd,"op id result")
+                    task_records.submit(self.processing,data.scope,cmd["id"],cmd["result"],**opts)
+                elif op=="review":
+                    work_records.fields(cmd,"op id disposition criteria")
+                    task_records.review(self.processing,data.scope,cmd["id"],disposition=cmd["disposition"],
+                        criteria=cmd["criteria"],**opts)
+                elif op=="close":
+                    work_records.fields(cmd,"op id criteria evidence task")
+                    work_closure.close(self.processing,data.scope,cmd["id"],criteria=cmd["criteria"],
+                        evidence=cmd["evidence"],task=cmd["task"],**opts)
+                else:
+                    raise GraphError("Unknown task operation")
+                return {"records":work_records.observe(w),"tasks":task_records.observe(w)}
             except (ContextCanonError,OSError,ValueError,TypeError,KeyError,AttributeError) as exc:
                 if str(exc).lower().startswith("stale"):
                     raise HTTPException(409,str(exc)) from exc
@@ -565,6 +621,18 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/work-record-apply")
     def work_record_apply(data: WorkRecordCommand):
         return session.work_records(data,write=True)
+
+    @app.post("/api/v1/task-action")
+    def task_action(data: TaskAction):
+        return session.task_operation(data,"apply")
+
+    @app.post("/api/v1/task-result-draft")
+    def task_result_draft(data: TaskDraftSelection):
+        return session.task_operation(data,"draft")
+
+    @app.post("/api/v1/work-evidence-preview")
+    def work_evidence_preview(data: EvidenceSelection):
+        return session.task_operation(data,"evidence")
 
     @app.post("/api/v1/task-brief")
     def task_brief_endpoint(data: TaskBriefSelection):

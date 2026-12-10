@@ -10,6 +10,7 @@ on:
       - 'src/contextcanon/work_index.py'
       - 'src/contextcanon/task_brief.py'
       - 'src/contextcanon/task_records.py'
+      - 'src/contextcanon/work_closure.py'
       - 'src/contextcanon/process_guidance.py'
       - 'src/contextcanon/import_findings.py'
       - 'src/contextcanon/artifact_tracker.py'

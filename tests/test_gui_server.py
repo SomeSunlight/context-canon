@@ -67,6 +67,44 @@ class GuiServerTests(unittest.TestCase):
             "operation":operation,"observation":self.library["observation"],
             "loaded":["first","second","offline"], **params})
 
+    def test_task_actions_use_exact_shared_authority(self):
+        from contextcanon.graph_cli import load_workspaces
+        workspaces,_,_=load_workspaces(self.manifest)
+        w=workspaces["first"]
+        path="reader/task.txt"
+        (w.repo/path).write_bytes(b"before")
+        def call(endpoint,**fields):
+            return self.client.post("/api/v1/"+endpoint,headers=self.headers,json=fields)
+        base={"scope":"first","loaded":["first","second"]}
+        spec={"id":"T","owner":"reader","title":"Task","goal":"Review","criteria":["Verified"],
+              "priority":1,"paths":["reader"],"prerequisites":[],"links":[]}
+        actor={"actor":"fixture","rationale":"Explicit"}
+        created=call("work-record-apply",**base,expected=None,command={"op":"create","spec":spec},**actor)
+        self.assertEqual(200,created.status_code,created.text)
+        work_rev=created.json()["records"]["ledger_revision"]
+        preview=call("task-brief",**base,issue="T",inputs=[path])
+        self.assertEqual(200,preview.status_code,preview.text)
+        b=preview.json()["brief"]
+        cmd={"op":"prepare","id":"attempt","issue":"T","inputs":[path],"brief_revision":b["revision"]}
+        self.assertEqual(403,call("task-action",scope="second",loaded=base["loaded"],expected=None,command=cmd,**actor).status_code)
+        self.assertEqual(409,call("task-action",**base,expected=None,command={**cmd,"brief_revision":"0"*64},**actor).status_code)
+        response=call("task-action",**base,expected=None,command=cmd,**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        t=response.json()["tasks"]
+        (w.repo/path).write_bytes(b"after")
+        result=call("task-result-draft",**base,identity="attempt",summary="Changed file",evidence_paths=[path],unresolved_questions=[])
+        self.assertEqual(200,result.status_code,result.text)
+        response=call("task-action",**base,expected=t["ledger_revision"],command={"op":"submit","id":"attempt","result":result.json()["result"]},**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        t=response.json()["tasks"]
+        response=call("task-action",**base,expected=t["ledger_revision"],command={"op":"review","id":"attempt","disposition":"accepted","criteria":["met"]},**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        t=response.json()["tasks"]
+        review=t["tasks"][0]["record"]["reviews"][-1]["id"]
+        response=call("task-action",**base,expected=work_rev,command={"op":"close","id":"T","criteria":["met"],"evidence":[],"task":{"id":"attempt","review":review}},**actor)
+        self.assertEqual(200,response.status_code,response.text)
+        self.assertEqual("closed",response.json()["records"]["issues"][0]["status"])
+
     def test_shared_descriptive_guidance(self):
         from contextcanon.process_guidance import describe
         result=self.client.post('/api/v1/guidance',headers=self.headers,json={'process':'decision','state':'answered'})

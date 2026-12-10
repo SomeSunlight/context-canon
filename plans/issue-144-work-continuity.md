@@ -43,3 +43,7 @@ Knowledge/learning core qualified at `11ce9d9`, corpus CI 48582156097 both platf
 ## Explicit closure
 
 Process Guidance qualified at `2cd50c0` (all three CI green). `work close-reviewed` records a separate native Issue closure event with sealed evidence proof. Optional accepted task review must still match current task inputs and evidence; manual work may use explicit criterion assessment plus exact scoped evidence instead. Grouped import findings (explicit links or current group ID) must be accepted exact/relevant, artifacts independently current compliant/inapplicable; incomplete or unresolved observation refuses closure. No inferred exception. Ordinary ungrouped/no-attempt native Issue retains simple explicit transition; grouped/task-linked direct close refuses. No external status mutation. Qualification pending.
+
+Task UI: prepare from the exact previewed brief, observe result draft from declared inputs and scoped evidence, explicitly record, assess each criterion, close with manual evidence or latest accepted task review. HTTP uses the same domain operations and separate write grant; evidence preview is read-only and submission revalidates exact bytes. Qualification pending.
+
+Reviewed native closure qualified at `17c2f1f`, corpus CI 48605504030 Linux/Windows and GUI CI 48605504169 green. Separate actual browser inspection task added (real pinned git_transport.py file, no claim of implementation compliance); its own criterion and explicit review/closure. Qualification pending.
