@@ -114,7 +114,9 @@ class TypedNodeTests(unittest.TestCase):
             content = render_legacy_source(node)
             self.assertTrue(content.startswith(MARKER.encode()))
             (repo / "CONTEXT.src.md").write_bytes(content)
-            self.assertEqual(node.parsed(repo, repo), parse_node(repo, repo))
+            with self.assertRaisesRegex(ContextCanonError, "legacy authoring/build is disabled"):
+                parse_node(repo, repo)
+            self.assertEqual(node.parsed(repo, repo), parse_node(repo, repo, inspect_projection=True))
             changed = replace(node, rules=(replace(node.rules[0], statement="Line one\nLine two"),))
             with self.assertRaisesRegex(TypedNodeError, "single-line"):
                 render_legacy_source(changed)
