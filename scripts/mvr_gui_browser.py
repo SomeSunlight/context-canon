@@ -25,10 +25,10 @@ def smoke(url, output):
         button.click()
         page.get_by_role("main",name="Object document").wait_for()
         page.get_by_text("Effective inherited knowledge",exact=False).count()
-        page.locator(".ant-tree-treenode").first.wait_for()
+        page.locator(".tree-item:visible").first.wait_for()
         page.screenshot(path=str(output/"02-context.png"))
         # Select an actual Rule through the tree, then inspect Why and exact identity.
-        rule = page.locator(".tree-item").filter(has_text="§").first
+        rule = page.locator(".tree-item:visible").filter(has_text="§").first
         rule.wait_for()
         rule.click()
         page.get_by_role("heading",name="Rule",exact=True).wait_for()
@@ -48,8 +48,8 @@ def smoke(url, output):
         page.locator(".result-row").first.wait_for()
         page.screenshot(path=str(output/"04-cross-context-search.png"))
         search.fill("")
-        page.get_by_label("View",exact=True).click()
-        page.get_by_text("Raw Edges",exact=True).last.click()
+        page.get_by_role("combobox",name="View",exact=True).click()
+        page.locator(".ant-select-item-option-content:visible").filter(has_text="Raw Edges").click()
         page.locator(".edge-row").first.wait_for()
         page.screenshot(path=str(output/"05-raw-edges.png"))
         assert not errors, errors
