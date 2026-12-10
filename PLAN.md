@@ -15,6 +15,17 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 - [x] I5 — Work/continuity/knowledge evolution: native and external Issue authority, Decisions, grouped work, Plan/State/History, portable handoffs, review/evidence, Source/Interpretation, Process Guidance and Learning; restricted human/Copilot workflow.
 - [ ] I6 — Integrate, verify fresh onboarding and real-project parity, safety/privacy/recovery, Windows/Linux, no dual authority, full exact-head CI, coherent RC and owner review; pilot only by explicit owner approval. Mandatory #135 physical exposure/consumption, Git restoration, unmanaged adapters and self-hosted governing scope gates (architecture §3A).
 
+## Active I6 block — integration and hardening (#144 / #135)
+
+I5 closure checkpoint `38986323b13efc65ec405e266c15756caf796620` passed all three workflows (48614662124, 48614662173, 48614662137). Continue the already authorized track; no live migration, release, automatic merge, consumer changes or reusable Context publication. [I6 integration contract](plans/issue-144-integration.md).
+
+- [ ] I6.1: explicit offline consumption from exact durable checkout without a persistent runtime or personal manifest; share existing renderer/CLI semantics, refuse absent/corrupt/stale checkpoints and unauthorized Node selectors, verify clone/branch/byte parity. No automatic restore over a working runtime.
+- [ ] I6.2: production durable record lifecycle, recovery and Git visibility, including direct edits and explicit mutation boundaries; no hidden loss of operational records or implicit private retention.
+- [ ] I6.3: optional read-only static Markdown/resource export, small harness bootstrap and unmanaged adapter ownership (#129); exact default preview parity and legacy oracle preserved.
+- [ ] I6.4: reconciliation/invalidation at relevant mutations and fresh handoff, explicit processing configuration and read-only check; actual #157/#158 repeated offline.
+- [ ] I6.5: full fresh onboarding and Git-restorable unfinished/two-stage closure (#117), exact EOL/history/rebuild and rollback (#112/#133/#106), discovery authority (#123).
+- [ ] I6.6: physical exposure/real IDE and authenticated provider/harness qualification, privacy and security, self-hosted governing scope (#131); prepare coherent RC and remaining owner gates, no automatic cutover.
+
 I0 complete: [corpus and comparison contract](plans/issue-144-mvr-corpus.md), six capture regressions, all five exact cases and frozen report assertions green ([run 48349015541](https://github.com/SomeSunlight/context-canon/actions/runs/48349015541), code head `1594fdc`). Four accepted projects: 19 Nodes, 169 verified packages, zero drift; #158 expected five differences only. Existing 514-test legacy suite and generated-output check green on first I0 head. Explicit gaps are covered by retained focused fixtures or later gates. Draft integration PR #159.
 
 I1 checkpoint: local immutable Snapshot Engine and exact Context package adapter implemented. [I1 contract and evidence](plans/issue-144-snapshot-engine.md). Eight storage tests green on Linux and Windows; 211 real package locations (456 unique byte objects) sealed and restored byte-exactly with full independent legacy semantics and binding checks on `51b92cc` ([CI 48350003616](https://github.com/SomeSunlight/context-canon/actions/runs/48350003616)). No live authority switch.
