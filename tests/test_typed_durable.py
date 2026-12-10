@@ -81,7 +81,8 @@ class DurableTests(unittest.TestCase):
         self.w.edit("parent", expected=revisions[root], content=updated.encode())
         commands = DomainCommands(self.w)
         review = commands.review("reader", "parent",
-                                 expected=ObjectRef.of((self.repo / "reader" / NODE_FILE).read_bytes()))
+                                 expected=ObjectRef.of((self.repo / "reader" / NODE_FILE).read_bytes()),
+                                 consumer_version="2")
         decision = commands.accept(ObjectRef(**review["review"]), actor="Fixture",
                                    rationale="Explicit test-only adoption")
         self.assertEqual("accepted", decision["status"])
