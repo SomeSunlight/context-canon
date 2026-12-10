@@ -119,3 +119,30 @@ def materialize(w, view, *, expected):
         _write(path, old, content)
         return {"path": ".context/work-status.md", "sha256": ObjectRef.of(content).sha256,
                 "size": len(content), "observation": view["revision"]}
+
+def check(w, view):
+    """Read-only gate over a fresh observation; absent optional output is not drift."""
+    with w._locked():
+        directory = w.repo / ".context"
+        actual = _read(directory / "work-status.md") if _kind(directory, directory=True) else None
+    expected = MARKER + render(view).encode("utf-8")
+    output = ("absent" if actual is None else "unmanaged" if not actual.startswith(MARKER)
+              else "current" if actual == expected else "stale")
+    missing = sorted(row["spec"]["id"] for row in (view["artifacts"] or {}).get("tracks", [])
+                     if not row["persisted"] and all(v["state"] != "unknown" for v in row["current"].values()))
+    imports_stale = view["imports"]["stale"]
+    return {"schema": "contextcanon/work-check/v1", "owner": view["owner"],
+            "observation": view["revision"], "coverage_complete": view["complete"],
+            "imports_stale": imports_stale, "missing_artifact_observations": missing,
+            "optional_output": output, "ok": (view["complete"] and not imports_stale and not missing
+                                              and output in ("absent", "current"))}
+
+
+def render_check(result):
+    return ("# Local work check\n\n"
+            "Observation: " + result["observation"] + "\n\n"
+            "Coverage complete: " + str(result["coverage_complete"]).lower() + "\n"
+            "Import observations stale: " + str(result["imports_stale"]).lower() + "\n"
+            "Missing artifact observations: " + (", ".join(result["missing_artifact_observations"]) or "none") + "\n"
+            "Optional generated work status: " + result["optional_output"] + "\n"
+            "Check: " + ("pass" if result["ok"] else "review required") + "\n")

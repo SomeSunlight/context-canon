@@ -60,3 +60,40 @@ class WorkStatusTests(unittest.TestCase):
         retried=work_status.record({"first":w},"first",expected_imports=ObjectRef(**now["imports"]["ledger_revision"]),
                                    expected_artifacts=None)
         self.assertEqual(now,retried)
+
+    def test_read_only_check_invalidates_after_mutation_and_optional_output(self):
+        w=self.w
+        workspaces={"first":w}
+        (w.repo/"implementation.py").write_bytes(b"pass\n")
+        artifact_tracker.register(w,{"id":"A-1","owner":"reader",
+            "source":{"kind":"rule","origin":"p","rule":"P"},"dependent":"implementation.py",
+            "relation":"implements","title":"Implementation review"},expected=None)
+        initial=work_status.observe(workspaces,"first")
+        check=work_status.check(w,initial)
+        self.assertFalse(check["ok"])
+        self.assertEqual(["A-1"],check["missing_artifact_observations"])
+        recorded=work_status.record(workspaces,"first",expected_imports=None,
+            expected_artifacts=ObjectRef(**initial["artifacts"]["ledger_revision"]))
+        check=work_status.check(w,recorded)
+        self.assertTrue(check["ok"])
+        self.assertEqual("absent",check["optional_output"])
+        published=work_status.materialize(w,recorded,expected=None)
+        path=w.repo/published["path"]
+        content=path.read_bytes()
+        self.assertEqual("current",work_status.check(w,recorded)["optional_output"])
+        before_import=(w.control/import_findings.FILE).read_bytes()
+        before_artifact=(w.control/artifact_tracker.FILE).read_bytes()
+        self.change(w,statement="Changed requirement.")
+        changed=work_status.observe(workspaces,"first")
+        gate=work_status.check(w,changed)
+        self.assertFalse(gate["ok"])
+        self.assertTrue(gate["imports_stale"])
+        self.assertEqual("stale",gate["optional_output"])
+        (w.repo/"implementation.py").write_bytes(b"print(1)\n")
+        changed=work_status.observe(workspaces,"first")
+        self.assertEqual(["A-1"],work_status.check(w,changed)["missing_artifact_observations"])
+        self.assertEqual(content,path.read_bytes())
+        self.assertEqual(before_import,(w.control/import_findings.FILE).read_bytes())
+        self.assertEqual(before_artifact,(w.control/artifact_tracker.FILE).read_bytes())
+        path.write_bytes(b"manual\n")
+        self.assertEqual("unmanaged",work_status.check(w,changed)["optional_output"])

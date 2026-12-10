@@ -21,6 +21,7 @@ def add_reconciliation_parser(sub):
     operations.add_argument("--record", action="store_true", help="record import observations for one owner")
     operations.add_argument("--decide", help="exact current finding ID (not pin acceptance)")
     operations.add_argument("--cycle", action="store_true", help="record both owner-local ledgers")
+    operations.add_argument("--check", action="store_true", help="read-only work freshness and optional output gate")
     p.add_argument("--work", action="store_true", help="combined current import and artifact status")
     p.add_argument("--publish", action="store_true", help="optional fixed .context/work-status.md")
     p.add_argument("--project-owned", action="store_true", help="explicit project-owned write authorization")
@@ -47,7 +48,9 @@ def handle_reconciliation_args(args):
         workspaces, unavailable, _ = load_workspaces(args.manifest)
         routes = work_status.load_routes(args.routes)
         options = {"unavailable": unavailable, "routes": routes}
-        combined = args.work or args.cycle or args.publish
+        combined = args.work or args.cycle or args.publish or args.check
+        if args.check and (args.publish or args.project_owned):
+            raise GraphError("Work check is read-only; no publication or write grant")
         if (args.record or args.decide or args.cycle or args.publish) and (not args.owner or not args.project_owned):
             raise GraphError("Explicit project-owned write authorization and local owner required")
         if combined and (not args.owner or args.record or args.decide):
@@ -71,7 +74,10 @@ def handle_reconciliation_args(args):
                     published = work_status.materialize(w, result, expected=output_expected)
                     print("Materialized " + published["path"] + " at " + published["sha256"],
                           file=sys.stderr, flush=True)
-                renderer = work_status.render
+                if args.check:
+                    result, renderer = work_status.check(w, result), work_status.render_check
+                else:
+                    renderer = work_status.render
             else:
                 if args.record:
                     result = import_findings.refresh(workspaces, args.owner, expected=expected, **options)
@@ -88,7 +94,7 @@ def handle_reconciliation_args(args):
             sys.stdout.buffer.flush()
         else:
             sys.stdout.write(output)
-        return 0
+        return 1 if args.check and not result["ok"] else 0
     except (OSError, ValueError, ContextCanonError) as exc:
         print(f"contextcanon reconcile: error: {exc}", file=sys.stderr, flush=True)
         return 2
