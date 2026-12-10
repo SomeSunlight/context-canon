@@ -27,6 +27,32 @@ def smoke(url, output):
         page.get_by_text("Effective inherited knowledge",exact=False).count()
         page.locator(".tree-item:visible").first.wait_for()
         page.screenshot(path=str(output/"02-context.png"))
+        page.get_by_text("Official Context · exact observed package",exact=True).click()
+        export = page.get_by_role("button",name="Export CONTEXT.md",exact=True)
+        export.wait_for()
+        with page.expect_download() as event:
+            export.click()
+        download = event.value
+        assert download.suggested_filename == "CONTEXT.md"
+        assert Path(download.path()).stat().st_size > 0
+        page.locator(".exact-content .markdown").wait_for()
+        page.screenshot(path=str(output/"06-official-context.png"))
+        page.get_by_text("Official Context · exact observed package",exact=True).click()
+        topic = page.locator(".tree-item:visible").filter(has_text="◈").first
+        if topic.count():
+            topic.click()
+            page.get_by_role("heading",name="Targets",exact=True).wait_for()
+            page.locator(".direct-links .document-link").first.wait_for()
+            page.screenshot(path=str(output/"07-topic.png"))
+            # A real resource target is selected if present in this Topic.
+            resources = page.locator(".direct-links .document-link").filter(has_text=".md")
+            if resources.count():
+                resources.first.click()
+                page.get_by_role("button",name="Download original",exact=True).wait_for()
+                page.screenshot(path=str(output/"08-resource.png"))
+                page.go_back()
+            page.go_back()
+            page.get_by_role("main",name="Object document").wait_for()
         # Select an actual Rule through the tree, then inspect Why and exact identity.
         rule = page.locator(".tree-item:visible").filter(has_text="§").first
         rule.wait_for()

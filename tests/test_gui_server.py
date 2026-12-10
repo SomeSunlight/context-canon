@@ -33,7 +33,12 @@ class GuiServerTests(unittest.TestCase):
             (repo / ".git").mkdir()
             (repo / "parent").mkdir()
             (repo / "reader").mkdir()
-            (repo / "parent" / LEGACY).write_bytes(source("p", "Parent", "P"))
+            topic = ('\n## Local Topics\n\n### Read guide\n\nWhen useful:\n\n'
+                     'Required:\n- Resource: \x60guide.md\x60\n'
+                     '  <!-- ctx:resource id="GUIDE" -->\n'
+                     '<!-- ctx:topic id="T" -->\n')
+            (repo / "parent" / "guide.md").write_bytes(b"# Exact guide\n\n<!-- private machine comment -->\n\n**Bold**\n")
+            (repo / "parent" / LEGACY).write_bytes(source("p", "Parent", "P", topic=topic))
             (repo / "reader" / LEGACY).write_bytes(source(
                 "r", "Reader", "R", edge("Parent", "../parent", "p")))
             for p in ("parent", "reader"):
@@ -93,6 +98,49 @@ class GuiServerTests(unittest.TestCase):
                                                content=b"x"*66000).status_code)
         self.assertEqual("no-store",self.client.get("/api/v1/library",headers=self.headers).headers["Cache-Control"])
         self.assertIn("frame-ancestors 'none'", self.client.get("/api/v1/library",headers=self.headers).headers["Content-Security-Policy"])
+
+    def test_exact_documents_and_topic_links_stay_bound_to_observation(self):
+        from hashlib import sha256
+        parent = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        direct = load_observation(self.manifest)
+        scope = direct.current_context(reader["address"])
+        old_content = b"# Exact guide\n\n<!-- private machine comment -->\n\n**Bold**\n"
+        rows = self.query("nodes", current=reader["address"], kinds=["topic"]).json()["nodes"]
+        accepted = next(n for n in rows if n["role"]=="accepted-parent")
+        links = self.query("links", address=accepted["address"], current=reader["address"]).json()["links"]
+        self.assertEqual(1, len(links))
+        target = links[0]["target"]
+        self.assertEqual("required", links[0]["declaration"]["intent"])
+        self.assertTrue(links[0]["in_scope"])
+        self.assertEqual(sha256(old_content).hexdigest(), target["revision"])
+        doc = self.query("document", address=target["address"], current=reader["address"]).json()
+        self.assertEqual(old_content.decode(), doc["document"]["text"])
+        self.assertEqual(direct.document(scope,target["address"])["document"], doc["document"])
+        response = self.query("download", address=target["address"], current=reader["address"])
+        self.assertEqual(old_content,response.content)
+        self.assertEqual("application/octet-stream",response.headers["content-type"])
+        self.assertEqual("attachment",response.headers["content-disposition"])
+        self.assertEqual(422,self.query("download",address=target["address"],loaded=["second"]).status_code)
+        self.assertEqual(422,self.query("document",address="/etc/passwd").status_code)
+        imported = next(n for n in self.query("nodes",current=reader["address"],kinds=["context"]).json()["nodes"]
+                        if n["role"]=="accepted-parent")
+        official = self.query("download",address=imported["address"],current=reader["address"])
+        self.assertEqual(direct.document_bytes(scope,imported["address"]),official.content)
+        self.assertIn(b"Parent",official.content)
+        current = self.query("download",address=parent["address"]).content
+        self.assertEqual((self.root/"first/r/parent/CONTEXT.md").read_bytes(),current)
+        (self.root/"first/r/parent/guide.md").write_bytes(b"# New guide\n")
+        self.assertEqual(old_content,self.query("download",address=target["address"]).content)
+        refreshed = self.client.post("/api/v1/refresh",headers=self.headers,json={}).json()
+        self.assertNotEqual(self.library["observation"],refreshed["observation"])
+        self.assertEqual(409,self.query("download",address=target["address"]).status_code)
+        self.library=refreshed
+        self.assertEqual(old_content,self.query("download",address=target["address"]).content)
+        # The new observed current file is different; no alias to the accepted bytes.
+        new_parent=next(n for n in refreshed["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        local = self.query("nodes",current=new_parent["address"],kinds=["resource"]).json()["nodes"][0]
+        self.assertEqual(b"# New guide\n",self.query("download",address=local["address"]).content)
 
     def test_refresh_never_silently_drops_failed_scope(self):
         first = self.root / "first/r/reader/CONTEXT.node.yaml"

@@ -194,6 +194,13 @@ function DirectLinks({spec, open, topic}: {spec:Query;open:(n:Node)=>void;topic:
       <Button size="small" disabled={!state.data?.page?.has_more} onClick={()=>setOffset(offset+100)}>Next</Button></div>}
   </div>;
 }
+function OfficialContext({spec}: {spec:Query}) {
+  const [expanded,setExpanded]=useState(false);
+  return <details className="official" onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <summary>Official Context · exact observed package</summary>
+    {expanded&&<ExactContent spec={spec} isContext/>}
+  </details>;
+}
 function Document({result, error, pending, all, open, spec, navigate}: {
   result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void;
 }) {
@@ -224,8 +231,7 @@ function Document({result, error, pending, all, open, spec, navigate}: {
     {n.kind==="context"&&<>
       {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><SafeMarkdown source={text(d[k])}/></section>)}
       {spec&&n.role==="current"&&<section><h2>Imports</h2><DirectLinks key={n.address} spec={spec} open={navigate} topic={false}/></section>}
-      {spec&&n.availability==="known"&&<details className="official"><summary>Official Context · exact observed package</summary>
-        <ExactContent key={n.address} spec={spec} isContext/></details>}
+      {spec&&n.availability==="known"&&<OfficialContext key={n.address} spec={spec}/>}
       {n.role==="current"&& !text(d.overview) && <p className="muted">No authored overview. Use the tree to inspect knowledge and imports.</p>}
     </>}
     {n.kind.startsWith("resource")&&<section><h2>Resource</h2><p className="address">{n.locator}</p><p>{d.registered?"Registered identity":"Provisional path identity"}</p>
