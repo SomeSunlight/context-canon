@@ -28,6 +28,7 @@ on:
       - 'src/contextcanon/reconciliation_cli.py'
       - 'src/contextcanon/artifact_tracker.py'
       - 'src/contextcanon/artifact_cli.py'
+      - 'src/contextcanon/import_findings.py'
       - 'src/contextcanon/durable_workspace.py'
       - 'src/contextcanon/cli.py'
       - 'tests/test_context_graph.py'
@@ -80,7 +81,7 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts -v
+          python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts tests.test_typed_import_findings -v
           python -m scripts.mvr_typed_parity "$RUNNER_TEMP/mvr-corpus"
           python -m scripts.mvr_acceptance_parity "$RUNNER_TEMP/mvr-corpus"
           python -m scripts.mvr_durable_parity "$RUNNER_TEMP/mvr-corpus"
@@ -106,7 +107,7 @@ jobs:
       - name: I1 typed workspace recovery and authority (Windows)
         env:
           PYTHONPATH: src
-        run: python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts -v
+        run: python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts tests.test_typed_import_findings -v
       - name: I2 generic Dependency Core contract (Windows)
         env:
           PYTHONPATH: src

@@ -22,6 +22,7 @@ from contextcanon.context_graph import context_id, observe_workspace
 from contextcanon.application_api import ApplicationObservation
 from contextcanon.reconciliation import reconcile
 from contextcanon import artifact_tracker as tracker
+from contextcanon import import_findings as findings
 
 from scripts.mvr_corpus import checkout_raw, git, verify
 from scripts.mvr_corpus_ci import REGISTRY
@@ -76,6 +77,13 @@ def prove(corpus, case, root):
         "dependent":"src/contextcanon/git_transport.py", "relation":"implements",
         "title":"Review progress of potentially slow Git transport"}, expected=None)
     assert tracked["tracks"][0]["status"] == "endpoint-absent"
+    recorded = findings.refresh({"candidate-fixture":w},"candidate-fixture",expected=None)
+    item = next(i for i in recorded["findings"] if i["id"]==finding["finding_id"])
+    current = next(r for r in recorded["current"] if r["finding_id"]==item["id"])
+    planned = findings.decide({"candidate-fixture":w},"candidate-fixture",item["id"],
+        expected=ObjectRef(**recorded["ledger_revision"]),observation=current["observation"],
+        disposition="plan-review",actor="Disposable fixture",rationale="Review candidate and affected implementation separately",group="GH-157")
+    assert next(i for i in planned["findings"] if i["id"]==item["id"])["state"]=="pending"
     for p in before:
         if p != provider:
             assert artifact_files(before[p]) == artifact_files(available[p]), "Provider edit silently propagated"
@@ -101,6 +109,9 @@ def prove(corpus, case, root):
     accepted_row = next(row for row in observed_after["imports"] if row["consumer"]["path"] == CONSUMER
                         and row["provider_id"] == after[provider].metadata.id)
     assert accepted_row["state"] == "exact" and accepted_row["implementation"] == "not-assessed"
+    after_findings = findings.refresh({"candidate-fixture":fresh},"candidate-fixture",expected=ObjectRef(**planned["ledger_revision"]))
+    history=next(i for i in after_findings["findings"] if i["id"]==item["id"])
+    assert history["state"]=="accepted-exact" and history["group"]=="GH-157" and history["implementation"]=="not-assessed"
     assert any(r.id == RULE for r in after[consumer].inherited_rules)
     track = tracker.observe(fresh)
     row = track["tracks"][0]

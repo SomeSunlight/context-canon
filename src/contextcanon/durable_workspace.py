@@ -58,6 +58,8 @@ def _json(data):
 
 
 def _record_kind(name):
+    if name == "import-findings.json":
+        return "import-findings"
     if name == "artifact-state.json":
         return "artifact-state"
     if name == RECEIPT:
@@ -76,6 +78,9 @@ def _record_kind(name):
 
 def _children(kind, data):
     """Follow actual sealed-byte fields only, not digest-shaped observations."""
+    if kind == "import-findings":
+        from .import_findings import retained_refs
+        return retained_refs(data)
     if kind == "artifact-state":
         from .artifact_tracker import retained_refs
         return sorted(retained_refs(data), key=lambda pair: (pair[0].sha256,pair[1]))
@@ -270,6 +275,11 @@ def _observe_locked(w):
     compiled = w._compile(authorities, registry)
     # Baseline packages and original legacy source must remain recoverable,
     # even if not consulted during ordinary build.
+    # Validate project-owned operational records against this conversion too.
+    from .artifact_tracker import _read_ledger
+    from .import_findings import _load
+    _read_ledger(w, receipt)
+    _load(w, receipt)
     _, entries = _baseline(w, receipt)
     for item in entries.values():
         resolve_package(w.store, _ref(item["snapshot"]), PackageBinding(**item["binding"]))
