@@ -180,8 +180,10 @@ def smoke(url, output):
         page.keyboard.press("Enter")
         assert page.locator("#object-document").evaluate("(e) => e === document.activeElement")
         page.set_viewport_size({"width":390,"height":844})
-        assert page.locator("body").evaluate("(e) => e.scrollWidth <= window.innerWidth + 1")
         page.screenshot(path=str(output/"18-mobile-keyboard.png"))
+        # Report overflowing DOM candidates if the viewport contract fails.
+        overflow=page.evaluate("() => ({width:document.body.scrollWidth, viewport:innerWidth, elements:[...document.querySelectorAll(\"body *\")].filter(e=>e.getBoundingClientRect().right>innerWidth+1).slice(0,20).map(e=>[e.tagName,String(e.className),Math.round(e.getBoundingClientRect().right)])})")
+        assert overflow["width"] <= overflow["viewport"] + 1, overflow
         page.set_viewport_size({"width":1440,"height":1000})
         page.get_by_role("button",name="Owning Context",exact=True).click()
         page.get_by_text("Official Context · LLM preview",exact=True).click()
