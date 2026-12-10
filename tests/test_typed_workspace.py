@@ -73,6 +73,52 @@ class TypedWorkspaceTests(unittest.TestCase):
         w.activate()
         return self.open()  # restart from disk, no in-memory conversion state
 
+    def test_explicit_cli_lifecycle_guards_legacy_onboarding_and_build(self):
+        import contextlib
+        import io
+        import json
+        from contextcanon.cli import main
+        from contextcanon.parser import parse_node, ContextCanonError
+        manifest = self.base / "loaded.json"
+        manifest.write_text(json.dumps({"schema": "contextcanon/loaded-workspaces/v1",
+            "workspaces": [{"scope": "fixture", "repo": "repo", "control": "control",
+                            "store": "objects", "node_paths": list(self.paths)}],
+            "unavailable": []}), encoding="utf-8")
+        prefix = ["typed", "--manifest", str(manifest), "--scope", "fixture"]
+
+        def run(args):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = main(args)
+            return code, stdout.getvalue(), stderr.getvalue()
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                main(prefix + ["prepare"])
+        code, output, error = run(prefix + ["prepare", "--disposable"])
+        self.assertEqual(0, code, error)
+        self.assertEqual("prepared", json.loads(output)["status"])
+        for rel, original in self.originals.items():
+            self.assertEqual(original, (self.repo / rel / LEGACY).read_bytes())
+            self.assertFalse((self.repo / rel / NODE_FILE).exists())
+        self.assertEqual(0, run(prefix + ["activate", "--disposable"])[0])
+        exact = {rel: (self.repo / rel / NODE_FILE).read_bytes() for rel in self.paths}
+        for args in (["build", str(self.repo), "--all"],
+                     ["onboard", "init", str(self.repo)],
+                     ["resource", "register", str(self.repo)]):
+            code, output, error = run(args)
+            self.assertNotEqual(0, code)
+            self.assertIn("legacy authoring/build is disabled", output + error)
+        with self.assertRaisesRegex(ContextCanonError, "legacy authoring/build is disabled"):
+            parse_node(self.repo / "reader", self.repo)
+        self.assertEqual(exact, {rel: (self.repo / rel / NODE_FILE).read_bytes() for rel in self.paths})
+        self.assertEqual(0, run(prefix + ["rollback-activation", "--disposable"])[0])
+        for rel, original in self.originals.items():
+            self.assertEqual(original, (self.repo / rel / LEGACY).read_bytes())
+            self.assertFalse((self.repo / rel / NODE_FILE).exists())
+            self.assertEqual(artifact_files(self.expected[rel]),
+                             artifact_files(Compiler(self.repo).compile(self.repo / rel)))
+
     def test_reopen_exact_reference_semantics_and_offline_binding(self):
         w = self.activate()
         for p, c in w.build().items():
