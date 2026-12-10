@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from "react";
+import React,{useEffect,useRef,useState} from "react";
 import {Alert,Button,Checkbox,Input,Modal,Select,Segmented,Spin,Tag} from "antd";
 import {request} from "./api";
 import type {Node} from "./api";
@@ -41,6 +41,7 @@ export function Knowledge({loaded,contexts,epoch,refreshContext}:{loaded:string[
   const [reader,setReader]=useState<SourcePreview>();
   const [readerOwner,setReaderOwner]=useState("");
   const [selection,setSelection]=useState<{start:number;end:number}>();
+  const readerElement=useRef<HTMLTextAreaElement>(null);
   const [d,setD]=useState<Draft>();
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
@@ -68,10 +69,21 @@ export function Knowledge({loaded,contexts,epoch,refreshContext}:{loaded:string[
     try{setReader(await request("knowledge-preview",{...base,command:{op:"source",id,revision:r.revision}}) as unknown as SourcePreview);setReaderOwner(r.owner);}
     catch(e){setError(errorText(e));}finally{setBusy(false);}
   }
+  function readSelection(){
+    const t=readerElement.current;
+    if(!reader||!t||t.selectionEnd<=t.selectionStart)return undefined;
+    const start=originalOffset(reader.text,t.selectionStart),end=originalOffset(reader.text,t.selectionEnd);
+    return end>start?{start,end}:undefined;
+  }
+  function updateSelection(){setSelection(readSelection());}
   async function makeExcerpt(){
-    if(!reader?.source||!selection)return;
+    if(!reader?.source)return;
+    // Read the current DOM range directly on the explicit action. React's
+    // selection event may not fire for every keyboard/read-only selection.
+    const selected=readSelection();
+    if(!selected){setError("Select a nonempty passage in the exact source reader first.");return;}
     setBusy(true);setError("");
-    try{const r=await request("knowledge-preview",{...base,command:{op:"excerpt",source:reader.source,revision:reader.source_revision,start:selection.start,end:selection.end}}) as unknown as Excerpt;
+    try{const r=await request("knowledge-preview",{...base,command:{op:"excerpt",source:reader.source,revision:reader.source_revision,start:selected.start,end:selected.end}}) as unknown as Excerpt;
       setD({...fresh("excerpt-create",readerOwner),excerpt:r});}
     catch(e){setError(errorText(e));}finally{setBusy(false);}
   }
@@ -142,8 +154,9 @@ export function Knowledge({loaded,contexts,epoch,refreshContext}:{loaded:string[
           <Button disabled={!data.editable||busy} size="small" onClick={()=>setD({...fresh("source-revise",s.current.owner,s.id),title:s.current.title,path:s.current.path})}>Capture new revision</Button>
         </section>)}
         {reader&&<section className="change-card"><h3>Exact source reader</h3><p className="muted">{reader.source} · {reader.source_revision} · Select text to create a byte-anchored excerpt.</p>
-          <textarea aria-label="Exact retained source" className="source-reader" readOnly value={reader.text} onSelect={e=>{const t=e.currentTarget;const start=originalOffset(reader.text,t.selectionStart),end=originalOffset(reader.text,t.selectionEnd);setSelection(end>start?{start,end}:undefined);}}/>
-          <Button disabled={!data.editable||!selection||busy} onClick={()=>void makeExcerpt()}>Create excerpt from selection</Button>
+          <textarea ref={readerElement} aria-label="Exact retained source" className="source-reader" readOnly value={reader.text} onSelect={updateSelection} onKeyUp={updateSelection} onMouseUp={updateSelection}/>
+          <p className="muted">{selection?"Selected original bytes "+selection.start+"–"+selection.end:"Select a passage using the mouse or keyboard."}</p>
+          <Button disabled={!data.editable||busy} onMouseDown={e=>e.preventDefault()} onClick={()=>void makeExcerpt()}>Create excerpt from selection</Button>
           <Button type="text" onClick={()=>{setReader(undefined);setSelection(undefined);}}>Close reader</Button>
         </section>}
         {k.excerpts.filter(e=>match(e.owner,e.id,e.source,e.text)).map(e=><section className="change-card" key={e.id}><strong>Excerpt {e.id}</strong><p className="muted">{e.source} · {short(e.source_revision)} · bytes {e.start}–{e.end}</p><blockquote>{e.text}</blockquote></section>)}

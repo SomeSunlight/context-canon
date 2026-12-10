@@ -348,7 +348,10 @@ def smoke(url, output):
         reader.focus()
         reader.press("Control+Home")
         reader.press("Shift+End")
+        selected=reader.evaluate("(e) => ({start:e.selectionStart,end:e.selectionEnd,text:e.value.slice(e.selectionStart,e.selectionEnd)})")
+        assert selected["end"]>selected["start"],selected
         page.get_by_role("button",name="Create excerpt from selection",exact=True).click(timeout=60000)
+        page.get_by_role("dialog").get_by_text(selected["text"],exact=True).wait_for(timeout=60000)
         page.get_by_label("Stable ID",exact=True).fill("BROWSER-EXCERPT")
         page.get_by_label("Actor",exact=True).fill("Disposable fixture")
         page.get_by_label("Rationale",exact=True).fill("Retain exact historical excerpt")

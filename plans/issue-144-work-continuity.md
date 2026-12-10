@@ -59,3 +59,5 @@ Extend existing #157/#158 immutable cross-project test. Native group in each iso
 Continuity refinement: compare exact relevant Issue/Decision/Context/direct imports, not entire old project work-ledger revision; verify current observed ledger under lock. Unrelated Issue changes may proceed without invalidating prepared material, while relevant changes still refuse. Brief reports potential declared-path overlap as information, never inferred execution collision or grant. Qualification pending.
 
 Source/Learning core and HTTP jobs green at `6db2c09`; real browser still pending at this checkpoint. Combined real group and overlap test next, full browser must still pass.
+
+Browser regression at `6db2c09`: actual source capture/read passed, excerpt selection button stayed disabled. Direct DOM selection range at explicit action, preserve selection on click, status events and clear empty selection error; browser now asserts actual nonempty range and exact quote. Server validation unchanged. Rerun required.
