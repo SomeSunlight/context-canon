@@ -81,6 +81,7 @@ class ApplicationObservation:
                                            for (scope, identity), names in by_identity.items()
                                            for alias in names))
         self._details = {o: d for p in projections for o, d in p.details.items()}
+        self._documents = {o: content for p in projections for o, content in p.documents.items()}
         self._current = frozenset(o for p in projections for o in p.current)
         self._scopes = frozenset(c.scope for c in self.coverage)
         if not self._scopes:
@@ -162,6 +163,48 @@ class ApplicationObservation:
         v = matches[0]
         detail = self._details[occurrence]
         return self._response(scope, view, node=_vertex(v, detail), detail=detail.data())
+
+    def document(self, scope: QueryScope, address: str):
+        """Exact observed content, never a filesystem path or a latest lookup."""
+        from .snapshot_engine import ObjectRef
+        result = self.detail(scope, address)
+        occurrence = OccurrenceId.parse(address)
+        content = self._documents.get(occurrence)
+        if content is None:
+            return {**result, "document": {"status": "unavailable"}}
+        ref = ObjectRef.of(content)
+        name = "CONTEXT.md" if result["node"]["kind"] == "context" else result["node"]["label"]
+        # Bounded inline preview, exact bytes available separately by address.
+        try:
+            preview = content.decode("utf-8") if len(content) <= 512 * 1024 else None
+        except UnicodeDecodeError:
+            preview = None
+        return {**result, "document": {"status": "available", "revision": asdict(ref),
+                                      "name": name, "text": preview,
+                                      "format": "markdown" if name.lower().endswith(".md") else "text"}}
+
+    def document_bytes(self, scope: QueryScope, address: str):
+        self.detail(scope, address)
+        content = self._documents.get(OccurrenceId.parse(address))
+        if content is None:
+            raise GraphError("Exact document bytes are not observed")
+        return content
+
+    def links(self, scope: QueryScope, address: str):
+        """Direct observed relationships, including explicit scope boundaries."""
+        result = self.detail(scope, address)
+        view = self._view(scope)
+        rows = []
+        for edge in view.edges(incident=True):
+            if edge.source.address != address:
+                continue
+            target = self._graph.select(Selection(scope.loaded)).lookup(edge.target.address)
+            if len(target) != 1:
+                raise GraphError("Observed relationship target missing")
+            v = target[0]
+            rows.append({"edge": _edge(edge), "target": _vertex(v, self._details[v.identity]),
+                         "in_scope": bool(view.lookup(edge.target.address))})
+        return {**result, "links": rows}
 
     def search(self, scope: QueryScope, text: str, *, kinds=None, limit=100):
         """Search visible labels, aliases, locators and element text."""

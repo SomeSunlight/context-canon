@@ -450,7 +450,7 @@ class TypedWorkspace:
         authorities, revisions = self._load(receipt, approved)
         return authorities, revisions, registry
 
-    def observe(self):
+    def observe(self, *, include_packages=False):
         """One bounded read for shared graph/API projections; no publication.
 
         Reject authority edits during compilation instead of labeling a mixed
@@ -464,6 +464,28 @@ class TypedWorkspace:
             _, after = self._load(receipt)
             if revisions != after:
                 raise TypedNodeError("Authority changed during observation; refresh explicitly")
+            if include_packages:
+                # Read the same exact consumer-scoped registrations while the
+                # observation lock is held. Never read a live provider carrier.
+                packages = {}
+                for path, node in compiled.items():
+                    for dep in (*node.parsed.parents, *node.parsed.sources):
+                        # Local imports may be unpinned in the parsed legacy
+                        # representation. Use the actual verified binding.
+                        matches = [p for p in (*node.parent_packages, *node.source_packages)
+                                   if p.metadata.id == dep.id]
+                        if len(matches) != 1:
+                            raise TypedNodeError("Observation package identity mismatch")
+                        from .snapshot_packages import PackageBinding
+                        binding = PackageBinding.of(matches[0])
+                        registration = next((p for p in registry.packages
+                            if self._node(p.consumer) == path and p.binding == binding), None)
+                        if registration is None:
+                            raise TypedNodeError("Missing exact observation package registration")
+                        from .snapshot_packages import resolve_package
+                        _, content = resolve_package(self.store, registration.revision, binding)
+                        packages[path, dep.id] = content
+                return compiled, revisions, packages
             return compiled, revisions
 
     def build(self):

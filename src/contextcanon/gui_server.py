@@ -17,7 +17,7 @@ from threading import RLock
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -32,7 +32,7 @@ class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     observation: str = Field(min_length=64, max_length=64)
     operation: Literal["contexts", "nodes", "edges", "lookup", "detail", "search",
-                       "navigate", "consumers"]
+                       "navigate", "consumers", "document", "links", "download"]
     loaded: list[str] = Field(max_length=200)
     current: str | None = Field(default=None, max_length=8192)
     address: str | None = Field(default=None, max_length=8192)
@@ -48,7 +48,7 @@ class Query(BaseModel):
     def valid(self):
         if len(set(self.loaded)) != len(self.loaded):
             raise ValueError("Duplicate loaded scopes")
-        if self.operation in {"lookup", "detail", "navigate", "consumers"} and not self.address:
+        if self.operation in {"lookup", "detail", "navigate", "consumers", "document", "links", "download"} and not self.address:
             raise ValueError("Exact address or lookup term required")
         if self.operation == "search" and not self.text:
             raise ValueError("Search text required")
@@ -113,6 +113,15 @@ class Session:
                 result = app.lookup(scope, query.address)
             elif op == "detail":
                 result = app.detail(scope, query.address)
+            elif op == "document":
+                result = app.document(scope, query.address)
+            elif op == "links":
+                result = app.links(scope, query.address)
+            elif op == "download":
+                # Always attachment/octet-stream, never execute untrusted HTML.
+                content = app.document_bytes(scope, query.address)
+                return Response(content, media_type="application/octet-stream",
+                                headers={"Content-Disposition": "attachment"})
             elif op == "search":
                 # Shared API owns search semantics. Limit scan results; expose
                 # a bound rather than silently claiming an exhaustive result.

@@ -7,7 +7,7 @@ occurrences. A logical ID is never silently resolved to its latest revision.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -19,7 +19,7 @@ from .dependency_core import (
     ObjectId, OccurrenceId, Selection, Vertex,
 )
 from .model import CompiledNode, CompiledPackage
-from .package import compiled_package
+from .package import compiled_package, package_content_files
 from .snapshot_engine import ObjectRef
 
 
@@ -74,6 +74,8 @@ class ContextProjection:
     details: Mapping[OccurrenceId, Detail]
     current: tuple[OccurrenceId, ...]
 
+    documents: Mapping[OccurrenceId, bytes] = field(default_factory=lambda: MappingProxyType({}))
+
     def graph(self) -> DependencyGraph:
         return DependencyGraph(self.vertices, self.edges, (self.coverage,))
 
@@ -85,6 +87,7 @@ class _Builder:
         self.edges = {}
         self.details = {}
         self.current = {}
+        self.documents = {}
 
     def add(self, identity, label, role, payload, *, slot, revision, owner=None,
             locator=None, aliases=(), availability=Availability.KNOWN):
@@ -99,6 +102,15 @@ class _Builder:
             self.vertices[occurrence] = vertex
             self.details[occurrence] = detail
         return occurrence
+
+    def document(self, occurrence, metadata, content):
+        if content is None:
+            return
+        if metadata is None or ObjectRef.of(content) != ObjectRef(metadata.sha256, metadata.size):
+            raise GraphError("Observed document bytes do not match exact package metadata")
+        previous = self.documents.setdefault(occurrence, content)
+        if previous != content:
+            raise GraphError("Conflicting observed document bytes")
 
     def edge(self, kind, source, target, *, key="", binding=None):
         # Do not include endpoint revisions in the logical edge address.
@@ -117,7 +129,7 @@ class _Builder:
                         availability=Availability.UNKNOWN)
 
     def elements(self, carrier, owner, rules, topics, files, origins, *,
-                 role, local_navigation=False):
+                 role, local_navigation=False, contents=None):
         """Project exported/effective material only; never infer applicability."""
         members = {}
         for rule in rules:
@@ -174,6 +186,8 @@ class _Builder:
                             target_id, owner, _slot(carrier.object.address, carrier.slot, "navigation", target_id.address,
                                                    target.locator),
                             target.target_node_name or target.locator, target.locator)
+                if target.kind == "resource" and contents is not None:
+                    self.document(target_occ, file, contents.get(target.locator))
                 relation = "requires" if target.intent == "required" else "optional"
                 # Distinct targets are identified independently of authored
                 # ordering. Parallel identical endpoint/intent occurrences
@@ -185,7 +199,7 @@ class _Builder:
                 self.edge(relation, item, target_occ, key=str(duplicate))
         return members
 
-    def package(self, consumer, package, relationship, locator):
+    def package(self, consumer, package, relationship, locator, contents=None):
         identity = context_id(package.metadata.id)
         revision = _package_revision(package)
         carrier = self.add(identity, package.metadata.name, "accepted-" + relationship,
@@ -199,15 +213,18 @@ class _Builder:
         # No historical consumer baseline is invented from its current bytes.
         self.edge(relationship, consumer, carrier,
                   binding=EdgeBinding(None, revision, "exact-context-package"))
+        if contents is not None:
+            self.document(carrier, next(f for f in package.files if f.path == "CONTEXT.md"),
+                          contents.get("CONTEXT.md"))
         self.elements(carrier, consumer, package.rules, package.topics,
                       {f.path: f for f in package.files},
                       {o.path: o for o in package.resource_origins},
-                      role="accepted-" + relationship)
+                      role="accepted-" + relationship, contents=contents)
         return carrier
 
 
 def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
-                     revisions: Mapping[Path, ObjectRef]) -> ContextProjection:
+                     revisions: Mapping[Path, ObjectRef], *, accepted_contents=None) -> ContextProjection:
     """Build one explicitly loaded repository observation from the typed engine.
 
     Coverage is the successful declared observation, not the whole repository
@@ -249,17 +266,21 @@ def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
         package = compiled_package(node)
         files = {f.path: f for f in package.files}
         origins = {o.path: o for o in package.resource_origins}
+        contents = package_content_files(node)
+        b.document(owner, files["CONTEXT.md"], contents["CONTEXT.md"])
         b.elements(owner, owner, node.local_rules, node.local_topics, files, origins,
-                   role="local", local_navigation=True)
+                   role="local", local_navigation=True, contents=contents)
         b.elements(owner, owner, node.inherited_rules, node.inherited_topics,
-                               files, origins, role="inherited")
+                               files, origins, role="inherited", contents=contents)
         if (len(node.parsed.parents) != len(node.parent_packages)
                 or len(node.parsed.sources) != len(node.source_packages)):
             raise GraphError("Compiled imports lack exact carrier correspondence")
         for ref, parent in zip(node.parsed.parents, node.parent_packages):
-            b.package(owner, parent, "parent", ref.locator)
+            b.package(owner, parent, "parent", ref.locator,
+                      (accepted_contents or {}).get((path, parent.metadata.id)))
         for ref, imported in zip(node.parsed.sources, node.source_packages):
-            b.package(owner, imported, ref.relationship, ref.locator)
+            b.package(owner, imported, ref.relationship, ref.locator,
+                      (accepted_contents or {}).get((path, imported.metadata.id)))
 
         # Explicit authored changes are not equivalent to effective Rules.
         for change in node.local_changes:
@@ -293,15 +314,18 @@ def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
                         _digest([[(v.identity.address, asdict(v)) for v in vertices],
                                  [asdict(e) for e in edges],
                                  [[v.identity.address, b.details[v.identity].payload.hex()]
-                                  for v in vertices]]))
+                                  for v in vertices],
+                                 [[o.address, asdict(ObjectRef.of(content))]
+                                  for o, content in sorted(b.documents.items(), key=lambda p: p[0].address)]]))
     return ContextProjection(scope, coverage, vertices, edges,
                              MappingProxyType(dict(b.details)),
-                             tuple(sorted(current.values(), key=lambda o: o.address)))
+                             tuple(sorted(current.values(), key=lambda o: o.address)),
+                             MappingProxyType(dict(b.documents)))
 
 
 def observe_workspace(scope, workspace) -> ContextProjection:
-    compiled, revisions = workspace.observe()
-    return project_contexts(scope, compiled, revisions)
+    compiled, revisions, packages = workspace.observe(include_packages=True)
+    return project_contexts(scope, compiled, revisions, accepted_contents=packages)
 
 
 def current_selection(occurrence: OccurrenceId) -> Selection:
