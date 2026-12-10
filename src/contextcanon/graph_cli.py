@@ -107,6 +107,13 @@ def add_graph_parser(sub):
     lookup.add_argument("address")
     detail = commands.add_parser("detail", help="inspect exact occurrence")
     detail.add_argument("address")
+    document = commands.add_parser("document", help="inspect exact observed document metadata and bounded text")
+    document.add_argument("address")
+    links = commands.add_parser("links", help="list exact outgoing relationships with scope boundaries")
+    links.add_argument("address")
+    links.add_argument("--kind", action="append")
+    export = commands.add_parser("export", help="write exact observed document bytes to stdout; diagnostics to stderr")
+    export.add_argument("address")
     search = commands.add_parser("search", help="search knowledge and identities in selected scope")
     search.add_argument("text")
     search.add_argument("--kind", action="append")
@@ -141,6 +148,10 @@ def _human(result):
     if "node" in result:
         lines.append(json.dumps(result["node"], ensure_ascii=False, indent=2))
         lines.append(json.dumps(result["detail"], ensure_ascii=False, indent=2))
+    if "document" in result:
+        lines.append(json.dumps(result["document"], ensure_ascii=False, indent=2))
+    for link in result.get("links", []):
+        lines.append(json.dumps(link, ensure_ascii=False, indent=2))
     for visit in result.get("visits", []):
         lines.append(f"Depth {visit['depth']}: {visit['address']}")
     for boundary in result.get("boundaries", []):
@@ -173,6 +184,15 @@ def handle_graph_args(args) -> int:
             result = app.lookup(scope, args.address)
         elif command == "detail":
             result = app.detail(scope, args.address)
+        elif command == "document":
+            result = app.document(scope, args.address)
+        elif command == "links":
+            result = app.links(scope, args.address, kinds=kinds)
+        elif command == "export":
+            if args.json:
+                raise GraphError("Exact byte export cannot be combined with --json")
+            sys.stdout.buffer.write(app.document_bytes(scope, args.address))
+            return 0
         elif command == "search":
             result = app.search(scope, args.text, kinds=kinds, limit=args.limit)
         elif command == "navigate":
