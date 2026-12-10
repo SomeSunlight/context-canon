@@ -11,12 +11,13 @@ export type DocumentContent = {status: "available"|"unavailable"; revision?: {sh
 export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
   document?: DocumentContent; links?: Link[];
+  preview?: {format:"markdown"; name:string; revision:{sha256:string;size:number}; text:string|null};
   resolution?: {status:string;target:Node|null;package_path?:string|null;fragment?:string|null};
   nodes?: Node[]; edges?: Edge[]; node?: Node; detail?: Record<string, unknown>;
   page?: {offset: number; limit: number; observed_count: number; has_more: boolean; search_bound_reached?: boolean};
 };
 export type Query = {
-  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download" | "resolve-link";
+  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download" | "resolve-link" | "context-preview" | "download-preview";
   observation: string; loaded: string[]; current?: string; address?: string; text?: string;
   kinds?: string[]; roles?: string[]; incident?: boolean; offset?: number; limit?: number;
 };
@@ -46,12 +47,12 @@ export function query(data: Query, signal?: AbortSignal) {
   return request("query", data, signal);
 }
 
-export async function downloadDocument(data: Query, name: string) {
+export async function downloadDocument(data: Query, name: string, operation: "download"|"download-preview" = "download") {
   const token = sessionStorage.getItem(KEY);
   if (!token) throw new Error("No local session.");
   const response = await fetch("/api/v1/query", {
     method:"POST", headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
-    body:JSON.stringify({...data,operation:"download"}), cache:"no-store", credentials:"omit", redirect:"error"
+    body:JSON.stringify({...data,operation}), cache:"no-store", credentials:"omit", redirect:"error"
   });
   if (!response.ok) throw new Error((await response.json()).detail ?? "Download failed");
   const bytes = await response.blob();

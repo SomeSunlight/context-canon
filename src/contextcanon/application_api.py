@@ -222,6 +222,21 @@ class ApplicationObservation:
             "local_changes": [row(v) for v in vertices if self._details[v.identity].role == "local-change"],
         }}
 
+    def context_preview_bytes(self, scope: QueryScope, address: str) -> bytes:
+        """Exactly the default agent CLI output, not the historical package."""
+        from .consumption_view import render_brief
+        return render_brief(self.effective_context(scope, address)).encode("utf-8")
+
+    def context_preview(self, scope: QueryScope, address: str):
+        """Read-only preview of the same bytes; large output remains downloadable."""
+        from .snapshot_engine import ObjectRef
+        content = self.context_preview_bytes(scope, address)
+        return {**self.detail(scope, address), "preview": {
+            "format": "markdown", "name": "effective-context.md",
+            "revision": asdict(ObjectRef.of(content)),
+            "text": content.decode("utf-8") if len(content) <= 512 * 1024 else None,
+        }}
+
     def effective_topic(self, scope: QueryScope, address: str, selector: str):
         """Exact alias or occurrence in effective or directly referenced Topics."""
         result = self.effective_context(scope, address)

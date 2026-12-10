@@ -101,6 +101,42 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(422,self.query("effective-context",address=reader["address"],loaded=["second"]).status_code)
         self.assertEqual(409,self.query("effective-context",address=reader["address"],observation="0"*64).status_code)
 
+    def test_agent_preview_is_exact_cli_output_and_distinct_from_legacy(self):
+        import contextlib
+        from hashlib import sha256
+        import io
+        from unittest.mock import patch
+        from contextcanon.cli import main
+        reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        address = reader["address"]
+        app = load_observation(self.manifest)
+        scope = app.current_context(address)
+        raw = io.BytesIO()
+        out = io.TextIOWrapper(raw,encoding="utf-8")
+        errors = io.StringIO()
+        with patch("sys.stdout",out), contextlib.redirect_stderr(errors):
+            code = main(["context","--manifest",str(self.manifest),"--scope","first","--node","reader",
+                         "--expect-revision",reader["revision"]])
+        out.flush()
+        self.assertEqual(0,code,errors.getvalue())
+        expected = raw.getvalue()
+        preview = self.query("context-preview",address=address,current=address)
+        self.assertEqual(200,preview.status_code,preview.text)
+        data = preview.json()["preview"]
+        self.assertEqual(expected,data["text"].encode("utf-8"))
+        self.assertEqual({"sha256":sha256(expected).hexdigest(),"size":len(expected)},data["revision"])
+        self.assertEqual(expected,app.context_preview_bytes(scope,address))
+        download = self.query("download-preview",address=address)
+        self.assertEqual(200,download.status_code)
+        self.assertEqual(expected,download.content)
+        self.assertEqual("application/octet-stream",download.headers["content-type"])
+        self.assertNotEqual(expected,self.query("download",address=address).content)
+        self.assertEqual(422,self.query("context-preview",address=address,loaded=["second"]).status_code)
+        self.assertEqual(409,self.query("download-preview",address=address,observation="0"*64).status_code)
+        accepted=next(n for n in app.nodes(scope,kinds=frozenset(("context",)))["nodes"]
+                      if n["role"]=="accepted-parent")
+        self.assertEqual(422,self.query("context-preview",address=accepted["address"]).status_code)
+
     def test_scope_revision_and_request_boundary(self):
         reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
         self.assertEqual(401,self.client.get("/api/v1/library").status_code)

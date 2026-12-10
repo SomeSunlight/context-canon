@@ -222,11 +222,42 @@ function DirectLinks({spec, open, topic}: {spec:Query;open:(n:Node)=>void;topic:
       <Button size="small" disabled={!state.data?.page?.has_more} onClick={()=>setOffset(offset+100)}>Next</Button></div>}
   </div>;
 }
-function OfficialContext({spec,navigate}: {spec:Query;navigate:(node:Node)=>void}) {
+function AgentPreview({spec}: {spec:Query}) {
+  const result=useQuery({...spec,operation:"context-preview"});
+  const [raw,setRaw]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const preview=result.data?.preview;
+  if(result.error)return <Alert type="warning" message={result.error}/>;
+  if(!preview)return <div className="initial" role="status"><Spin/><p>Preparing the effective Context…</p></div>;
+  const save=async()=>{
+    setBusy(true);setError("");
+    try{await downloadDocument(spec,preview.name,"download-preview");}
+    catch(e){setError(errorText(e));}
+    finally{setBusy(false);}
+  };
+  return <section className="agent-preview">
+    <p className="muted">Read-only preview of the default <code>contextcanon context</code> output for this observation. Topic details and Resources are requested separately.</p>
+    <div className="content-actions">
+      <Button size="small" loading={busy} onClick={()=>void save()}>Download agent Markdown</Button>
+      {preview.text!==null&&<Button size="small" onClick={()=>setRaw(!raw)}>{raw?"Rendered":"Source"}</Button>}
+      <span className="muted">{preview.revision.size.toLocaleString()} bytes · {short(preview.revision.sha256)}</span>
+    </div>
+    {error&&<Alert type="error" message={error}/>}
+    {preview.text===null?<Alert type="info" message="Preview exceeds the inline limit. Download the complete output."/>:
+      raw?<pre className="source-view">{preview.text}</pre>:<SafeMarkdown source={preview.text}/>}
+  </section>;
+}
+function OfficialContext({spec,navigate,current}: {spec:Query;navigate:(node:Node)=>void;current:boolean}) {
   const [expanded,setExpanded]=useState(false);
+  const [legacy,setLegacy]=useState(false);
   return <details className="official" onToggle={event=>setExpanded(event.currentTarget.open)}>
-    <summary>Official Context · exact observed package</summary>
-    {expanded&&<ExactContent spec={spec} isContext navigate={navigate}/>}
+    <summary>{current?"Official Context · LLM preview":"Official Context · exact accepted package"}</summary>
+    {expanded&&(current?<><AgentPreview spec={spec}/>
+      <details className="technical legacy-preview" onToggle={event=>setLegacy(event.currentTarget.open)}>
+        <summary>Exact legacy package · compatibility and provenance</summary>
+        {legacy&&<ExactContent spec={spec} isContext navigate={navigate}/>}
+      </details></>:<ExactContent spec={spec} isContext navigate={navigate}/>)}
   </details>;
 }
 function Document({result, error, pending, all, open, spec, navigate}: {
@@ -259,7 +290,7 @@ function Document({result, error, pending, all, open, spec, navigate}: {
     {n.kind==="context"&&<>
       {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><SafeMarkdown source={text(d[k])}/></section>)}
       {spec&&n.role==="current"&&<section><h2>Imports</h2><DirectLinks key={n.address} spec={spec} open={navigate} topic={false}/></section>}
-      {spec&&n.availability==="known"&&<OfficialContext key={n.address} spec={spec} navigate={navigate}/>}
+      {spec&&n.availability==="known"&&<OfficialContext key={n.address+spec.observation} spec={spec} navigate={navigate} current={n.role==="current"}/>}
       {n.role==="current"&& !text(d.overview) && <p className="muted">No authored overview. Use the tree to inspect knowledge and imports.</p>}
     </>}
     {(n.kind.startsWith("resource")||n.kind==="package-file")&&<section><h2>{n.kind==="package-file"?"Package file":"Resource"}</h2><p className="address">{n.locator}</p><p>{n.kind==="package-file"?"File carried by the exact observed package; not an authored Topic Resource.":d.registered?"Registered identity":"Provisional path identity"}</p>

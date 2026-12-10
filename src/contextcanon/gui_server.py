@@ -32,7 +32,7 @@ class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     observation: str = Field(min_length=64, max_length=64)
     operation: Literal["contexts", "nodes", "edges", "lookup", "detail", "search",
-                       "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic"]
+                       "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "context-preview", "download-preview"]
     loaded: list[str] = Field(max_length=200)
     current: str | None = Field(default=None, max_length=8192)
     address: str | None = Field(default=None, max_length=8192)
@@ -48,7 +48,7 @@ class Query(BaseModel):
     def valid(self):
         if len(set(self.loaded)) != len(self.loaded):
             raise ValueError("Duplicate loaded scopes")
-        if self.operation in {"lookup", "detail", "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic"} and not self.address:
+        if self.operation in {"lookup", "detail", "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "context-preview", "download-preview"} and not self.address:
             raise ValueError("Exact address or lookup term required")
         if self.operation in {"search", "resolve-link", "effective-topic"} and not self.text:
             raise ValueError("Search text required")
@@ -113,6 +113,12 @@ class Session:
                 result = app.lookup(scope, query.address)
             elif op == "detail":
                 result = app.detail(scope, query.address)
+            elif op == "context-preview":
+                result = app.context_preview(scope, query.address)
+            elif op == "download-preview":
+                return Response(app.context_preview_bytes(scope, query.address),
+                                media_type="application/octet-stream",
+                                headers={"Content-Disposition": "attachment"})
             elif op == "effective-context":
                 result = app.effective_context(scope, query.address)
             elif op == "effective-topic":

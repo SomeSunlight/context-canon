@@ -27,7 +27,21 @@ def smoke(url, output):
         page.get_by_text("Effective inherited knowledge",exact=False).count()
         page.locator(".tree-item:visible").first.wait_for()
         page.screenshot(path=str(output/"02-context.png"))
-        page.get_by_text("Official Context · exact observed package",exact=True).click()
+        official = page.get_by_text("Official Context · LLM preview",exact=True)
+        official.wait_for()
+        assert page.locator(".agent-preview").count()==0
+        official.click()
+        preview=page.locator(".agent-preview")
+        preview.locator(".markdown").wait_for()
+        page.screenshot(path=str(output/"10-llm-preview.png"))
+        preview.get_by_role("button",name="Source",exact=True).click()
+        source=preview.locator(".source-view").text_content()
+        assert source and "Effective Context" in source
+        with page.expect_download() as agent_event:
+            preview.get_by_role("button",name="Download agent Markdown",exact=True).click()
+        assert agent_event.value.suggested_filename=="effective-context.md"
+        assert Path(agent_event.value.path()).read_bytes()==source.encode("utf-8")
+        page.get_by_text("Exact legacy package · compatibility and provenance",exact=True).click()
         export = page.get_by_role("button",name="Export CONTEXT.md",exact=True)
         export.wait_for()
         with page.expect_download() as event:
@@ -37,7 +51,7 @@ def smoke(url, output):
         assert Path(download.path()).stat().st_size > 0
         page.locator(".exact-content .markdown").wait_for()
         page.screenshot(path=str(output/"06-official-context.png"))
-        page.get_by_text("Official Context · exact observed package",exact=True).click()
+        official.click()
         # Select an actual Rule through the tree, then inspect Why and exact identity.
         rule = page.locator(".tree-item:visible").filter(has_text="§").first
         rule.wait_for()
@@ -92,7 +106,8 @@ def smoke(url, output):
         page.get_by_role("button",name="Library",exact=True).click()
         candidate=page.locator(".workspace").filter(has=page.get_by_text("operator-progress-candidate",exact=True))
         candidate.get_by_role("button").filter(has_text="Development Workflow").click()
-        page.get_by_text("Official Context · exact observed package",exact=True).click()
+        page.get_by_text("Official Context · LLM preview",exact=True).click()
+        page.get_by_text("Exact legacy package · compatibility and provenance",exact=True).click()
         package_link=page.locator(".exact-content .markdown-link").filter(has_text="filesystem-cleanup.md").first
         package_link.wait_for()
         package_link.click()
