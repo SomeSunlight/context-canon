@@ -81,8 +81,8 @@ class TypedWorkspaceTests(unittest.TestCase):
         from contextcanon.parser import parse_node, ContextCanonError
         manifest = self.base / "loaded.json"
         manifest.write_text(json.dumps({"schema": "contextcanon/loaded-workspaces/v1",
-            "workspaces": [{"scope": "fixture", "repo": "repo", "control": "control",
-                            "store": "objects", "node_paths": list(self.paths)}],
+            "workspaces": [{"scope": "fixture", "repo": self.repo.name, "control": self.control.name,
+                            "store": self.objects.name, "node_paths": list(self.paths)}],
             "unavailable": []}), encoding="utf-8")
         prefix = ["typed", "--manifest", str(manifest), "--scope", "fixture"]
 
