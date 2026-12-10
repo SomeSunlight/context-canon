@@ -32,7 +32,7 @@ class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     observation: str = Field(min_length=64, max_length=64)
     operation: Literal["contexts", "nodes", "edges", "lookup", "detail", "search",
-                       "navigate", "consumers", "document", "links", "download"]
+                       "navigate", "consumers", "document", "links", "download", "resolve-link"]
     loaded: list[str] = Field(max_length=200)
     current: str | None = Field(default=None, max_length=8192)
     address: str | None = Field(default=None, max_length=8192)
@@ -48,9 +48,9 @@ class Query(BaseModel):
     def valid(self):
         if len(set(self.loaded)) != len(self.loaded):
             raise ValueError("Duplicate loaded scopes")
-        if self.operation in {"lookup", "detail", "navigate", "consumers", "document", "links", "download"} and not self.address:
+        if self.operation in {"lookup", "detail", "navigate", "consumers", "document", "links", "download", "resolve-link"} and not self.address:
             raise ValueError("Exact address or lookup term required")
-        if self.operation == "search" and not self.text:
+        if self.operation in {"search", "resolve-link"} and not self.text:
             raise ValueError("Search text required")
         return self
 
@@ -117,6 +117,8 @@ class Session:
                 result = app.document(scope, query.address)
             elif op == "links":
                 result = app.links(scope, query.address, kinds=kinds)
+            elif op == "resolve-link":
+                result = app.resolve_document_link(scope, query.address, query.text)
             elif op == "download":
                 # Always attachment/octet-stream, never execute untrusted HTML.
                 content = app.document_bytes(scope, query.address)

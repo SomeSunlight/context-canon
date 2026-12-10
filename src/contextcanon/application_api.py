@@ -83,6 +83,8 @@ class ApplicationObservation:
                                            for alias in names))
         self._details = {o: d for p in projections for o, d in p.details.items()}
         self._target_declarations = {a: d for p in projections for a, d in p.target_declarations.items()}
+        self._document_locations = {o: loc for p in projections for o, loc in p.document_locations.items()}
+        self._package_documents = {key: o for p in projections for key, o in p.package_documents.items()}
         self._documents = {o: content for p in projections for o, content in p.documents.items()}
         self._current = frozenset(o for p in projections for o in p.current)
         self._scopes = frozenset(c.scope for c in self.coverage)
@@ -181,9 +183,36 @@ class ApplicationObservation:
             preview = content.decode("utf-8") if len(content) <= 512 * 1024 else None
         except UnicodeDecodeError:
             preview = None
+        location = self._document_locations.get(occurrence)
         return {**result, "document": {"status": "available", "revision": asdict(ref),
+                                      "carrier": location[0].address if location else None,
+                                      "package_path": location[1] if location else None,
                                       "name": name, "text": preview,
                                       "format": "markdown" if name.lower().endswith(".md") else "text"}}
+
+    def resolve_document_link(self, scope: QueryScope, address: str, href: str):
+        """Resolve one URI only inside the exact observed source package.
+
+        No live file access, global alias search, latest fallback or network.
+        """
+        from .document_links import package_target
+        result = self.detail(scope, address)
+        source = OccurrenceId.parse(address)
+        location = self._document_locations.get(source)
+        if location is None:
+            return {**result, "resolution": {"status": "unavailable", "target": None}}
+        carrier, path = location
+        status, target_path, fragment = package_target(path, href)
+        target = None
+        if status == "resolved-path":
+            occurrence = self._package_documents.get((carrier, target_path))
+            if occurrence is None:
+                status = "not-in-package"
+            else:
+                target = self.detail(scope, occurrence.address)["node"]
+                status = "resolved"
+        return {**result, "resolution": {"status": status, "target": target,
+                                         "package_path": target_path, "fragment": fragment}}
 
     def document_bytes(self, scope: QueryScope, address: str):
         self.detail(scope, address)

@@ -112,6 +112,9 @@ def add_graph_parser(sub):
     links = commands.add_parser("links", help="list exact outgoing relationships with scope boundaries")
     links.add_argument("address")
     links.add_argument("--kind", action="append")
+    resolve = commands.add_parser("resolve-link", help="resolve URI within exact observed document package")
+    resolve.add_argument("address")
+    resolve.add_argument("href")
     export = commands.add_parser("export", help="write exact observed document bytes to stdout; diagnostics to stderr")
     export.add_argument("address")
     search = commands.add_parser("search", help="search knowledge and identities in selected scope")
@@ -148,6 +151,8 @@ def _human(result):
     if "node" in result:
         lines.append(json.dumps(result["node"], ensure_ascii=False, indent=2))
         lines.append(json.dumps(result["detail"], ensure_ascii=False, indent=2))
+    if "resolution" in result:
+        lines.append(json.dumps(result["resolution"], ensure_ascii=False, indent=2))
     if "document" in result:
         lines.append(json.dumps(result["document"], ensure_ascii=False, indent=2))
     for link in result.get("links", []):
@@ -188,6 +193,8 @@ def handle_graph_args(args) -> int:
             result = app.document(scope, args.address)
         elif command == "links":
             result = app.links(scope, args.address, kinds=kinds)
+        elif command == "resolve-link":
+            result = app.resolve_document_link(scope, args.address, args.href)
         elif command == "export":
             if args.json:
                 raise GraphError("Exact byte export cannot be combined with --json")

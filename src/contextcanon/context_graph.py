@@ -76,6 +76,8 @@ class ContextProjection:
 
     documents: Mapping[OccurrenceId, bytes] = field(default_factory=lambda: MappingProxyType({}))
     target_declarations: Mapping[str, bytes] = field(default_factory=lambda: MappingProxyType({}))
+    document_locations: Mapping[OccurrenceId, tuple[OccurrenceId, str]] = field(default_factory=lambda: MappingProxyType({}))
+    package_documents: Mapping[tuple[OccurrenceId, str], OccurrenceId] = field(default_factory=lambda: MappingProxyType({}))
 
     def graph(self) -> DependencyGraph:
         return DependencyGraph(self.vertices, self.edges, (self.coverage,))
@@ -90,6 +92,8 @@ class _Builder:
         self.current = {}
         self.documents = {}
         self.target_declarations = {}
+        self.document_locations = {}
+        self.package_documents = {}
 
     def add(self, identity, label, role, payload, *, slot, revision, owner=None,
             locator=None, aliases=(), availability=Availability.KNOWN):
@@ -105,7 +109,7 @@ class _Builder:
             self.details[occurrence] = detail
         return occurrence
 
-    def document(self, occurrence, metadata, content):
+    def document(self, occurrence, metadata, content, *, carrier, path):
         if content is None and metadata is None:
             return
         if content is None or metadata is None or ObjectRef.of(content) != ObjectRef(metadata.sha256, metadata.size):
@@ -113,6 +117,40 @@ class _Builder:
         previous = self.documents.setdefault(occurrence, content)
         if previous != content:
             raise GraphError("Conflicting observed document bytes")
+        location = (carrier, path)
+        if self.document_locations.setdefault(occurrence, location) != location:
+            raise GraphError("Conflicting observed document carrier")
+
+    def package_files(self, carrier, owner, files, origins, contents):
+        """Index all exact package content, including non-Topic closure files.
+
+        Prefer an unambiguous existing Resource occurrence. Multiple authored
+        identities at one physical package path are not silently collapsed:
+        a neutral file occurrence is used for physical document navigation.
+        """
+        if contents is None:
+            return
+        existing = {}
+        for occurrence, location in self.document_locations.items():
+            if location[0] == carrier:
+                existing.setdefault(location[1], []).append(occurrence)
+        for path, metadata in sorted(files.items()):
+            matches = existing.get(path, [])
+            if len(matches) == 1:
+                occurrence = matches[0]
+            else:
+                origin = origins.get(path)
+                occurrence = self.add(
+                    ObjectId("package-file", carrier.object.local_id, path),
+                    Path(path).name, "package-file",
+                    {"package_path": path, "file": asdict(metadata),
+                     "origin": asdict(origin) if origin else None,
+                     "carrier": carrier.address},
+                    slot=_slot(carrier.object.address, carrier.slot, "package-file"),
+                    revision=metadata.sha256, owner=owner,
+                    locator=origin.repo_path if origin else path)
+                self.document(occurrence, metadata, contents.get(path), carrier=carrier, path=path)
+            self.package_documents[carrier, path] = occurrence
 
     def edge(self, kind, source, target, *, key="", binding=None):
         # Do not include endpoint revisions in the logical edge address.
@@ -190,7 +228,8 @@ class _Builder:
                                                    target.locator),
                             target.target_node_name or target.locator, target.locator)
                 if target.kind == "resource" and contents is not None:
-                    self.document(target_occ, file, contents.get(target.locator))
+                    self.document(target_occ, file, contents.get(target.locator),
+                                  carrier=carrier, path=target.locator)
                 relation = "requires" if target.intent == "required" else "optional"
                 # Distinct targets are identified independently of authored
                 # ordering. Parallel identical endpoint/intent occurrences
@@ -219,11 +258,13 @@ class _Builder:
                   binding=EdgeBinding(None, revision, "exact-context-package"))
         if contents is not None:
             self.document(carrier, next(f for f in package.files if f.path == "CONTEXT.md"),
-                          contents.get("CONTEXT.md"))
+                          contents.get("CONTEXT.md"), carrier=carrier, path="CONTEXT.md")
         self.elements(carrier, consumer, package.rules, package.topics,
                       {f.path: f for f in package.files},
                       {o.path: o for o in package.resource_origins},
                       role="accepted-" + relationship, contents=contents)
+        self.package_files(carrier, consumer, {f.path: f for f in package.files},
+                           {o.path: o for o in package.resource_origins}, contents)
         return carrier
 
 
@@ -271,11 +312,12 @@ def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
         files = {f.path: f for f in package.files}
         origins = {o.path: o for o in package.resource_origins}
         contents = package_content_files(node)
-        b.document(owner, files["CONTEXT.md"], contents["CONTEXT.md"])
+        b.document(owner, files["CONTEXT.md"], contents["CONTEXT.md"], carrier=owner, path="CONTEXT.md")
         b.elements(owner, owner, node.local_rules, node.local_topics, files, origins,
                    role="local", local_navigation=True, contents=contents)
         b.elements(owner, owner, node.inherited_rules, node.inherited_topics,
                                files, origins, role="inherited", contents=contents)
+        b.package_files(owner, owner, files, origins, contents)
         if (len(node.parsed.parents) != len(node.parent_packages)
                 or len(node.parsed.sources) != len(node.source_packages)):
             raise GraphError("Compiled imports lack exact carrier correspondence")
@@ -320,12 +362,18 @@ def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
                                  [[v.identity.address, b.details[v.identity].payload.hex()]
                                   for v in vertices],
                                  [[o.address, asdict(ObjectRef.of(content))]
-                                  for o, content in sorted(b.documents.items(), key=lambda p: p[0].address)]]))
+                                  for o, content in sorted(b.documents.items(), key=lambda p: p[0].address)],
+                                 [[o.address, carrier.address, path] for o, (carrier, path) in
+                                  sorted(b.document_locations.items(), key=lambda p: p[0].address)],
+                                 [[carrier.address, path, o.address] for (carrier, path), o in
+                                  sorted(b.package_documents.items(), key=lambda p: (p[0][0].address, p[0][1]))]]))
     return ContextProjection(scope, coverage, vertices, edges,
                              MappingProxyType(dict(b.details)),
                              tuple(sorted(current.values(), key=lambda o: o.address)),
                              MappingProxyType(dict(b.documents)),
-                             MappingProxyType(dict(b.target_declarations)))
+                             MappingProxyType(dict(b.target_declarations)),
+                             MappingProxyType(dict(b.document_locations)),
+                             MappingProxyType(dict(b.package_documents)))
 
 
 def observe_workspace(scope, workspace) -> ContextProjection:
