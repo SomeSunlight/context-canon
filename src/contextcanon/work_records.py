@@ -288,6 +288,8 @@ def _load(w, receipt):
         for item, _ in retained_refs(raw):
             w.store.read(item)
         from .issue_provider import normalize
+        prior_issues,prior_decisions={},{}
+        prefix={"schema":SCHEMA,"conversion":conversion,"events":[]}
         for event in value["events"]:
             command = event["command"]
             if command["op"] == "observe-external":
@@ -297,9 +299,16 @@ def _load(w, receipt):
             elif command["op"] == "close-reviewed":
                 from .work_closure import decode_proof
                 proof=decode_proof(w.store.read(ref(command["proof"])))
-                require(proof["issue"]["spec"]["id"]==command["id"],"Closure proof Issue differs")
+                key=command["id"]
+                require(key in prior_issues,"Closure proof Issue absent")
+                prior_issue={**prior_issues[key],"readiness":readiness(prior_issues,prior_decisions,key),
+                             "provider_freshness":None}
+                require(proof["issue"]==prior_issue and proof["work_revision"]==asdict(ObjectRef.of(_canonical(prefix))),
+                        "Closure proof differs from exact preceding work state")
                 for evidence in proof["evidence"]:
                     w.store.read(ref(evidence["revision"]))
+            _apply(prior_issues,prior_decisions,command)
+            prefix["events"].append(event)
     return raw, value, issues, decisions
 
 

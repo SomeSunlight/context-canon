@@ -74,6 +74,15 @@ def brief(workspaces, scope, identity, *, inputs=(), unavailable=(), routes=()):
     current_imports = [r for r in status["imports"]["current"] if r["consumer"]["path"] == spec["owner"]
                        or r["finding_id"] in groups]
     relevant_artifacts = [r for r in (status["artifacts"] or {}).get("tracks", []) if r["spec"]["id"] in artifact_ids]
+    overlaps=[]
+    for other in records["issues"]:
+        s=other["spec"]
+        if s["id"]==identity or other["status"] in ("closed","archived"):
+            continue
+        pairs=[{"task":a,"other":b} for a in spec["paths"] for b in s["paths"]
+               if _inside(a,[b]) or _inside(b,[a])]
+        if pairs:
+            overlaps.append({"issue":s["id"],"paths":pairs,"status":"potential-scope-overlap"})
     ready = (issue["authority"] is None and issue["status"] in ("open", "active")
              and issue["readiness"]["state"] == "ready" and status["complete"])
     body = {"schema":"contextcanon/task-brief/v1", "scope":scope, "issue":issue,
@@ -81,7 +90,7 @@ def brief(workspaces, scope, identity, *, inputs=(), unavailable=(), routes=()):
             "coverage_complete":status["complete"], "import_observation_stale":status["imports"]["stale"],
             "context":context, "inputs":material, "decisions":decisions,
             "import_findings":relevant_imports, "current_imports":current_imports, "artifacts":relevant_artifacts,
-            "ready_for_preparation":ready,
+            "ready_for_preparation":ready,"potential_overlaps":overlaps,
             "result_contract":{"schema":"contextcanon/task-result/v1","required":["brief_revision","summary",
                  "changed_files","evidence","unresolved_questions"],"acceptance":"Separate explicit review; no automatic Issue closure"},
             "authority":"Declared scope is intent, not a permission grant. Follow applicable Context and actual owner authorization."}
@@ -110,6 +119,9 @@ def render(value):
     lines.extend("- "+d["id"]+" · "+d["state"]+" · "+d["question"]+
                  (" · Answer: "+d["answer"] if d["answer"] else "") for d in value["decisions"])
     lines.extend("- Prerequisite: "+x for x in issue["readiness"]["blockers"]+issue["readiness"]["unknown"])
+    lines.extend(["","## Potential work-scope overlaps (not proven conflicts)",""])
+    for overlap in value.get("potential_overlaps",[]):
+        lines.append("- "+overlap["issue"]+" · "+", ".join(p["task"]+" ↔ "+p["other"] for p in overlap["paths"]))
     lines.extend(["","## Relevant changes and artifact work",""])
     lines.extend("- "+r["provider_id"]+" · "+r["state"] for r in value["current_imports"])
     lines.extend("- "+r["id"]+" · "+r["state"]+" · "+str(r["disposition"]) for r in value["import_findings"])

@@ -53,3 +53,14 @@ class TaskBriefTests(unittest.TestCase):
         self.assertEqual("blocked",blocked["issue"]["readiness"]["state"])
         (w.repo/inputs[0]).write_bytes(b"Changed input")
         self.assertNotEqual(blocked["revision"],task_brief.brief(workspaces,"first","T",inputs=inputs)["revision"])
+
+    def test_potential_overlap_explicit_not_a_blocker(self):
+        spec={"id":"A","owner":"reader","title":"A","goal":"Inspect","criteria":["Review"],
+              "priority":10,"paths":["reader"],"prerequisites":[],"links":[]}
+        self.apply({"op":"create","spec":spec})
+        self.apply({"op":"create","spec":{**spec,"id":"B","title":"B","paths":["reader/sub"]}})
+        view=task_brief.brief({"first":self.w},"first","A")
+        self.assertTrue(view["ready_for_preparation"])
+        self.assertEqual([{"issue":"B","paths":[{"task":"reader","other":"reader/sub"}],"status":"potential-scope-overlap"}],
+                         view["potential_overlaps"])
+        self.assertIn("not proven conflicts",task_brief.render(view))

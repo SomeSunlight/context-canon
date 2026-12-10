@@ -87,7 +87,7 @@ Current I5 block — [Work, decisions and continuity](plans/issue-144-work-conti
 - [x] Immutable exact UTF-8 source revisions, exact byte excerpts, independent interpretation revisions, evidence-linked lessons and explicit prepared/recoverable local Rule promotion. Corpus CI 48582156097 Linux/Windows green at `11ce9d9`.
 - [x] Descriptive Process Guidance #155 shared catalog, object-specific CLI and GUI/API status help. All three CI green at `2cd50c0`.
 - [ ] Source/learning GUI/API with exact retained source reading, byte-anchored excerpt selection, independent interpretations, evidence lessons and separately authorized promotion. Qualification pending.
-- [ ] Real grouped #157 continuity/closure scenario, scoped work search and focused I5 exit.
+- [ ] Real grouped #157 continuity/closure scenario, task non-conflicting work revisions and explicit potential overlap, focused I5 exit. Implementation prepared; qualification pending.
 
 Current action: qualify Source/Learning GUI; then real grouped continuity/closure scenario and focused I5 exit. Git-portable checkpoint qualification green; production durable record integration remains required. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.
 

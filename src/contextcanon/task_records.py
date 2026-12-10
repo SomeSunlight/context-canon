@@ -167,12 +167,26 @@ def _load(w,receipt):
     conversion=_ref(receipt.encode())
     value=_decode(raw) if raw is not None else {"schema":SCHEMA,"conversion":conversion,"tasks":{}}
     work.require(value["conversion"]==conversion,"Task ledger belongs to different conversion")
-    _,_,issues,_=work._load(w,receipt)
+    _,work_state,issues,_=work._load(w,receipt)
     for item in value["tasks"].values():
         b,_=_material(w,item)
         identity=b["issue"]["spec"]["id"]
         work.require(identity in issues and issues[identity]["spec"]["owner"]==b["issue"]["spec"]["owner"],
                      "Unknown prepared task owner or Issue")
+    from .work_closure import decode_proof
+    for event in work_state["events"]:
+        command=event["command"]
+        if command["op"]!="close-reviewed":
+            continue
+        proof=decode_proof(w.store.read(work.ref(command["proof"])))
+        binding=proof["task"]
+        if binding is None:
+            continue
+        item=value["tasks"].get(binding["id"])
+        work.require(item is not None and item["brief"]==binding["brief"] and item["result"] is not None
+                     and item["result"]["revision"]==binding["result"],"Closure task binding differs")
+        work.require(any(r["id"]==binding["review"] and r["disposition"]=="accepted" for r in item["reviews"]),
+                     "Closure accepted review missing")
     return raw,value
 
 
@@ -220,10 +234,11 @@ def _seal(w,data,expected):
 def _current(workspaces,scope,brief,options):
     current=task_brief.brief(workspaces,scope,brief["issue"]["spec"]["id"],
         inputs=[i["path"] for i in brief["inputs"]],**options)
-    # Conservative bounded MVR: a changed issue/decision/Context or observed
-    # direct import requires explicit new preparation. Changes to declared
-    # input files themselves are the purpose of the task.
-    for key in ("issue","work_ledger","context","decisions","current_imports"):
+    # A changed relevant Issue/Decision/Context/direct import requires new
+    # preparation. An unrelated work-ledger event is not a task conflict.
+    # Use the newly observed work revision for the in-lock race precondition.
+    # Changes to declared input files themselves are the purpose of the task.
+    for key in ("issue","context","decisions","current_imports"):
         work.require(current[key]==brief[key],"Stale prepared task: "+key)
     work.require(current["ready_for_preparation"],"Prepared task no longer ready")
     return current
@@ -292,7 +307,7 @@ def submit(workspaces,scope,identity,result,*,expected,actor,rationale,unavailab
         receipt=w._receipt()
         raw,value=_load(w,receipt)
         _expected(raw,expected)
-        _check_work_locked(w,receipt,brief)
+        _check_work_locked(w,receipt,current)
         _validate_current_material(w,result,brief,current)
         item=value["tasks"][identity]
         payload=_canonical(result)
@@ -327,7 +342,7 @@ def review(workspaces,scope,identity,*,expected,actor,rationale,disposition,crit
         receipt=w._receipt()
         raw,value=_load(w,receipt)
         _expected(raw,expected)
-        _check_work_locked(w,receipt,brief)
+        _check_work_locked(w,receipt,current)
         _validate_current_material(w,result,brief,current)
         item=value["tasks"][identity]
         previous=item["reviews"][-1] if item["reviews"] else None
@@ -369,6 +384,6 @@ def result_draft(workspaces,scope,identity,*,summary,evidence_paths,unresolved_q
         receipt=w._receipt()
         raw,value=_load(w,receipt)
         work.require(raw==old,"Task changed during result observation")
-        _check_work_locked(w,receipt,brief)
+        _check_work_locked(w,receipt,current)
         _validate_current_material(w,result,brief,current)
     return result

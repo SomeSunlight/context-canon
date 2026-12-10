@@ -14,13 +14,14 @@ import sys
 import tempfile
 
 from contextcanon import artifact_tracker as tracker, import_findings as findings, work_status
+from contextcanon import work_records as work, task_records as tasks, task_brief, work_closure, knowledge_records
 from contextcanon.compiler import discover_nodes
 from contextcanon.domain_commands import DomainCommands
 from contextcanon.durable_workspace import checkpoint, restore_checkpoint, DIRECTORY
 from contextcanon.package import artifact_files
 from contextcanon.reconciliation import MonitorRoute, reconcile
 from contextcanon.snapshot_engine import LocalObjectStore, ObjectRef
-from contextcanon.typed_nodes import NODE_FILE, NodeAuthority
+from contextcanon.typed_nodes import NODE_FILE, NodeAuthority, TypedNodeError
 from contextcanon.typed_workspace import TypedWorkspace
 from contextcanon.versioning import minimum_patch_bump
 from scripts.mvr_corpus import checkout_raw, freeze, git, verify
@@ -159,6 +160,8 @@ def prove(corpus,root):
            "ai-workstation":("AIW-WSL-IMPORT","bootstrap/windows/Observe-WslImport.ps1","WSL import heartbeat"),
            SUPPLEMENT["id"]:("AIWL-OPEN-WEBUI","bin/aiw-open-webui.py","Open WebUI progress contract")}
     planned={}
+    grouped={}
+    options={"actor":"Disposable fixture reviewer","rationale":"Explicit bounded #157 review"}
     for name,(provider_id,_) in targets.items():
         w=workspaces[name]
         identity,path,title=specs[name]
@@ -173,6 +176,21 @@ def prove(corpus,root):
             expected=ObjectRef(**ledger["ledger_revision"]),observation=row["observation"],
             disposition="plan-review",actor="Disposable fixture",rationale="Review adoption and artifact compliance separately",
             group="CCW-018-"+name,routes=routes)
+        links=[{"kind":"import","id":row["finding_id"]},{"kind":"artifact","id":identity}]
+        if name=="llama-dispatcher":
+            links.append({"kind":"artifact","id":"LD-LICENSE"})
+        spec={"id":"CCW-018-"+name,"owner":".","title":title,"goal":"Review exact adoption and bounded implementation",
+              "criteria":["Exact relevant import adopted","Selected artifact assessment supported by evidence"],
+              "priority":20,"paths":["."],"prerequisites":[],"links":links}
+        grouped[name]=work.apply(w,{"op":"create","spec":spec},expected=None,**options)
+        proof=[{"path":path,"revision":asdict(ObjectRef.of((w.repo/path).read_bytes()))}]
+        try:
+            work_closure.close(workspaces,name,spec["id"],expected=ObjectRef(**grouped[name]["ledger_revision"]),
+                               criteria=["met","met"],evidence=proof,routes=routes,**options)
+        except TypedNodeError:
+            assert work.observe(w)==grouped[name]
+        else:
+            raise AssertionError("Unadopted or unassessed group was closed")
     candidate_repo=export_fixture(root,candidate)
     for name,(provider_id,path) in targets.items():
         w=workspaces[name]
@@ -212,6 +230,13 @@ def prove(corpus,root):
            path)
     linux=workspaces[SUPPLEMENT["id"]]
     test_path="tests/smoke/open-webui-contract.py"
+    scope=SUPPLEMENT["id"]
+    group_id="CCW-018-"+scope
+    task_id="CCW018-LINUX-REVIEW"
+    continuation=task_brief.brief(workspaces,scope,group_id,inputs=["bin/aiw-open-webui.py",test_path],routes=routes)
+    assert continuation["ready_for_preparation"],continuation["current_imports"]
+    prepared=tasks.prepare(workspaces,scope,task_id,group_id,inputs=["bin/aiw-open-webui.py",test_path],
+                           expected=None,expected_brief=continuation["revision"],routes=routes,**options)
     # Existing real tests only exercise the progress helper and exception
     # termination. No Podman/systemd/browser/network operations are invoked.
     command=[sys.executable,str(linux.repo/test_path),
@@ -239,6 +264,37 @@ def prove(corpus,root):
     code_path.write_bytes(exact)
     assert tracker.observe(linux)==approved
     print("#157: actual Linux #17 progress tests pass; bounded compliant/inapplicable dispositions, Windows and Dispatcher needs-change remain open",flush=True)
+    # The optional attempt records an inspection, not fabricated code changes.
+    draft=tasks.result_draft(workspaces,scope,task_id,summary="Existing exact helper passed two actual pinned tests; no code changes",
+                             evidence_paths=[evidence],unresolved_questions=[],routes=routes)
+    assert not draft["changed_files"]
+    submitted=tasks.submit(workspaces,scope,task_id,draft,expected=ObjectRef(**prepared["ledger_revision"]),
+                           routes=routes,**options)
+    reviewed=tasks.review(workspaces,scope,task_id,expected=ObjectRef(**submitted["ledger_revision"]),
+                          disposition="accepted",criteria=["met","met"],routes=routes,**options)
+    review_id=reviewed["tasks"][0]["record"]["reviews"][-1]["id"]
+    # Explicit closure does not mutate the source provider or other groups.
+    closed=work_closure.close(workspaces,scope,group_id,expected=ObjectRef(**grouped[scope]["ledger_revision"]),
+                              criteria=["met","met"],evidence=[],task={"id":task_id,"review":review_id},
+                              routes=routes,**options)
+    assert closed["issues"][0]["status"]=="closed"
+    for name in ("llama-dispatcher","ai-workstation"):
+        w=workspaces[name]
+        _,path,_=specs[name]
+        try:
+            work_closure.close(workspaces,name,"CCW-018-"+name,expected=ObjectRef(**grouped[name]["ledger_revision"]),
+                criteria=["met","met"],evidence=[{"path":path,"revision":asdict(ObjectRef.of((w.repo/path).read_bytes()))}],
+                routes=routes,**options)
+        except TypedNodeError:
+            assert work.observe(w)==grouped[name] and grouped[name]["issues"][0]["status"]=="open"
+        else:
+            raise AssertionError("Needs-change group incorrectly closed")
+    lesson=knowledge_records.apply(linux,{"op":"lesson-create","id":"CCW018-LESSON","owner":".",
+        "title":"Independent operator progress evidence","lesson":"Existing progress implementation may be verified without new code; inspect the exact source and test results.",
+        "basis":[{"kind":"task-review","id":task_id,"revision":review_id}],"proposed_rule":None},
+        expected=None,**options)
+    assert lesson["lessons"][0]["promotion"] is None
+    print("#157 I5: actual Linux bounded group prepared, tested, reviewed, explicitly closed and learned; Windows and Dispatcher remain open",flush=True)
 
     # Both operational ledgers, exact evidence and accepted Context must
     # survive independent Git restoration, with no candidate transport needed.
@@ -258,10 +314,14 @@ def prove(corpus,root):
     assert tracker.observe(reopened)==tracker.observe(linux)
     assert (reopened.control/findings.FILE).read_bytes()==(linux.control/findings.FILE).read_bytes()
     assert reopened.store.read(ObjectRef.of(proof.read_bytes()))==proof.read_bytes()
+    assert work.observe(reopened)==closed
+    assert tasks.observe(reopened)==reviewed
+    assert knowledge_records.observe(reopened)==lesson
+    assert "closed" in work.render(work.observe(reopened),"state")
     assert not git(clone,"status","--porcelain","--untracked-files=all")
     for source,case in inputs.values():
         verify(source,case["commit"])
-    print("#157: fresh offline Git restore retains exact acceptance, independent artifact disposition, grouped import finding and actual test evidence; original frozen inputs unchanged",flush=True)
+    print("#157: fresh offline Git restore retains exact acceptance, both operational ledgers, native Issue closure, task review, lesson and actual test evidence; original frozen inputs unchanged",flush=True)
 
 
 def main():

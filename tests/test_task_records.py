@@ -114,3 +114,24 @@ class TaskRecordsTests(unittest.TestCase):
              disposition="compliant",actor="fixture",rationale="Reviewed exact fixture",evidence_path=path,evidence_revision=ObjectRef(**after))
         done=work_closure.close(ws,"first","G",expected=self.rev(manual),criteria=["met"],evidence=proof,**opt)
         self.assertTrue(all(i["status"]=="closed" for i in done["issues"]))
+
+    def test_unrelated_work_revision_does_not_invalidate_prepared_task(self):
+        w=self.w
+        ws={"first":w}
+        path="reader/file.txt"
+        (w.repo/path).write_bytes(b"unchanged")
+        opt={"actor":"fixture","rationale":"Explicit"}
+        spec={"id":"A","owner":"reader","title":"A","goal":"Inspect","criteria":["Review"],
+              "priority":10,"paths":["reader"],"prerequisites":[],"links":[]}
+        initial=work.apply(w,{"op":"create","spec":spec},expected=None,**opt)
+        prepared=tasks.prepare(ws,"first","attempt","A",inputs=[path],expected=None,**opt)
+        other=work.apply(w,{"op":"create","spec":{**spec,"id":"B","title":"B","paths":["parent"]}},
+                         expected=self.rev(initial),**opt)
+        result=tasks.result_draft(ws,"first","attempt",summary="Reviewed",evidence_paths=[path],unresolved_questions=[])
+        submitted=tasks.submit(ws,"first","attempt",result,expected=self.rev(prepared),**opt)
+        reviewed=tasks.review(ws,"first","attempt",expected=self.rev(submitted),disposition="accepted",criteria=["met"],**opt)
+        self.assertEqual("accepted",reviewed["tasks"][0]["recorded_state"])
+        # A change to the relevant Issue still invalidates the prepared task.
+        work.apply(w,{"op":"revise","spec":{**spec,"goal":"Different goal"}},expected=self.rev(other),**opt)
+        with self.assertRaisesRegex(TypedNodeError,"Stale prepared task: issue"):
+            tasks.review(ws,"first","attempt",expected=self.rev(reviewed),disposition="accepted",criteria=["met"],**opt)
