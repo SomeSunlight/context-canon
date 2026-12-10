@@ -86,6 +86,7 @@ jobs:
           python -m scripts.mvr_typed_parity "$RUNNER_TEMP/mvr-corpus"
           python -m scripts.mvr_acceptance_parity "$RUNNER_TEMP/mvr-corpus"
           python -m scripts.mvr_durable_parity "$RUNNER_TEMP/mvr-corpus"
+          python -m scripts.mvr_work_parity "$RUNNER_TEMP/mvr-corpus"
       # No raw source, package, or report uploads. Logs contain only summaries.
 
   snapshot-windows:

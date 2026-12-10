@@ -1,0 +1,274 @@
+"""Real #157/#158 cross-project review, adoption and artifact assessment.
+
+The I0 corpus remains frozen. Supplement it with the exact accepted Linux #17
+commit for the real progress implementation/test. All writes and publication
+simulation are disposable local Git commits; no live source or consumer
+repository is modified. No host service, network or model execution in tests.
+"""
+from dataclasses import asdict
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+from contextcanon import artifact_tracker as tracker, import_findings as findings, work_status
+from contextcanon.compiler import discover_nodes
+from contextcanon.domain_commands import DomainCommands
+from contextcanon.durable_workspace import checkpoint, restore_checkpoint, DIRECTORY
+from contextcanon.package import artifact_files
+from contextcanon.reconciliation import MonitorRoute, reconcile
+from contextcanon.snapshot_engine import LocalObjectStore, ObjectRef
+from contextcanon.typed_nodes import NODE_FILE, NodeAuthority
+from contextcanon.typed_workspace import TypedWorkspace
+from contextcanon.versioning import minimum_patch_bump
+from scripts.mvr_corpus import checkout_raw, freeze, git, verify
+from scripts.mvr_corpus_ci import REGISTRY, acquire
+
+PROVIDER = "nodes/library/development-workflow"
+GITHUB = "nodes/library/github"
+RULE = "CCW-018"
+SUPPLEMENT = {"id":"ai-workstation-linux-pr17",
+              "repository":"SomeSunlight/ai-workstation-linux",
+              "commit":"356422e269ea428bea1b88d22e3abb4d7a3b7d5e"}
+
+
+def open_case(source, case, root):
+    verify(source,case["commit"])
+    folder=root/case["id"]
+    folder.mkdir()
+    repo=folder/"r"
+    checkout_raw(source/"repository.git",repo,case["commit"])
+    control,store=folder/"c",folder/"s"
+    control.mkdir()
+    store.mkdir()
+    paths=[p.relative_to(repo).as_posix() for p in discover_nodes(repo)]
+    w=TypedWorkspace(repo,control,LocalObjectStore(store),node_paths=paths)
+    w.prepare()
+    w.activate()
+    return w
+
+
+def packages(w):
+    return {p.relative_to(w.repo).as_posix():artifact_files(c) for p,c in w.build().items()}
+
+
+def authority(w,path):
+    return ObjectRef.of((w.repo/path/NODE_FILE).read_bytes())
+
+
+def current_row(report,scope,provider):
+    return next(r for r in report["imports"] if r["consumer"]["scope"]==scope
+                and r["consumer"]["path"]=="." and r["provider_id"]==provider)
+
+
+def has_rule_delta(row):
+    return any(c["kind"]=="rule" and c["id"]==RULE and c["change"]=="added" for c in row["changes"])
+
+
+def commit(repo,message):
+    git(repo,"-c","core.autocrlf=false","add","-A")
+    git(repo,"-c","user.name=Disposable fixture","-c","user.email=fixture@example.invalid","commit","-qm",message)
+    return git(repo,"rev-parse","HEAD").decode().strip()
+
+
+def export_fixture(root,candidate):
+    """Exact sealed artifact bytes in a LOCAL disposable candidate commit.
+
+    Origin metadata matches the observed consumer transport policy only to
+    exercise its existing local provenance validator. It is not evidence that
+    this commit exists at the real URL; no network operation uses this remote.
+    """
+    repo=root/"_temp/context-canon"
+    repo.mkdir(parents=True)
+    git(repo,"init","-q")
+    git(repo,"remote","add","origin","https://github.com/SomeSunlight/context-canon.git")
+    (repo/".gitattributes").write_bytes(b"* -text -filter -ident\n")
+    built=candidate.build()
+    for rel in (PROVIDER,GITHUB):
+        for name,content in artifact_files(built[candidate.repo/rel]).items():
+            path=repo/rel/name
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(content)
+    commit(repo,"Disposable unpublished candidate package vector")
+    return repo
+
+
+def register(w,origin,identity,path,title):
+    current=tracker.observe(w)
+    rev=current["ledger_revision"]
+    return tracker.register(w,{"id":identity,"owner":".","source":{"kind":"rule","origin":origin,"rule":RULE},
+                       "dependent":path,"relation":"implements","title":title},
+                       expected=ObjectRef(**rev) if rev else None)
+
+
+def assess(w,identity,disposition,rationale,evidence):
+    view=tracker.observe(w)
+    row=next(r for r in view["tracks"] if r["spec"]["id"]==identity)
+    assert row["status"]=="not-assessed"
+    result=tracker.assess(w,identity,expected=ObjectRef(**view["ledger_revision"]),
+             finding=row["finding"],disposition=disposition,actor="Disposable explicit audit fixture",
+             rationale=rationale,evidence_path=evidence,
+             evidence_revision=ObjectRef.of((w.repo/evidence).read_bytes()))
+    observed=next(r for r in result["tracks"] if r["spec"]["id"]==identity)
+    assert observed["status"]==disposition
+    assert (observed["confirmed"] is not None)==(disposition in ("compliant","inapplicable"))
+    return result
+
+
+def prove(corpus,root):
+    registry=json.loads(REGISTRY.read_text(encoding="utf-8"))["cases"]
+    cases={c["id"]:c for c in registry}
+    # Additional exact accepted implementation evidence, not a changed I0 oracle.
+    supplemental=root/"linux-pr17.source.git"
+    acquire(SUPPLEMENT,supplemental)
+    frozen=root/"linux-pr17.frozen"
+    freeze(supplemental,frozen,SUPPLEMENT["commit"])
+    inputs={name:(corpus/name,cases[name]) for name in
+            ("operator-progress-candidate","llama-dispatcher","ai-workstation")}
+    inputs[SUPPLEMENT["id"]]=(frozen,SUPPLEMENT)
+    workspaces={name:open_case(source,case,root) for name,(source,case) in inputs.items()}
+    candidate=workspaces["operator-progress-candidate"]
+    provider=candidate.build()[candidate.repo/PROVIDER]
+    origin=provider.metadata.id
+    github_id=candidate.build()[candidate.repo/GITHUB].metadata.id
+    api=DomainCommands(candidate)
+    version=minimum_patch_bump(provider.metadata.version)
+    assert version
+    api.set_version(PROVIDER,expected=authority(candidate,PROVIDER),version=version)
+    targets={"llama-dispatcher":(github_id,GITHUB),
+             "ai-workstation":(origin,PROVIDER),SUPPLEMENT["id"]:(origin,PROVIDER)}
+    routes=[MonitorRoute(name,".",provider_id,"operator-progress-candidate",path)
+            for name,(provider_id,path) in targets.items()]
+    original={name:packages(workspaces[name]) for name in targets}
+    before=reconcile(workspaces,routes=routes)
+    assert not has_rule_delta(current_row(before,"llama-dispatcher",github_id)), "Unaccepted transitive rule leaked"
+    for name in ("ai-workstation",SUPPLEMENT["id"]):
+        assert has_rule_delta(current_row(before,name,origin)), name
+    # Explicit acceptance in the intermediate GitHub Node, no cascade.
+    review=api.review(GITHUB,PROVIDER,expected=authority(candidate,GITHUB))
+    api.accept(ObjectRef(**review["review"]),actor="Disposable fixture",rationale="Review exact intermediate adoption")
+    available=reconcile(workspaces,routes=routes)
+    assert has_rule_delta(current_row(available,"llama-dispatcher",github_id))
+    for name in targets:
+        assert packages(workspaces[name])==original[name], "Candidate changed a consumer"
+    print("#157: actual direct AIW/AIW Linux and indirect Llama Dispatcher candidates, no premature cascade",flush=True)
+
+    specs={"llama-dispatcher":("LD-DOWNLOAD","src/Download_wikitext.py","Dataset download operator progress"),
+           "ai-workstation":("AIW-WSL-IMPORT","bootstrap/windows/Observe-WslImport.ps1","WSL import heartbeat"),
+           SUPPLEMENT["id"]:("AIWL-OPEN-WEBUI","bin/aiw-open-webui.py","Open WebUI progress contract")}
+    planned={}
+    for name,(provider_id,_) in targets.items():
+        w=workspaces[name]
+        identity,path,title=specs[name]
+        track=register(w,origin,identity,path,title)
+        assert track["tracks"][0]["status"]=="endpoint-absent"
+        if name=="llama-dispatcher":
+            register(w,origin,"LD-LICENSE","LICENSE","License applicability boundary")
+        ledger=findings.refresh(workspaces,name,expected=None,routes=routes)
+        row=next(r for r in ledger["current"] if r["provider_id"]==provider_id and r["consumer"]["path"]==".")
+        assert row["state"]=="review-required" and row["finding_id"]
+        planned[name]=findings.decide(workspaces,name,row["finding_id"],
+            expected=ObjectRef(**ledger["ledger_revision"]),observation=row["observation"],
+            disposition="plan-review",actor="Disposable fixture",rationale="Review adoption and artifact compliance separately",
+            group="CCW-018-"+name,routes=routes)
+    candidate_repo=export_fixture(root,candidate)
+    for name,(provider_id,path) in targets.items():
+        w=workspaces[name]
+        cmd=DomainCommands(w)
+        review=cmd.review_external(".",provider_id,candidate_repo/path,expected=authority(w,"."))
+        assert review["status"]=="reviewed-not-accepted"
+        assert packages(w)==original[name]
+        cmd.accept(ObjectRef(**review["review"]),actor="Disposable fixture",rationale="Exact local candidate review; no upstream publication")
+        assert any(r.id==RULE for r in w.build()[w.repo].inherited_rules),name
+        assert all(r["status"]=="not-assessed" and r["confirmed"] is None for r in tracker.observe(w)["tracks"])
+        # Explicit record of the changed observed pin; prior group remains.
+        after=findings.refresh(workspaces,name,expected=ObjectRef(**planned[name]["ledger_revision"]),routes=routes)
+        history=next(r for r in after["findings"] if r["group"]=="CCW-018-"+name)
+        assert history["state"]=="accepted-exact" and history["implementation"]=="not-assessed"
+        # A local child must still retain its independently accepted parent.
+        for rel,old in original[name].items():
+            if rel!=".":
+                assert packages(w)[rel]==old, "Unexpected downstream adoption"
+    print("#157: exact explicit isolated adoption in three actual consumers; independent downstream pins and implementation findings retained",flush=True)
+
+    ld=workspaces["llama-dispatcher"]
+    code=(ld.repo/"src/Download_wikitext.py").read_bytes()
+    assert b"urllib.request.urlretrieve(url, zip_path)" in code
+    assess(ld,"LD-DOWNLOAD","needs-change",
+           "Exact script announces download but blocks in urlretrieve without a progress hook; review the two-second feedback contract.",
+           "src/Download_wikitext.py")
+    assess(ld,"LD-LICENSE","inapplicable",
+           "License is static legal text, not a user-facing long-running operation.","LICENSE")
+    win=workspaces["ai-workstation"]
+    path="bootstrap/windows/Observe-WslImport.ps1"
+    assert b"$HeartbeatSeconds = 15" in (win.repo/path).read_bytes()
+    installer=(win.repo/"bootstrap/windows/Install-AiWorkstation.ps1").read_bytes()
+    call=next(line for line in installer.splitlines() if b"Invoke-AiwObservedWslImport -Executable" in line)
+    assert b"-HeartbeatSeconds" not in call
+    assess(win,"AIW-WSL-IMPORT","needs-change",
+           "Existing start and heartbeat feedback, but default interval is 15 seconds and actual installer call does not override it. Review first heartbeat against CCW-018.",
+           path)
+    linux=workspaces[SUPPLEMENT["id"]]
+    test_path="tests/smoke/open-webui-contract.py"
+    # Existing real tests only exercise the progress helper and exception
+    # termination. No Podman/systemd/browser/network operations are invoked.
+    command=[sys.executable,str(linux.repo/test_path),
+             "Contract.test_progress_immediate_and_periodic_then_stops",
+             "Contract.test_progress_stops_on_error"]
+    env={k:v for k,v in os.environ.items() if k not in ("PYTHONPATH","PYTHONHOME")}
+    env["PYTHONDONTWRITEBYTECODE"]="1"
+    result=subprocess.run(command,cwd=linux.repo,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=30,check=False)
+    assert result.returncode==0,result.stdout.decode("utf-8",errors="replace")
+    evidence="review-evidence/ccw018-open-webui.txt"
+    proof=linux.repo/evidence
+    proof.parent.mkdir()
+    proof.write_bytes(("Exact #17 commit: "+SUPPLEMENT["commit"]+"\n"
+        "Tests: Contract.test_progress_immediate_and_periodic_then_stops, Contract.test_progress_stops_on_error\n"
+        "Test source SHA-256: "+ObjectRef.of((linux.repo/test_path).read_bytes()).sha256+"\n"
+        "Exit code: 0\n").encode()+result.stdout)
+    approved=assess(linux,"AIWL-OPEN-WEBUI","compliant",
+        "Scoped to existing progress helper: actual pinned tests prove immediate message, heartbeat after two seconds and termination on success/error. No live service or full operation claim.",evidence)
+    # Independent artifact edits invalidate compliance, not the accepted rule.
+    code_path=linux.repo/"bin/aiw-open-webui.py"
+    exact=code_path.read_bytes()
+    code_path.write_bytes(exact+b"\n# disposable revision invalidation probe\n")
+    changed=tracker.observe(linux)["tracks"][0]
+    assert changed["status"]=="review-required" and changed["dependent_changed"] and not changed["source_changed"]
+    code_path.write_bytes(exact)
+    assert tracker.observe(linux)==approved
+    print("#157: actual Linux #17 progress tests pass; bounded compliant/inapplicable dispositions, Windows and Dispatcher needs-change remain open",flush=True)
+
+    # Both operational ledgers, exact evidence and accepted Context must
+    # survive independent Git restoration, with no candidate transport needed.
+    recorded=work_status.record(workspaces,SUPPLEMENT["id"],
+        expected_imports=ObjectRef(**findings.status(linux,reconcile(workspaces,routes=routes),SUPPLEMENT["id"])["ledger_revision"]),
+        expected_artifacts=ObjectRef(**approved["ledger_revision"]),routes=routes)
+    assert recorded["artifacts"]["tracks"][0]["status"]=="compliant"
+    checkpoint(linux)
+    git(linux.repo,"-c","core.autocrlf=false","add","-f",DIRECTORY)
+    revision=commit(linux.repo,"Disposable verified artifact and accepted Context checkpoint")
+    clone=root/"restored-linux"
+    checkout_raw(linux.repo,clone,revision)
+    git(clone,"remote","remove","origin")
+    restored=restore_checkpoint(clone,root/"restored-runtime")
+    reopened=TypedWorkspace(clone,Path(restored["control"]),LocalObjectStore(Path(restored["store"])),node_paths=restored["node_paths"])
+    assert packages(reopened)==packages(linux)
+    assert tracker.observe(reopened)==tracker.observe(linux)
+    assert (reopened.control/findings.FILE).read_bytes()==(linux.control/findings.FILE).read_bytes()
+    assert reopened.store.read(ObjectRef.of(proof.read_bytes()))==proof.read_bytes()
+    assert not git(clone,"status","--porcelain","--untracked-files=all")
+    for source,case in inputs.values():
+        verify(source,case["commit"])
+    print("#157: fresh offline Git restore retains exact acceptance, independent artifact disposition, grouped import finding and actual test evidence; original frozen inputs unchanged",flush=True)
+
+
+def main():
+    corpus=Path(sys.argv[1]).resolve()
+    with tempfile.TemporaryDirectory(prefix="mvr-work-") as temp:
+        prove(corpus,Path(temp).resolve())
+
+
+if __name__=="__main__":
+    main()
