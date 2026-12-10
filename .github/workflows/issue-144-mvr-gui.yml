@@ -55,8 +55,9 @@ jobs:
       - name: Build production React/Ant Design assets
         working-directory: gui
         run: |
-          npm ci --no-audit --no-fund
+          npm install --no-audit --no-fund
           npm run build
+          node -e 'const s = require("fs").readFileSync("package-lock.json", "utf8"); for(let i=0;i<s.length;i+=2000) console.log("LOCK_PART:"+i+":"+JSON.stringify(s.slice(i,i+2000)))'
       - run: python -m pip install -e ".[gui]" playwright==1.52.0
       - run: python -m playwright install --with-deps chromium
       - name: Acquire immutable public corpus

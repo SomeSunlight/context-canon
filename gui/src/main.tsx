@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
 import type { TreeDataNode } from "antd";
-import { query, request } from "./api";
-import type { Coverage, Edge, Node, Query, Response } from "./api";
+import { query, request, downloadDocument } from "./api";
+import { SafeMarkdown } from "./markdown";
+import type { Coverage, Edge, Node, Query, Response, Link } from "./api";
 import "./style.css";
 
 const roles: Record<string,string> = {
@@ -147,8 +148,54 @@ function EdgeRows({edges, open}: {edges:Edge[];open:(address:string)=>void}) {
   </div>)}</div>;
 }
 
-function Document({result, error, pending, all, open}: {
-  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void;
+function ExactContent({spec, isContext}: {spec:Query;isContext:boolean}) {
+  const result=useQuery({...spec,operation:"document"});
+  const [raw,setRaw]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const doc=result.data?.document;
+  if(result.error)return <Alert type="warning" message={result.error}/>;
+  if(!doc)return <div className="initial"><Spin/><p>Loading observed document…</p></div>;
+  if(doc.status!=="available")return <Alert type="warning" message="Exact document bytes are unavailable in this observation"/>;
+  const save=async()=>{
+    setBusy(true);setError("");
+    try{await downloadDocument(spec,doc.name??"document");}catch(e){setError(errorText(e));}
+    finally{setBusy(false);}
+  };
+  return <section className="exact-content">
+    <div className="content-actions"><Button size="small" loading={busy} onClick={()=>void save()}>
+      {isContext?"Export CONTEXT.md":"Download original"}</Button>
+      {doc.text!==null&&<Button size="small" onClick={()=>setRaw(!raw)}>{raw?"Rendered":"Source"}</Button>}
+      <span className="muted">{doc.revision?.size.toLocaleString()} bytes · {short(doc.revision?.sha256??null)}</span></div>
+    {error&&<Alert type="error" message={error}/>}
+    {doc.text==null?<p className="muted">Binary or large document; exact bytes can be downloaded.</p>:
+      raw||doc.format!=="markdown"?<pre className="source-view">{doc.text}</pre>:<SafeMarkdown source={doc.text}/>}
+    <p className="muted">Original bytes are retained. Markdown file links are displayed as text; observed Topic links are navigable separately.</p>
+  </section>;
+}
+function DirectLinks({spec, open, topic}: {spec:Query;open:(n:Node)=>void;topic:boolean}) {
+  const [offset,setOffset]=useState(0);
+  const state=useQuery({...spec,operation:"links",offset,limit:100});
+  const rows=(state.data?.links??[]).filter(l=>topic?["requires","optional"].includes(l.edge.kind):["parent","reference"].includes(l.edge.kind));
+  if(state.error)return <Alert type="warning" message={state.error}/>;
+  if(!state.data)return <Spin size="small"/>;
+  return <div className="direct-links">
+    {rows.map(l=><div className="topic-target" key={l.edge.address}>
+      <Tag>{l.edge.kind}</Tag>
+      <button className="document-link" onClick={()=>open(l.target)}>{l.target.label}</button>
+      {!l.in_scope&&<span className="muted"> · another Context</span>}
+      {l.target.availability!=="known"&&<span className="warning"> · exact revision unknown</span>}
+      {l.declaration&&<><div className="muted address">{text(l.declaration.locator)}</div>
+        {text(l.declaration.why)&&<SafeMarkdown source={text(l.declaration.why)}/>}</>}
+    </div>)}
+    {!rows.length&&<p className="muted">No observed relationships on this page.</p>}
+    {state.data.page&&(offset>0||state.data.page.has_more)&&<div className="pagination">
+      <Button size="small" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-100))}>Previous</Button>
+      <Button size="small" disabled={!state.data?.page?.has_more} onClick={()=>setOffset(offset+100)}>Next</Button></div>}
+  </div>;
+}
+function Document({result, error, pending, all, open, spec, navigate}: {
+  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void;
 }) {
   if(error) return <main className="document"><Alert type="warning" message="Exact object not available in this view" description={error} showIcon/>
     <Button className="spaced" onClick={all}>Show all loaded Contexts</Button></main>;
@@ -166,22 +213,23 @@ function Document({result, error, pending, all, open}: {
     {n.role==="inherited"&&<p className="subtle">Effective inherited knowledge; edit the originating Context, not this occurrence.</p>}
     {n.role.startsWith("accepted-")&&<p className="subtle">Exact accepted package occurrence, not necessarily the current provider.</p>}
     {n.kind==="rule"&&<>
-      <section><h2>Rule</h2><div className="prose statement">{text(d.statement)}</div></section>
-      <section><h2>Why</h2><div className="prose">{text(d.why)}</div></section>
+      <section><h2>Rule</h2><div className="statement"><SafeMarkdown source={text(d.statement)}/></div></section>
+      <section><h2>Why</h2><SafeMarkdown source={text(d.why)}/></section>
       <div className="muted">Origin: {text(d.origin_node_name)} · {text(d.id)} · {text(d.group)}</div>
     </>}
     {n.kind==="topic"&&<>
-      <section><h2>When to use</h2><div className="prose">{text(d.condition)}</div></section>
-      <section><h2>Targets</h2>{(Array.isArray(d.targets)?d.targets:[]).map((v,i)=>{
-        const t=field(v); return <div className="topic-target" key={i}><Tag>{text(t.intent)}</Tag> {text(t.locator)}{text(t.why)&&<p>{text(t.why)}</p>}</div>;
-      })}</section>
+      <section><h2>When to use</h2><SafeMarkdown source={text(d.condition)}/></section>
+      <section><h2>Targets</h2>{spec&&<DirectLinks key={n.address} spec={spec} open={navigate} topic/>}</section>
     </>}
     {n.kind==="context"&&<>
-      {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><div className="prose">{text(d[k])}</div></section>)}
+      {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><SafeMarkdown source={text(d[k])}/></section>)}
+      {spec&&n.role==="current"&&<section><h2>Imports</h2><DirectLinks key={n.address} spec={spec} open={navigate} topic={false}/></section>}
+      {spec&&n.availability==="known"&&<details className="official"><summary>Official Context · exact observed package</summary>
+        <ExactContent key={n.address} spec={spec} isContext/></details>}
       {n.role==="current"&& !text(d.overview) && <p className="muted">No authored overview. Use the tree to inspect knowledge and imports.</p>}
     </>}
     {n.kind.startsWith("resource")&&<section><h2>Resource</h2><p className="address">{n.locator}</p><p>{d.registered?"Registered identity":"Provisional path identity"}</p>
-      <p className="muted">Exact package file metadata. Content viewer is a subsequent Light slice.</p></section>}
+      {spec&&<ExactContent key={n.address} spec={spec} isContext={false}/>}</section>}
     {n.availability!=="known"&&<Alert type="warning" message={text(d.reason)||"Exact revision is not observed"}/>}
     {n.owner_occurrence&&<Button type="link" onClick={()=>open(n.owner_occurrence!)}>Owning Context</Button>}
     <details className="technical"><summary>Technical details · exact identity and provenance</summary>
@@ -280,7 +328,7 @@ function App() {
               <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
             {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
           </aside>
-          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route}/>
+          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open}/>
         </div>}
       </>}
     </>}

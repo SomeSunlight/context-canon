@@ -132,7 +132,7 @@ class Session:
                                       kinds=kinds, max_depth=10, max_nodes=250, max_edges=1000)
             else:
                 result = app.consumers(scope, query.address)
-            field = ("nodes" if "nodes" in result else
+            field = ("links" if "links" in result else "nodes" if "nodes" in result else
                      "edges" if "edges" in result and op != "navigate" else None)
             if field:
                 values = result[field]

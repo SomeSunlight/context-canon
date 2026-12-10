@@ -6,13 +6,16 @@ export type Node = {
 };
 export type Edge = {address: string; scope: string; kind: string; source: string; target: string;
   binding: {source_revision: string | null; target_revision: string | null; projection: string | null} | null};
+export type Link = {edge: Edge; target: Node; in_scope: boolean; declaration: Record<string,unknown> | null};
+export type DocumentContent = {status: "available"|"unavailable"; revision?: {sha256:string;size:number}; name?:string; text?:string|null; format?:"markdown"|"text"};
 export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
+  document?: DocumentContent; links?: Link[];
   nodes?: Node[]; edges?: Edge[]; node?: Node; detail?: Record<string, unknown>;
   page?: {offset: number; limit: number; observed_count: number; has_more: boolean; search_bound_reached?: boolean};
 };
 export type Query = {
-  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers";
+  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download";
   observation: string; loaded: string[]; current?: string; address?: string; text?: string;
   kinds?: string[]; roles?: string[]; incident?: boolean; offset?: number; limit?: number;
 };
@@ -40,4 +43,19 @@ export async function request(path: string, data?: unknown, signal?: AbortSignal
 
 export function query(data: Query, signal?: AbortSignal) {
   return request("query", data, signal);
+}
+
+export async function downloadDocument(data: Query, name: string) {
+  const token = sessionStorage.getItem(KEY);
+  if (!token) throw new Error("No local session.");
+  const response = await fetch("/api/v1/query", {
+    method:"POST", headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+    body:JSON.stringify({...data,operation:"download"}), cache:"no-store", credentials:"omit", redirect:"error"
+  });
+  if (!response.ok) throw new Error((await response.json()).detail ?? "Download failed");
+  const bytes = await response.blob();
+  const url = URL.createObjectURL(bytes);
+  const a = document.createElement("a");
+  a.href=url; a.download=name.replace(/[\\/]/g,"_"); document.body.appendChild(a);
+  a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

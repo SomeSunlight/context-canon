@@ -81,6 +81,7 @@ class ApplicationObservation:
                                            for (scope, identity), names in by_identity.items()
                                            for alias in names))
         self._details = {o: d for p in projections for o, d in p.details.items()}
+        self._target_declarations = {a: d for p in projections for a, d in p.target_declarations.items()}
         self._documents = {o: content for p in projections for o, content in p.documents.items()}
         self._current = frozenset(o for p in projections for o in p.current)
         self._scopes = frozenset(c.scope for c in self.coverage)
@@ -203,7 +204,11 @@ class ApplicationObservation:
                 raise GraphError("Observed relationship target missing")
             v = target[0]
             rows.append({"edge": _edge(edge), "target": _vertex(v, self._details[v.identity]),
-                         "in_scope": bool(view.lookup(edge.target.address))})
+                         "in_scope": bool(view.lookup(edge.target.address)),
+                         "declaration": json.loads(self._target_declarations[edge.address])
+                                        if edge.address in self._target_declarations else None})
+        rows.sort(key=lambda row: (row["declaration"]["index"] if row["declaration"] else -1,
+                                   row["edge"]["address"]))
         return {**result, "links": rows}
 
     def search(self, scope: QueryScope, text: str, *, kinds=None, limit=100):

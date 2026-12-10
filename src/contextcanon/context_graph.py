@@ -75,6 +75,7 @@ class ContextProjection:
     current: tuple[OccurrenceId, ...]
 
     documents: Mapping[OccurrenceId, bytes] = field(default_factory=lambda: MappingProxyType({}))
+    target_declarations: Mapping[str, bytes] = field(default_factory=lambda: MappingProxyType({}))
 
     def graph(self) -> DependencyGraph:
         return DependencyGraph(self.vertices, self.edges, (self.coverage,))
@@ -88,6 +89,7 @@ class _Builder:
         self.details = {}
         self.current = {}
         self.documents = {}
+        self.target_declarations = {}
 
     def add(self, identity, label, role, payload, *, slot, revision, owner=None,
             locator=None, aliases=(), availability=Availability.KNOWN):
@@ -121,6 +123,7 @@ class _Builder:
         if previous is not None and previous != edge:
             raise GraphError(f"Conflicting Context edge: {edge.address}")
         self.edges[edge.address] = edge
+        return edge.address
 
     def unknown(self, identity, owner, slot, label, locator=None):
         return self.add(identity, label, "unresolved-navigation",
@@ -152,7 +155,7 @@ class _Builder:
                       carrier, item)
             members[identity] = item
             target_counts = Counter()
-            for target in topic.targets:
+            for index, target in enumerate(topic.targets):
                 if target.kind == "resource":
                     origin = origins.get(target.locator)
                     # Registered IDs are stable. Unregistered paths have only
@@ -196,7 +199,8 @@ class _Builder:
                 key = (relation, target_occ.object, target_occ.slot)
                 duplicate = target_counts[key]
                 target_counts[key] += 1
-                self.edge(relation, item, target_occ, key=str(duplicate))
+                address = self.edge(relation, item, target_occ, key=str(duplicate))
+                self.target_declarations[address] = _canonical({"index": index, **asdict(target)})
         return members
 
     def package(self, consumer, package, relationship, locator, contents=None):
@@ -320,7 +324,8 @@ def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
     return ContextProjection(scope, coverage, vertices, edges,
                              MappingProxyType(dict(b.details)),
                              tuple(sorted(current.values(), key=lambda o: o.address)),
-                             MappingProxyType(dict(b.documents)))
+                             MappingProxyType(dict(b.documents)),
+                             MappingProxyType(dict(b.target_declarations)))
 
 
 def observe_workspace(scope, workspace) -> ContextProjection:
