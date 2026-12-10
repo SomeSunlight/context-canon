@@ -59,7 +59,15 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
-      - run: python -m pip install -e ".[gui]" playwright==1.52.0
+      - run: python -m pip install -e ".[gui]" playwright==1.52.0 build
+      - name: Assemble and install isolated GUI wheel (no runtime Node.js)
+        shell: bash
+        run: |
+          python -m scripts.mvr_gui_wheel "$RUNNER_TEMP/gui-wheel"
+          python -m venv "$RUNNER_TEMP/gui-venv"
+          wheel=$(find "$RUNNER_TEMP/gui-wheel" -name '*.whl' -type f)
+          "$RUNNER_TEMP/gui-venv/bin/python" -m pip install "${wheel}[gui]"
+          "$RUNNER_TEMP/gui-venv/bin/python" -m contextcanon gui --help
       - run: python -m playwright install --with-deps chromium
       - name: Acquire immutable public corpus
         run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus" --capture-only
@@ -68,7 +76,8 @@ jobs:
       - name: Launch actual GUI and exercise Chromium
         shell: bash
         run: |
-          python -m contextcanon gui --manifest "$RUNNER_TEMP/mvr-gui/loaded.json" --assets gui/dist --edit-scope operator-progress-candidate > "$RUNNER_TEMP/gui.log" 2>&1 &
+          # Run the installed wheel outside the checkout, without --assets or Node.js on PATH.
+          (cd "$RUNNER_TEMP" && PATH="$RUNNER_TEMP/gui-venv/bin" "$RUNNER_TEMP/gui-venv/bin/python" -m contextcanon gui --manifest "$RUNNER_TEMP/mvr-gui/loaded.json" --edit-scope operator-progress-candidate) > "$RUNNER_TEMP/gui.log" 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           for i in $(seq 1 120); do
@@ -89,3 +98,7 @@ jobs:
         with:
           name: light-gui-built-assets
           path: gui/dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: light-gui-test-wheel-not-a-release
+          path: ${{ runner.temp }}/gui-wheel/*.whl
