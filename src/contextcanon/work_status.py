@@ -1,0 +1,121 @@
+"""Shared current work projection and explicit, owner-local reconciliation cycle."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from . import artifact_tracker, import_findings
+from .dependency_core import GraphError
+from .graph_cli import _mapping
+from .reconciliation import MonitorRoute, reconcile, _digest
+from .snapshot_engine import ObjectRef
+from .typed_nodes import TypedNodeError
+from .parser import ContextCanonError
+from .typed_workspace import _kind, _read, _write
+
+
+def load_routes(path):
+    if path is None:
+        return ()
+    values = json.loads(Path(path).read_text(encoding="utf-8"), object_pairs_hook=_mapping)
+    if not isinstance(values, list):
+        raise GraphError("Monitor routes must be a JSON array")
+    try:
+        return tuple(MonitorRoute(**v) for v in values)
+    except TypeError as exc:
+        raise GraphError("Invalid monitor route fields") from exc
+
+
+def observe(workspaces, scope, *, unavailable=(), routes=()):
+    if scope not in workspaces:
+        raise GraphError("Owner is not an explicitly authorized local processing scope")
+    unavailable, routes = tuple(unavailable), tuple(routes)
+    report = reconcile(workspaces, unavailable=unavailable, routes=routes)
+    coverage, rows = import_findings.scoped(report, scope)
+    w = workspaces[scope]
+    imports = import_findings.status(w, report, scope)
+    artifacts, artifact_error = None, None
+    if coverage["availability"] == "known":
+        try:
+            artifacts = artifact_tracker.observe(w)
+        except (ContextCanonError, OSError, ValueError) as exc:
+            artifact_error = "Artifact observation unavailable: " + str(exc)
+    else:
+        artifact_error = "Owner unavailable; no current artifact assessment asserted"
+    repeat = reconcile(workspaces, unavailable=unavailable, routes=routes)
+    if import_findings.scoped(repeat, scope) != (coverage, rows):
+        raise TypedNodeError("Processing scope changed during work observation; refresh again")
+    result = {"schema": "contextcanon/work-status/v1", "owner": scope,
+              "coverage": coverage["availability"], "imports": imports, "artifacts": artifacts,
+              "artifact_error": artifact_error,
+              "complete": imports["complete"] and artifacts is not None and
+                          all(r["status"] != "unknown" for r in artifacts["tracks"])}
+    return {**result, "revision": _digest(result)}
+
+
+def _expected(view, key, expected):
+    value = view[key]["ledger_revision"]
+    actual = ObjectRef(**value) if value is not None else None
+    if actual != expected:
+        raise TypedNodeError("Stale " + key + " ledger revision; inspect current work status")
+
+
+def record(workspaces, scope, *, expected_imports, expected_artifacts, unavailable=(), routes=()):
+    """Record two independently revision-bound local ledgers, never fake atomicity.
+
+    A failed second step can leave the first ledger recorded. Both operations
+    are idempotent; inspect current revisions and explicitly retry.
+    """
+    unavailable, routes = tuple(unavailable), tuple(routes)
+    before = observe(workspaces, scope, unavailable=unavailable, routes=routes)
+    if before["coverage"] != "known" or before["artifacts"] is None:
+        raise TypedNodeError("Work observation unavailable; no cycle written")
+    _expected(before, "imports", expected_imports)
+    _expected(before, "artifacts", expected_artifacts)
+    imports = import_findings.refresh(workspaces, scope, expected=expected_imports,
+                                      unavailable=unavailable, routes=routes)
+    try:
+        artifacts = artifact_tracker.refresh(workspaces[scope], expected=expected_artifacts)
+        after = observe(workspaces, scope, unavailable=unavailable, routes=routes)
+        if (after["imports"] != imports or after["artifacts"] != artifacts or
+                after["imports"]["stale"]):
+            raise TypedNodeError("Observation changed after recording")
+    except (ContextCanonError, OSError, ValueError) as exc:
+        raise TypedNodeError("Incomplete reconciliation cycle: import ledger recorded; inspect current revisions and retry: " + str(exc)) from exc
+    return after
+
+
+def render(view):
+    return ("# Local work status\n\n"
+            "Generated operational projection; not normative Context or work authority.\n\n"
+            "Work observation: " + view["revision"] + "\n\n"
+            "Owner: " + view["owner"] + " · Coverage: " + view["coverage"] + "\n\n"
+            + import_findings.render(view["imports"]) + "\n"
+            + (artifact_tracker.render(view["artifacts"]) if view["artifacts"] is not None
+               else "## Artifact status unavailable\n\n" + str(view["artifact_error"]) + "\n"))
+
+
+MARKER = b"<!-- contextcanon:generated-work-status/v1 -->\n"
+
+
+def materialize(w, view, *, expected):
+    """Fixed optional owner-local output, never manual STATE/PLAN.
+
+    The exact observed revision is visible, not a claim of ongoing freshness.
+    """
+    if view["coverage"] != "known" or view["artifacts"] is None:
+        raise TypedNodeError("Refusing publication of unavailable work status")
+    directory = w.repo / ".context"
+    with w._locked():
+        if not _kind(directory, directory=True):
+            directory.mkdir()
+        path = directory / "work-status.md"
+        old = _read(path)
+        if old is not None and not old.startswith(MARKER):
+            raise TypedNodeError("Refusing unmanaged work-status.md")
+        if (ObjectRef.of(old) if old is not None else None) != expected:
+            raise TypedNodeError("Stale generated work-status revision")
+        content = MARKER + render(view).encode("utf-8")
+        _write(path, old, content)
+        return {"path": ".context/work-status.md", "sha256": ObjectRef.of(content).sha256,
+                "size": len(content), "observation": view["revision"]}
