@@ -876,6 +876,39 @@ class _RuntimeVersionAction(argparse.Action):
         parser.exit()
 
 
+def _legacy_cli_guard(args) -> None:
+    """Keep all legacy command routes out of an activated typed repository.
+
+    Fail before multi-Node or onboarding operations can write any project
+    files. The typed manifest routes are separate. Prune generated packages
+    and isolated semantic handoff workspaces, which are not live authority.
+    """
+    import os
+    from .parser import require_legacy_authority
+    probe = None
+    if args.command == "onboard" and getattr(args, "snapshot", None):
+        probe = project_root_from_snapshot(Path(args.snapshot))
+    else:
+        for field in ("project", "node", "path"):
+            value = getattr(args, field, None)
+            if isinstance(value, (str, Path)) and value:
+                probe = Path(value)
+                break
+    root = find_repo_root((probe or Path.cwd()).resolve())
+    if not root.is_dir():
+        return  # preserve the existing operation's missing-path diagnostic
+    excluded = {".git", ".context", "context", ".contextcanon-handoff"}
+    def failed(exc):
+        raise ContextCanonError(f"Cannot inspect legacy command scope: {exc}") from exc
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=failed):
+        if ".contextcanon-handoff" in dirs:
+            dirs[:] = []
+            continue
+        dirs[:] = [d for d in dirs if d.casefold() not in excluded]
+        if "CONTEXT.node.yaml" in files or "CONTEXT.src.md" in files:
+            require_legacy_authority(Path(directory))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="contextcanon", description="Deterministic ContextCanon compiler")
     parser.add_argument("--version", action=_RuntimeVersionAction, nargs=0)
@@ -1387,6 +1420,9 @@ def main(argv: list[str] | None = None) -> int:
             result = check_remote_version(branch=args.branch)
             print(result.render(), end="")
             return result.exit_code
+
+        if args.command not in {"diff"}:
+            _legacy_cli_guard(args)
 
         if args.command == "diff":
             before = _compile_one(Path(args.before))
