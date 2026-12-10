@@ -67,6 +67,23 @@ function CoverageLine({coverage}: {coverage:Coverage[]}) {
   </div>;
 }
 
+function restoreSelection(data:Response):string[]{
+  const defaults=data.coverage.map(c=>c.scope);
+  if(!data.registry_key||!data.registration_keys)return defaults;
+  try{
+    const raw=localStorage.getItem("contextcanon-library:"+data.registry_key);
+    if(raw===null)return defaults;
+    const saved=JSON.parse(raw);
+    if(!Array.isArray(saved))return [];
+    const ids=new Set(saved.filter((x:unknown)=>typeof x==="string"));
+    return defaults.filter(scope=>ids.has(data.registration_keys![scope]));
+  }catch{return [];}
+}
+function rememberSelection(data:Response,loaded:string[]){
+  if(!data.registry_key||!data.registration_keys)return;
+  try{localStorage.setItem("contextcanon-library:"+data.registry_key,JSON.stringify(loaded.map(s=>data.registration_keys![s]).filter(Boolean)));}
+  catch{/* Personal persistence is optional; selection still works in this session. */}
+}
 function Library({data, loaded, setLoaded, open}: {
   data:Response; loaded:string[]; setLoaded:(values:string[])=>void; open:(n:Node)=>void;
 }) {
@@ -78,7 +95,7 @@ function Library({data, loaded, setLoaded, open}: {
     <p className="intro">Choose the Contexts you want to work with. Loading a workspace changes your view, not its imports or accepted knowledge.</p>
     <Input.Search aria-label="Filter Library" placeholder="Find a Context or repository" allowClear
       value={filter} onChange={e=>setFilter(e.target.value)} />
-    <div className="section-heading"><h2>Authorized workspaces</h2><span className="muted">{loaded.length} selected</span></div>
+    <div className="section-heading"><h2>Authorized workspaces</h2><div><Button size="small" onClick={()=>setLoaded(data.coverage.map(c=>c.scope))}>Select all</Button> <Button size="small" onClick={()=>setLoaded([])}>Clear selection</Button> <span className="muted" role="status">{loaded.length} selected</span></div></div>
     {data.coverage.map(c => {
       const nodes = (data.nodes ?? []).filter(n=>n.scope===c.scope && match(n));
       if (filter && !nodes.length && !c.scope.toLowerCase().includes(filter.toLowerCase())) return null;
@@ -98,7 +115,7 @@ function Library({data, loaded, setLoaded, open}: {
         </button>)}
       </section>;
     })}
-    <p className="muted">Source registration is supplied by the explicit launch manifest. This view never discovers or adopts remote sources by itself.</p>
+    <p className="muted">Personal selection is remembered in this browser for this registry. Manage explicit registrations with <code>contextcanon library</code>; restart the local session after changing the manifest. Discovery does not adopt or activate sources.</p>
   </main>;
 }
 
@@ -420,7 +437,7 @@ function App() {
     try {
       const data=await request(force?"refresh":"library",force?{}:undefined);
       setLibrary(data);
-      setLoaded(previous=>force?previous.filter(s=>data.coverage.some(c=>c.scope===s)):data.coverage.map(c=>c.scope));
+      setLoaded(previous=>force?previous.filter(s=>data.coverage.some(c=>c.scope===s)):restoreSelection(data));
     } catch(e){setFailure(errorText(e));}
     finally{setBusy(false);}
   };
@@ -476,7 +493,7 @@ function App() {
     {library&&<>
       <div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
         <span className="muted">Observation {short(library.observation)}</span></div>
-      {!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);resetPage();}} open={openLibrary}/>:<>
+      {!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
         <div className="controls">
           <Segmented aria-label="View scope" options={[{label:"All loaded Contexts",value:"all"},{label:"Current Context",value:"current"}]}
             value={scope} onChange={v=>{setScope(v as "all"|"current");resetPage();}}/>

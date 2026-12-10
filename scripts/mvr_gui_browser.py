@@ -19,6 +19,14 @@ def smoke(url, output):
         page.get_by_role("heading",name="Library",exact=True).wait_for(timeout=60000)
         page.get_by_text("offline-example",exact=True).wait_for()
         assert page.locator(".library-node").count() == 25
+        # Persist explicit personal exclusion across reload, not a project edit.
+        page.get_by_role("button",name="Clear selection",exact=True).click()
+        assert page.locator(".library-node:enabled").count()==0
+        page.reload()
+        page.get_by_role("heading",name="Library",exact=True).wait_for()
+        assert page.locator(".library-node:enabled").count()==0
+        page.get_by_role("button",name="Select all",exact=True).click()
+        assert page.locator(".library-node:enabled").count()==25
         page.screenshot(path=str(output/"01-library.png"),full_page=True)
         # Use real fixture identity/label, not a synthetic mock.
         button = page.locator(".workspace").filter(has=page.get_by_text("llama-dispatcher",exact=True)).locator(".library-node").first

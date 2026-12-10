@@ -96,6 +96,12 @@ class Session:
     """One observed snapshot, personal selections supplied per query."""
     def __init__(self, manifest, *, edit_scopes=()):
         self.workspaces, self.unavailable, self.aliases = load_workspaces(manifest)
+        self.registry_key = hashlib.sha256(str(Path(manifest).resolve(strict=True)).encode('utf-8')).hexdigest()
+        def source_key(value):
+            return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
+        self.registration_keys = {scope: source_key([str(w.repo), str(w.control), str(w.store.root), list(w.paths)])
+                                  for scope, w in self.workspaces.items()}
+        self.registration_keys.update({c.scope: source_key(asdict(c)) for c in self.unavailable})
         self.edit_scopes = frozenset(edit_scopes)
         if not self.edit_scopes <= self.workspaces.keys():
             raise GraphError("Edit scope must be an explicitly authorized available workspace")
@@ -126,6 +132,7 @@ class Session:
             if self.identity is None:
                 raise HTTPException(409, "Observation invalidated; refresh explicitly.")
             return {"observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
+                    "registry_key": self.registry_key, "registration_keys": self.registration_keys,
                     **self.app.contexts(self.app.all_loaded())}
 
     def _authoring_selection(self, edit, kind, create):
