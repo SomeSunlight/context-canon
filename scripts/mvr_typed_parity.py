@@ -105,7 +105,7 @@ def prove_case(corpus, case, root):
     for entry in receipt.nodes:
         path = checkout / entry.path
         authority = NodeAuthority.decode((path / NODE_FILE).read_bytes())
-        if parse_node(path, checkout) != authority.parsed(path, checkout):
+        if parse_node(path, checkout, inspect_projection=True) != authority.parsed(path, checkout):
             raise AssertionError(f"Compatibility projection semantic mismatch: {entry.path}")
         (path / "CONTEXT.src.md").unlink()
 
