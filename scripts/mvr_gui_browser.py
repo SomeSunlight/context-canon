@@ -345,11 +345,30 @@ def smoke(url, output):
         page.get_by_role("button",name="Read exact source",exact=True).click(timeout=60000)
         reader=page.get_by_label("Exact retained source",exact=True)
         reader.wait_for(timeout=60000)
-        reader.focus()
-        reader.press("Control+Home")
-        reader.press("Shift+End")
+        # Read-only text controls need not implement editable-caret Home/End
+        # navigation. Exercise actual keyboard select-all and a real mouse
+        # selection independently, without synthesizing a DOM selection range.
+        expected_heading = "# Operator feedback for long-running operations"
+        source_text = reader.input_value()
+        assert source_text.startswith(expected_heading), repr(source_text[:120])
+        reader.click(position={"x": 36, "y": 18})
+        reader.press("Control+a")
+        all_selected = reader.evaluate("(e) => ({start:e.selectionStart,end:e.selectionEnd,length:e.value.length})")
+        assert all_selected == {"start": 0, "end": all_selected["length"], "length": all_selected["length"]} and all_selected["length"] > 0, all_selected
+        reader.evaluate("(e) => { e.scrollTop = 0; e.scrollLeft = 0; }")
+        # Compute a point inside the first word using the actual rendered font.
+        point = reader.evaluate("""e => {
+            const s = getComputedStyle(e);
+            const ctx = document.createElement('canvas').getContext('2d');
+            ctx.font = s.font;
+            const width = ctx.measureText('# Ope').width;
+            const line = parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.2;
+            return {x: parseFloat(s.borderLeftWidth) + parseFloat(s.paddingLeft) + width,
+                    y: parseFloat(s.borderTopWidth) + parseFloat(s.paddingTop) + line / 2};
+        }""")
+        reader.dblclick(position=point)
         selected=reader.evaluate("(e) => ({start:e.selectionStart,end:e.selectionEnd,text:e.value.slice(e.selectionStart,e.selectionEnd)})")
-        assert selected["end"]>selected["start"],selected
+        assert selected == {"start": 2, "end": 10, "text": "Operator"}, selected
         page.get_by_role("button",name="Create excerpt from selection",exact=True).click(timeout=60000)
         page.get_by_role("dialog").get_by_text(selected["text"],exact=True).wait_for(timeout=60000)
         page.get_by_label("Stable ID",exact=True).fill("BROWSER-EXCERPT")
