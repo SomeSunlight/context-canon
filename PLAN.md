@@ -81,10 +81,12 @@ Current I5 block — [Work, decisions and continuity](plans/issue-144-work-conti
 - [x] Explicit GitHub-compatible `gh` read adapter and human/harness response import; exact validation and historical freshness, actual public #156 historical reduced response fixture. Tests green at `a25146c`.
 - [ ] Actual authenticated provider and restricted GitHub Local runtime/harness qualification (I6 environment gate; no claim from mocked transport).
 - [x] Fresh task/continuation brief, optional exact prepared attempt/result and evidence, explicit criterion review and separate acceptance, local PLAN/STATE/History projections. Corpus CI 48580206581 both platforms green at `a25146c`.
-- [ ] Scoped work index and Work GUI with native/external records, Decision lifecycle, exact brief preview, independent view/processing grant. Qualification pending; task attempt/review GUI and grouped closure integration remain open.
-- [ ] Immutable source/excerpt/interpretation and learning/promotion, descriptive Process Guidance, GUI/API/CLI parity and real scoped search; focused I5 exit.
+- [x] Scoped work index and Work GUI with native/external records, Decision lifecycle, exact brief preview, independent view/processing grant. GUI CI 48581292703 and corpus CI 48581292484 green at `3718b16`.
+- [ ] Task attempt/review GUI and grouped closure integration remain open.
+- [ ] Immutable exact UTF-8 source revisions, exact byte excerpts, independent interpretation revisions, evidence-linked lessons and explicit prepared/recoverable local Rule promotion. Qualification pending.
+- [ ] Descriptive Process Guidance, source/learning GUI/API parity and real scoped search; focused I5 exit.
 
-Current action: qualify scoped Work GUI; then task attempt/closure, source/interpretation/learning and Process Guidance. Git-portable checkpoint qualification green; production durable record integration remains required. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.
+Current action: qualify source/interpretation/learning slice; then task attempt/closure GUI, source/learning GUI and Process Guidance. Git-portable checkpoint qualification green; production durable record integration remains required. No mock authority, hidden writes or implicit adoption. I4/I5 own reconciliation and operational/work objects; I6 owns full fresh onboarding and production cutover/merge gate. Direct Git network access unavailable in chat runtime; use GitHub connector and isolated CI.
 
 ## Closed vision research and architecture approval — #144 / #149 (2026-12-09)
 

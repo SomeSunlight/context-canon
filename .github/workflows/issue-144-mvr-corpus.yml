@@ -34,6 +34,9 @@ on:
       - 'src/contextcanon/issue_provider.py'
       - 'src/contextcanon/task_brief.py'
       - 'src/contextcanon/task_records.py'
+      - 'src/contextcanon/knowledge_records.py'
+      - 'src/contextcanon/knowledge_cli.py'
+      - 'tests/test_knowledge_records.py'
       - 'tests/test_task_records.py'
       - 'tests/test_task_brief.py'
       - 'tests/fixtures/issue156-observation.json'
@@ -90,7 +93,7 @@ jobs:
         env:
           PYTHONPATH: src
         run: |
-          python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts tests.test_typed_import_findings tests.test_typed_work_status tests.test_work_records tests.test_task_brief tests.test_task_records -v
+          python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts tests.test_typed_import_findings tests.test_typed_work_status tests.test_work_records tests.test_task_brief tests.test_task_records tests.test_knowledge_records -v
           python -m scripts.mvr_typed_parity "$RUNNER_TEMP/mvr-corpus"
           python -m scripts.mvr_acceptance_parity "$RUNNER_TEMP/mvr-corpus"
           python -m scripts.mvr_durable_parity "$RUNNER_TEMP/mvr-corpus"
@@ -117,7 +120,7 @@ jobs:
       - name: I1 typed workspace recovery and authority (Windows)
         env:
           PYTHONPATH: src
-        run: python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts tests.test_typed_import_findings tests.test_typed_work_status tests.test_work_records tests.test_task_brief tests.test_task_records -v
+        run: python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts tests.test_typed_import_findings tests.test_typed_work_status tests.test_work_records tests.test_task_brief tests.test_task_records tests.test_knowledge_records -v
       - name: I2 generic Dependency Core contract (Windows)
         env:
           PYTHONPATH: src
