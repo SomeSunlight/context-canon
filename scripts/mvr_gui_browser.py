@@ -389,6 +389,11 @@ def smoke(url, output):
         page.get_by_label("Interpretation",exact=True).fill("The source supports review of operator feedback; interpretation is not a Rule.")
         page.get_by_label("Exact excerpts",exact=True).click()
         page.locator(".ant-select-item-option-content:visible").filter(has_text="BROWSER-EXCERPT").click()
+        # Ant Design multiple-select retains its popup after choosing an item.
+        # Move focus to the unobstructed preceding input, as a human can.
+        page.get_by_label("Interpretation",exact=True).click()
+        page.locator(".ant-select-dropdown:visible").wait_for(state="hidden")
+        page.get_by_role("dialog").locator(".ant-select-selection-item").filter(has_text="BROWSER-EXCERPT").wait_for()
         page.get_by_label("Actor",exact=True).fill("Disposable fixture")
         page.get_by_label("Rationale",exact=True).fill("Record independent interpretation")
         page.get_by_role("button",name="Save knowledge record",exact=True).click()
@@ -399,6 +404,9 @@ def smoke(url, output):
         page.get_by_label("Lesson",exact=True).fill("Keep interpretations separate from accepted rules.")
         page.get_by_label("Lesson evidence basis",exact=True).click()
         page.locator(".ant-select-item-option-content:visible").filter(has_text="BROWSER-INTERPRETATION").click()
+        page.get_by_label("Lesson",exact=True).click()
+        page.locator(".ant-select-dropdown:visible").wait_for(state="hidden")
+        page.get_by_role("dialog").locator(".ant-select-selection-item").filter(has_text="BROWSER-INTERPRETATION").wait_for()
         page.get_by_role("checkbox",name="Propose a local Rule").check()
         page.get_by_label("Rule title",exact=True).fill("Disposable learned Rule")
         page.get_by_label("Rule statement",exact=True).fill("Record evidence separately from interpretations.")
