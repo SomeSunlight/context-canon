@@ -7,15 +7,16 @@ export type Node = {
 export type Edge = {address: string; scope: string; kind: string; source: string; target: string;
   binding: {source_revision: string | null; target_revision: string | null; projection: string | null} | null};
 export type Link = {edge: Edge; target: Node; in_scope: boolean; declaration: Record<string,unknown> | null};
-export type DocumentContent = {status: "available"|"unavailable"; revision?: {sha256:string;size:number}; name?:string; text?:string|null; format?:"markdown"|"text"};
+export type DocumentContent = {status: "available"|"unavailable"; revision?: {sha256:string;size:number}; name?:string; carrier?:string|null; package_path?:string|null; text?:string|null; format?:"markdown"|"text"};
 export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
   document?: DocumentContent; links?: Link[];
+  resolution?: {status:string;target:Node|null;package_path?:string|null;fragment?:string|null};
   nodes?: Node[]; edges?: Edge[]; node?: Node; detail?: Record<string, unknown>;
   page?: {offset: number; limit: number; observed_count: number; has_more: boolean; search_bound_reached?: boolean};
 };
 export type Query = {
-  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download";
+  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download" | "resolve-link";
   observation: string; loaded: string[]; current?: string; address?: string; text?: string;
   kinds?: string[]; roles?: string[]; incident?: boolean; offset?: number; limit?: number;
 };

@@ -37,7 +37,8 @@ class GuiServerTests(unittest.TestCase):
                      'Required:\n- Resource: \x60guide.md\x60\n'
                      '  <!-- ctx:resource id="GUIDE" -->\n'
                      '<!-- ctx:topic id="T" -->\n')
-            (repo / "parent" / "guide.md").write_bytes(b"# Exact guide\n\n<!-- private machine comment -->\n\n**Bold**\n")
+            (repo / "parent" / "guide.md").write_bytes(b"# Exact guide\n\n<!-- private machine comment -->\n\n**Bold**\n\n[Details](details%20file.md)\n")
+            (repo / "parent" / "details file.md").write_bytes(b"# Old exact detail\n\n[Back](guide.md)\n")
             (repo / "parent" / LEGACY).write_bytes(source("p", "Parent", "P", topic=topic))
             (repo / "reader" / LEGACY).write_bytes(source(
                 "r", "Reader", "R", edge("Parent", "../parent", "p")))
@@ -105,7 +106,7 @@ class GuiServerTests(unittest.TestCase):
         reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
         direct = load_observation(self.manifest)
         scope = direct.current_context(reader["address"])
-        old_content = b"# Exact guide\n\n<!-- private machine comment -->\n\n**Bold**\n"
+        old_content = b"# Exact guide\n\n<!-- private machine comment -->\n\n**Bold**\n\n[Details](details%20file.md)\n"
         rows = self.query("nodes", current=reader["address"], kinds=["topic"]).json()["nodes"]
         accepted = next(n for n in rows if n["role"]=="accepted-parent")
         links = self.query("links", address=accepted["address"], current=reader["address"]).json()["links"]
@@ -160,6 +161,58 @@ class GuiServerTests(unittest.TestCase):
         new_parent=next(n for n in refreshed["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
         local = self.query("nodes",current=new_parent["address"],kinds=["resource"]).json()["nodes"][0]
         self.assertEqual(b"# New guide\n",self.query("download",address=local["address"]).content)
+
+    def test_relative_package_links_are_exact_and_never_escape(self):
+        reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        parent = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        topics = self.query("nodes",current=reader["address"],kinds=["topic"]).json()["nodes"]
+        accepted = next(n for n in topics if n["role"]=="accepted-parent")
+        guide = self.query("links",address=accepted["address"],current=reader["address"]).json()["links"][0]["target"]
+        def resolve(href, **kwargs):
+            response = self.query("resolve-link",address=guide["address"],text=href, **kwargs)
+            self.assertEqual(200,response.status_code,response.text)
+            return response.json()["resolution"]
+        resolved = resolve("details%20file.md",current=reader["address"])
+        self.assertEqual("resolved", resolved["status"])
+        detail = resolved["target"]
+        self.assertEqual("package-file",detail["kind"])
+        exact = b"# Old exact detail\n\n[Back](guide.md)\n"
+        self.assertEqual(exact,self.query("download",address=detail["address"]).content)
+        back=self.query("resolve-link",address=detail["address"],text="guide.md").json()["resolution"]
+        self.assertEqual(guide["address"],back["target"]["address"])
+        self.assertEqual("section",resolve("details%20file.md#section")["fragment"])
+        for href, status in (("../missing.md","not-in-package"),("../../../../etc/passwd","outside-package"),
+                             ("%2e%2e/%2e%2e/%2e%2e/%2e%2e/etc/passwd","outside-package"),
+                             ("/etc/passwd","external-or-absolute"),("https://example.com/x","external-or-absolute"),
+                             ("//example.com/x","external-or-absolute"),("C:\\Windows\\file","external-or-absolute"),
+                             ("%5cetc","unsupported"),("details%20file.md?x=1","unsupported"),
+                             ("details%2520file.md","not-in-package"),("bad%ff","unsupported"),
+                             ("#heading","fragment-only"),("not-present.md","not-in-package")):
+            with self.subTest(href=href):
+                result=resolve(href)
+                self.assertEqual(status,result["status"])
+                self.assertIsNone(result["target"])
+        self.assertEqual(422,self.query("resolve-link",address=guide["address"],text="details%20file.md",loaded=["second"]).status_code)
+        # CLI and HTTP resolution are the same headless contract.
+        import contextlib, io
+        from contextcanon.cli import main
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out),contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0,main(["graph","--manifest",str(self.manifest),"--json","--current",reader["address"],
+                                    "resolve-link",guide["address"],"details%20file.md"]))
+        self.assertEqual(resolved,json.loads(out.getvalue())["resolution"])
+        (self.root/"first/r/parent/details file.md").write_bytes(b"# New detail\n")
+        self.assertEqual(exact,self.query("download",address=detail["address"]).content)
+        updated=self.client.post("/api/v1/refresh",headers=self.headers,json={}).json()
+        self.assertEqual(409,self.query("resolve-link",address=guide["address"],text="details%20file.md").status_code)
+        self.library=updated
+        self.assertEqual(detail["address"],resolve("details%20file.md")["target"]["address"])
+        self.assertEqual(exact,self.query("download",address=detail["address"]).content)
+        current_parent=next(n for n in updated["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        current_guide=self.query("nodes",current=current_parent["address"],kinds=["resource"]).json()["nodes"][0]
+        new_detail=self.query("resolve-link",address=current_guide["address"],text="details%20file.md").json()["resolution"]["target"]
+        self.assertNotEqual(detail["address"],new_detail["address"])
+        self.assertEqual(b"# New detail\n",self.query("download",address=new_detail["address"]).content)
 
     def test_refresh_never_silently_drops_failed_scope(self):
         first = self.root / "first/r/reader/CONTEXT.node.yaml"

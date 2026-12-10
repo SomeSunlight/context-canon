@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
 import type { TreeDataNode } from "antd";
@@ -11,7 +11,7 @@ const roles: Record<string,string> = {
   current: "Context", local: "Local knowledge", inherited: "Inherited knowledge",
   "accepted-parent": "Accepted Parent", "accepted-reference": "Accepted Reference",
   resource: "Resources", exception: "Exceptions", removed: "Removed rules",
-  "unresolved-navigation": "Unresolved target",
+  "unresolved-navigation": "Unresolved target", "package-file": "Additional package files",
 };
 const roleName = (r: string) => roles[r] ?? r;
 const short = (r: string | null) => r?.slice(0, 12) ?? "unknown";
@@ -116,7 +116,7 @@ function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
       const group=byRole.get(key)??[];
       group.push(n); byRole.set(key,group);
     }
-    const roleOrder = ["local","inherited","accepted-parent","accepted-reference","resource","local-change","removed","unresolved-navigation"];
+    const roleOrder = ["local","inherited","accepted-parent","accepted-reference","resource","local-change","removed","package-file","unresolved-navigation"];
     const order = (role:string) => roleOrder.includes(role) ? roleOrder.indexOf(role) : roleOrder.length;
     const children = Array.from(byRole.entries()).sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b)).map(([role,rows])=>({
       key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false, className:"role-group",
@@ -148,11 +148,16 @@ function EdgeRows({edges, open}: {edges:Edge[];open:(address:string)=>void}) {
   </div>)}</div>;
 }
 
-function ExactContent({spec, isContext}: {spec:Query;isContext:boolean}) {
+function ExactContent({spec, isContext, navigate}: {spec:Query;isContext:boolean;navigate:(node:Node)=>void}) {
   const result=useQuery({...spec,operation:"document"});
   const [raw,setRaw]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
+  const [linkBusy,setLinkBusy]=useState(false);
+  const [linkNotice,setLinkNotice]=useState("");
+  const [fragmentTarget,setFragmentTarget]=useState<{node:Node;fragment:string}>();
+  const activeLink=useRef<AbortController|null>(null);
+  useEffect(()=>()=>activeLink.current?.abort(),[spec.observation,spec.address]);
   const doc=result.data?.document;
   if(result.error)return <Alert type="warning" message={result.error}/>;
   if(!doc)return <div className="initial"><Spin/><p>Loading observed document…</p></div>;
@@ -162,15 +167,38 @@ function ExactContent({spec, isContext}: {spec:Query;isContext:boolean}) {
     try{await downloadDocument(spec,doc.name??"document");}catch(e){setError(errorText(e));}
     finally{setBusy(false);}
   };
+  const follow=async(href:string)=>{
+    activeLink.current?.abort();
+    const controller=new AbortController();
+    activeLink.current=controller;
+    setLinkBusy(true);setLinkNotice("");setFragmentTarget(undefined);
+    try{
+      const data=await query({...spec,operation:"resolve-link",text:href},controller.signal);
+      if(controller.signal.aborted)return;
+      const resolved=data.resolution;
+      if(resolved?.status==="resolved"&&resolved.target){
+        if(resolved.fragment){
+          // Do not claim a section has been located. Explicitly offer the
+          // exact document when heading-fragment resolution is unavailable.
+          setFragmentTarget({node:resolved.target,fragment:resolved.fragment});
+          setLinkNotice("Document found. Section anchors are not resolved in this viewer yet.");
+        }else navigate(resolved.target);
+      }else setLinkNotice("Link not opened: "+(resolved?.status??"unavailable")+". No other package or live file was consulted.");
+    }catch(e){if(!controller.signal.aborted)setLinkNotice(errorText(e));}
+    finally{if(!controller.signal.aborted)setLinkBusy(false);}
+  };
   return <section className="exact-content">
     <div className="content-actions"><Button size="small" loading={busy} onClick={()=>void save()}>
       {isContext?"Export CONTEXT.md":"Download original"}</Button>
       {doc.text!==null&&<Button size="small" onClick={()=>setRaw(!raw)}>{raw?"Rendered":"Source"}</Button>}
       <span className="muted">{doc.revision?.size.toLocaleString()} bytes · {short(doc.revision?.sha256??null)}</span></div>
     {error&&<Alert type="error" message={error}/>}
+    {linkBusy&&<p role="status" className="muted">Resolving exact package link…</p>}
+    {linkNotice&&<Alert type="info" showIcon message={linkNotice} description={fragmentTarget&&<Button onClick={()=>navigate(fragmentTarget.node)}>Open document (without section jump)</Button>}/>}
     {doc.text==null?<p className="muted">Binary or large document; exact bytes can be downloaded.</p>:
-      raw||doc.format!=="markdown"?<pre className="source-view">{doc.text}</pre>:<SafeMarkdown source={doc.text}/>}
-    <p className="muted">Original bytes are retained. Markdown file links are displayed as text; observed Topic links are navigable separately.</p>
+      raw||doc.format!=="markdown"?<pre className="source-view">{doc.text}</pre>:<SafeMarkdown source={doc.text} onNavigate={href=>void follow(href)} busy={linkBusy}/>}
+    <details className="technical"><summary>Exact file carrier and path</summary><p className="address">{doc.carrier}</p><p className="address">{doc.package_path}</p></details>
+    <p className="muted">Relative links are resolved only in this exact package. External links and section-only anchors remain inactive.</p>
   </section>;
 }
 function DirectLinks({spec, open, topic}: {spec:Query;open:(n:Node)=>void;topic:boolean}) {
@@ -194,11 +222,11 @@ function DirectLinks({spec, open, topic}: {spec:Query;open:(n:Node)=>void;topic:
       <Button size="small" disabled={!state.data?.page?.has_more} onClick={()=>setOffset(offset+100)}>Next</Button></div>}
   </div>;
 }
-function OfficialContext({spec}: {spec:Query}) {
+function OfficialContext({spec,navigate}: {spec:Query;navigate:(node:Node)=>void}) {
   const [expanded,setExpanded]=useState(false);
   return <details className="official" onToggle={event=>setExpanded(event.currentTarget.open)}>
     <summary>Official Context · exact observed package</summary>
-    {expanded&&<ExactContent spec={spec} isContext/>}
+    {expanded&&<ExactContent spec={spec} isContext navigate={navigate}/>}
   </details>;
 }
 function Document({result, error, pending, all, open, spec, navigate}: {
@@ -231,11 +259,11 @@ function Document({result, error, pending, all, open, spec, navigate}: {
     {n.kind==="context"&&<>
       {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><SafeMarkdown source={text(d[k])}/></section>)}
       {spec&&n.role==="current"&&<section><h2>Imports</h2><DirectLinks key={n.address} spec={spec} open={navigate} topic={false}/></section>}
-      {spec&&n.availability==="known"&&<OfficialContext key={n.address} spec={spec}/>}
+      {spec&&n.availability==="known"&&<OfficialContext key={n.address} spec={spec} navigate={navigate}/>}
       {n.role==="current"&& !text(d.overview) && <p className="muted">No authored overview. Use the tree to inspect knowledge and imports.</p>}
     </>}
-    {n.kind.startsWith("resource")&&<section><h2>Resource</h2><p className="address">{n.locator}</p><p>{d.registered?"Registered identity":"Provisional path identity"}</p>
-      {spec&&<ExactContent key={n.address} spec={spec} isContext={false}/>}</section>}
+    {(n.kind.startsWith("resource")||n.kind==="package-file")&&<section><h2>{n.kind==="package-file"?"Package file":"Resource"}</h2><p className="address">{n.locator}</p><p>{n.kind==="package-file"?"File carried by the exact observed package; not an authored Topic Resource.":d.registered?"Registered identity":"Provisional path identity"}</p>
+      {spec&&<ExactContent key={n.address+spec.observation} spec={spec} isContext={false} navigate={navigate}/>}</section>}
     {n.availability!=="known"&&<Alert type="warning" message={text(d.reason)||"Exact revision is not observed"}/>}
     {n.owner_occurrence&&<Button type="link" onClick={()=>open(n.owner_occurrence!)}>Owning Context</Button>}
     <details className="technical"><summary>Technical details · exact identity and provenance</summary>
@@ -327,7 +355,7 @@ function App() {
           <aside className="sidebar" aria-label="Knowledge navigation">
             <div className="side-heading"><h2>{term?"Search results":view==="knowledge"?"Knowledge":view==="nodes"?"Raw Nodes":"Raw Edges"}</h2>
               <Select mode="multiple" aria-label="Filter types" placeholder="Types" value={kinds} onChange={v=>{setKinds(v);resetPage();}}
-                options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed"]:["context","rule","topic","resource","resource-path","exception"]).map(v=>({value:v,label:v}))}/></div>
+                options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed"]:["context","rule","topic","resource","resource-path","package-file","exception"]).map(v=>({value:v,label:v}))}/></div>
             {browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
               term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
               tree.length?<Tree key={library.observation+scope+selectedContext?.address+offset} treeData={tree} defaultExpandedKeys={tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")).map(g=>g.key)])}

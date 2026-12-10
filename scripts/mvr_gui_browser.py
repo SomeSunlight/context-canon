@@ -87,6 +87,18 @@ def smoke(url, output):
         page.go_back()
         page.get_by_role("heading",name="Targets",exact=True).wait_for()
         assert page.url == topic_url
+        # A real compiled Official Context link must open its exact Resource,
+        # with no direct filesystem or network URL navigation.
+        page.get_by_role("button",name="Library",exact=True).click()
+        candidate=page.locator(".workspace").filter(has=page.get_by_text("operator-progress-candidate",exact=True))
+        candidate.get_by_role("button").filter(has_text="Development Workflow").click()
+        page.get_by_text("Official Context · exact observed package",exact=True).click()
+        package_link=page.locator(".exact-content .markdown-link").filter(has_text="filesystem-cleanup.md").first
+        package_link.wait_for()
+        package_link.click()
+        page.get_by_role("heading",name="filesystem-cleanup.md",exact=True).wait_for()
+        page.get_by_role("button",name="Download original",exact=True).wait_for()
+        page.screenshot(path=str(output/"09-package-link.png"))
         assert not errors, errors
         print(f"Chromium real-corpus Library (25 Nodes), current/all, rule detail, browser history, search and raw edges verified in {time.monotonic()-start:.2f}s",flush=True)
         browser.close()
