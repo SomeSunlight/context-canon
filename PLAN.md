@@ -66,7 +66,7 @@ Current I3 block — Light GUI ([implementation and evidence](plans/issue-144-li
 
 Current I4 block — Change Management / Artifact Tracker (architecture §5A):
 
-- [ ] Headless read-only processing scope independent of personal Library, explicit cross-workspace candidate routes, local exact locator, accepted binding vs relevant Parent/Reference projection, deterministic direct findings, version conflict/unknown, no unchanged-export cascade. Real #158 before/after acceptance regression. Implementation pending qualification.
+- [x] Headless read-only processing scope independent of personal Library, explicit cross-workspace candidate routes, local exact locator, accepted binding vs relevant Parent/Reference projection, deterministic direct findings, version conflict/unknown, no unchanged-export cascade. Real #158 before/after acceptance regression. Qualified at `5d8ebb70` (all three CI workflows green).
 - [ ] Durable per-owner findings and dispositions, independent artifact source/dependent baselines, evidence and grouped work; repeat/no-op, stale/unauthorized writes, local Markdown/API/GUI parity, no automatic acceptance/publication.
 - [ ] Complete focused I4 exit and proceed to I5.
 
