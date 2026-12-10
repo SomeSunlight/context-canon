@@ -276,6 +276,13 @@ def _load(w, receipt):
     if raw is not None:
         for item, _ in retained_refs(raw):
             w.store.read(item)
+        from .issue_provider import normalize
+        for event in value["events"]:
+            command = event["command"]
+            if command["op"] == "observe-external":
+                obs = command["observation"]
+                require(normalize(obs["provider"], w.store.read(ref(obs["evidence"]))) == obs,
+                        "Retained external observation differs from evidence")
     return raw, value, issues, decisions
 
 
@@ -320,9 +327,13 @@ def apply(w, command, *, expected, actor, rationale, evidence=None):
         # Idempotent exact retry at the current ledger revision only.
         entry = {"actor": actor, "rationale": rationale, "command": command}
         prior = value["events"][-1] if value["events"] else None
+        require(isinstance(command, dict), "Invalid work command")
         if command.get("op") == "observe-external":
+            from .issue_provider import normalize
             require(isinstance(evidence, bytes) and ObjectRef.of(evidence) == ref(command["observation"]["evidence"]),
                     "Exact external observation evidence required")
+            require(normalize(command["observation"]["provider"], evidence) == command["observation"],
+                    "External observation differs from exact provider response")
         else:
             require(evidence is None, "Unexpected external evidence")
         if prior and all(prior[k] == v for k, v in entry.items()):

@@ -74,7 +74,7 @@ class WorkRecordTests(unittest.TestCase):
         with self.assertRaises(TypedNodeError):
             self.apply({"op":"link-external","spec":self.spec("duplicate"),"provider":authority})
         self.apply({"op":"create","spec":self.spec("Review",["GH157"])})
-        proof=b'{"id":157,"state":"closed"}'
+        proof=b'{"number":157,"state":"closed","title":"Historical observed issue","updated_at":"2026-12-10T12:00:00Z","html_url":"https://github.com/SomeSunlight/context-canon/issues/157"}'
         observation={"provider":authority,"title":"Historical observed issue","state":"closed",
                      "updated_at":"2026-12-10T12:00:00Z","evidence":asdict(ObjectRef.of(proof))}
         command={"op":"observe-external","id":"GH157","observation":observation}
@@ -91,3 +91,47 @@ class WorkRecordTests(unittest.TestCase):
                              node_paths=restored["node_paths"])
         self.assertEqual(observed,work.observe(other))
         self.assertEqual(proof,other.store.read(ObjectRef.of(proof)))
+
+    def test_cli_and_external_provider_adapter(self):
+        import contextlib
+        import io
+        import json
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from contextcanon.cli import main
+        from contextcanon.issue_provider import fetch, normalize
+        manifest=self.root/"manifest.json"
+        manifest.write_text(json.dumps({"schema":"contextcanon/loaded-workspaces/v1",
+            "workspaces":[{"scope":"first","repo":"first/r","control":"first/c","store":"first/s",
+                           "node_paths":list(self.w.paths)}]}),encoding="utf-8")
+        base=["work","--manifest",str(manifest),"--scope","first"]
+        command=self.root/"command.json"
+        authority={"kind":"github-local","host":"github.local","repository":"team/project","number":156}
+        command.write_text(json.dumps({"op":"link-external","spec":self.spec("Local156"),"provider":authority}),encoding="utf-8")
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out),contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0,main(base+["apply","--project-owned","--command",str(command),"--actor","fixture","--rationale","Link"]))
+        current=json.loads(out.getvalue())
+        proof=b'{"number":156,"state":"open","title":"Actual provider response shape","updated_at":"2026-12-10T12:00:00Z","html_url":"http://github.local/team/project/issues/156"}'
+        response=self.root/"issue.json"
+        response.write_bytes(proof)
+        with patch("contextcanon.issue_provider.subprocess.run",return_value=SimpleNamespace(returncode=0,stdout=proof)) as gh:
+            obs,data=fetch(authority)
+            self.assertEqual(proof,data)
+            self.assertEqual("open",obs["state"])
+            self.assertEqual(["gh","api","--hostname","github.local","--method","GET","repos/team/project/issues/156"],gh.call_args.args[0])
+        with self.assertRaises(TypedNodeError):
+            normalize(authority,proof.replace(b"team/project",b"other/project"))
+        with self.assertRaises(TypedNodeError):
+            normalize(authority,proof.replace(b'"number":156',b'"number":156,"pull_request":{}'))
+        out=io.StringIO()
+        with contextlib.redirect_stdout(out),contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0,main(base+["external-read","Local156","--response",str(response)]))
+        self.assertEqual("imported-response-freshness-unknown",json.loads(out.getvalue())["freshness"])
+        self.assertEqual(current,work.observe(self.w))
+        rev=current["ledger_revision"]
+        with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(0,main(base+["external-read","Local156","--response",str(response),"--record",
+                "--project-owned","--actor","fixture","--rationale","Observed response",
+                "--expected-sha256",rev["sha256"],"--expected-size",str(rev["size"])]))
+        self.assertEqual(obs,work.observe(self.w)["issues"][0]["observation"])

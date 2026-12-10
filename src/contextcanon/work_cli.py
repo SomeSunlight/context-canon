@@ -22,10 +22,21 @@ def add_work_parser(sub):
     cmd.add_argument("--project-owned", action="store_true", required=True)
     cmd.add_argument("--expected-sha256")
     cmd.add_argument("--expected-size", type=int)
-    cmd.add_argument("--command", type=Path, required=True)
+    cmd.add_argument("--command", dest="command_file", type=Path, required=True)
     cmd.add_argument("--actor", required=True)
     cmd.add_argument("--rationale", required=True)
     cmd.add_argument("--evidence", type=Path)
+    external = commands.add_parser("external-read", help="explicit provider observation, no implicit writes")
+    external.add_argument("id")
+    source = external.add_mutually_exclusive_group(required=True)
+    source.add_argument("--fetch", action="store_true", help="explicit read-only gh API call to configured host")
+    source.add_argument("--response", type=Path, help="import an exact provider JSON response obtained by a human or harness")
+    external.add_argument("--record", action="store_true")
+    external.add_argument("--project-owned", action="store_true")
+    external.add_argument("--expected-sha256")
+    external.add_argument("--expected-size", type=int)
+    external.add_argument("--actor")
+    external.add_argument("--rationale")
 
 
 def handle_work_args(args):
@@ -39,11 +50,39 @@ def handle_work_args(args):
             if (args.expected_sha256 is None) != (args.expected_size is None):
                 raise TypedNodeError("Supply both prior work revision fields")
             expected = None if args.expected_sha256 is None else ObjectRef(args.expected_sha256, args.expected_size)
-            command = json.loads(args.command.read_text(encoding="utf-8"), object_pairs_hook=_mapping)
+            command = json.loads(args.command_file.read_text(encoding="utf-8"), object_pairs_hook=_mapping)
             if args.evidence is not None and args.evidence.stat().st_size > work_records.artifact_tracker.MAX_FILE:
                 raise TypedNodeError("External observation evidence too large")
             result = work_records.apply(w, command, expected=expected, actor=args.actor, rationale=args.rationale,
                                         evidence=args.evidence.read_bytes() if args.evidence is not None else None)
+        elif args.work_command == "external-read":
+            from .issue_provider import fetch, normalize, MAX_RESPONSE
+            current = work_records.observe(w)
+            row = next((i for i in current["issues"] if i["spec"]["id"] == args.id), None)
+            if row is None or row["authority"] is None:
+                raise TypedNodeError("Exact external Issue link required")
+            if args.record and (not args.project_owned or not args.actor or not args.rationale):
+                raise TypedNodeError("Explicit project-owned recording grant, actor and rationale required")
+            if args.fetch:
+                obs, evidence = fetch(row["authority"])
+                freshness = "observed-by-explicit-fetch"
+            else:
+                if args.response.stat().st_size > MAX_RESPONSE:
+                    raise TypedNodeError("Provider response too large")
+                evidence = args.response.read_bytes()
+                obs = normalize(row["authority"], evidence)
+                freshness = "imported-response-freshness-unknown"
+            if args.record:
+                if (args.expected_sha256 is None) != (args.expected_size is None):
+                    raise TypedNodeError("Supply both prior work revision fields")
+                expected = None if args.expected_sha256 is None else ObjectRef(args.expected_sha256, args.expected_size)
+                current = work_records.apply(w, {"op":"observe-external","id":args.id,"observation":obs},
+                    expected=expected,actor=args.actor,rationale=args.rationale,evidence=evidence)
+            result = {"id":args.id,"observation":obs,"freshness":freshness,"recorded":args.record,
+                      "ledger_revision":current["ledger_revision"]}
+            if args.format == "markdown":
+                sys.stdout.write(f"External Issue {args.id}: {obs['state']} ({freshness})\n")
+                return 0
         else:
             result = work_records.observe(w)
         output = (json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
