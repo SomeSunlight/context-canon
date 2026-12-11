@@ -17,6 +17,8 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 
 ## Active I6 block — integration and hardening (#144 / #135)
 
+**I6.2f and I6.2 exit qualified** at `93524f5817822c0b162e03197901d322b6df5d64`: [tests 48758593878](https://github.com/SomeSunlight/context-canon/actions/runs/48758593878), [immutable corpus 48758593910](https://github.com/SomeSunlight/context-canon/actions/runs/48758593910), [GUI 48758593936](https://github.com/SomeSunlight/context-canon/actions/runs/48758593936) all green. I6.3 active: optional portable static consumption and safe harness bootstrap.
+
 I6.2f candidate: v2 checkpoint stable pretty-JSON native record sources, exact canonical event identity and sealed evidence retained, v1 read/explicit upgrade, exact prior/postimage recovery and fail-closed missing/tampered/unknown sources, native Git diffs and offline clone regression. No event history edited or external authority changed; no second writable source. Exact-head CI pending.
 
 **I6.2d/e qualified** at `79d3a23487691c60141688091749a343d39a2c1b`: [tests 48751113990](https://github.com/SomeSunlight/context-canon/actions/runs/48751113990), [immutable corpus 48751113883](https://github.com/SomeSunlight/context-canon/actions/runs/48751113883), [GUI 48751113870](https://github.com/SomeSunlight/context-canon/actions/runs/48751113870) all green. I6.2f active: readable Git-native operational records, exact sealed evidence and single validated authority boundary.
@@ -36,7 +38,7 @@ I6.1 exact code head `c7b942baa033c6ea2326913bfb5bb55932a7c836`: [tests 48626828
 I5 closure checkpoint `38986323b13efc65ec405e266c15756caf796620` passed all three workflows (48614662124, 48614662173, 48614662137). Continue the already authorized track; no live migration, release, automatic merge, consumer changes or reusable Context publication. [I6 integration contract](plans/issue-144-integration.md).
 
 - [x] I6.1: explicit offline consumption from exact durable checkout without a persistent runtime or personal manifest; share existing renderer/CLI semantics, refuse absent/corrupt/stale checkpoints and unauthorized Node selectors, verify clone/branch/byte parity. No automatic restore over a working runtime.
-- [ ] I6.2: production durable record lifecycle, recovery and Git visibility, including direct edits and explicit mutation boundaries; no hidden loss of operational records or implicit private retention.
+- [x] I6.2: production durable record lifecycle, recovery and Git visibility, including direct edits and explicit mutation boundaries; no hidden loss of operational records or implicit private retention.
 - [ ] I6.3: optional read-only static Markdown/resource export, small harness bootstrap and unmanaged adapter ownership (#129); exact default preview parity and legacy oracle preserved.
 - [ ] I6.4: reconciliation/invalidation at relevant mutations and fresh handoff, explicit processing configuration and read-only check; actual #157/#158 repeated offline.
 - [ ] I6.5: full fresh onboarding and Git-restorable unfinished/two-stage closure (#117), exact EOL/history/rebuild and rollback (#112/#133/#106), discovery authority (#123).
