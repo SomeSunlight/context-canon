@@ -2,6 +2,8 @@
 
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 
+I6.2c qualified at `c303aca25c895a8fa5ecd5e4d0cece11638532f8`: [tests 48748833052](https://github.com/SomeSunlight/context-canon/actions/runs/48748833052), [corpus 48748833075](https://github.com/SomeSunlight/context-canon/actions/runs/48748833075), [GUI 48748833085](https://github.com/SomeSunlight/context-canon/actions/runs/48748833085) all green. I6.2d next: explicit Git-retained unaccepted reviews and external observation write-through; then external rename reconciliation and readable native record source boundary.
+
 I6.2c qualification at `ef592c54dff8d07b825eae2ab402f8f2a9bcba17`: GUI 48743919303 green; full tests 48743919328 (632 tests, one error, 19 skipped) and corpus 48743919333 (both platforms) failed the same new acceptance recovery fixture. Cancellation leaves a valid existing state file, so the old injection predicate (`expected is not None`) targeted the next pending-state write instead of the final acceptance write. Correct the injector to identify the semantic pending-to-committed transition; retain both resume/cancel and unknown-byte refusal assertions. Production guards and frozen corpus unchanged. Fresh exact-head CI required.
 
 **I6 active:** I6.1 complete at `c7b942b`, all three workflows green (48626828575, 48626828556, 48626828531); 624 Linux tests. I6.2a qualified at `bb8111a` (48636130863, 48636128141, 48636127933 all green). I6.2b qualified at `b30a977` (48684335002, 48684335297, 48684335003 all green), including real #157 Linux write-through without final manual checkpoint and GUI API. I6.2c active: reviewed transition recovery and durable promotion. See [I6 integration plan](plans/issue-144-integration.md). No live migration, publication or merge.
