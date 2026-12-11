@@ -227,7 +227,7 @@ class ContextGraphTests(unittest.TestCase):
         from contextcanon.domain_commands import DomainCommands
         local_topic = reader.topics[0]
         unknown_target = replace(local_topic.targets[1], locator="../ref/",
-                                 target_node_id="r", target_node_name="Reference")
+                                 target_node_id=None, target_node_name=None)
         # Add a Parent Topic targeting a different declared current Node.
         inherited = replace(local_topic, id="PT", origin_node_id=node.metadata.id,
                             origin_node_name=node.metadata.name, targets=(unknown_target,))
@@ -306,12 +306,18 @@ class ContextGraphTests(unittest.TestCase):
             self.assertEqual(0, call("--install-bootstrap", adapter)[0])
             self.assertEqual(installed, path.read_bytes())
             path.unlink()
-        # Legacy output retains exact previous templates and checks ownership
-        # before any output writes. No new bootstrap is silently downgraded.
-        legacy = reader / LEGACY
-        legacy.write_bytes(legacy.read_bytes().replace(b'version="1" -->',
-                                                      b'version="1" adapters="agents,goose" -->', 1))
-        compiled = Compiler(self.repo).compile(reader)
+        # Exercise legacy publication in a separate unconverted repository;
+        # the typed authority must never be disabled to run a legacy test.
+        legacy_repo = self.base / "legacy-adapters"
+        legacy_repo.mkdir()
+        (legacy_repo / ".git").mkdir()
+        reader = legacy_repo
+        (reader / LEGACY).write_bytes(source("legacy", "Legacy", "L").replace(
+            b'version="1" -->', b'version="1" adapters="agents,goose" -->', 1))
+        compiled = Compiler(legacy_repo).compile(reader)
+        write_outputs(compiled)
+        for filename in ("AGENTS.md", ".goosehints"):
+            (reader / filename).unlink()
         for filename in ("AGENTS.md", ".goosehints"):
             path = reader / filename
             path.write_bytes(b"Foreign adapter\n")
@@ -325,7 +331,7 @@ class ContextGraphTests(unittest.TestCase):
         write_outputs(compiled)
         self.assertEqual([], check_outputs(compiled))
         (reader / "STATE.md").write_text("State matters.\n", encoding="utf-8")
-        updated = Compiler(self.repo).compile(reader)
+        updated = Compiler(legacy_repo).compile(reader)
         self.assertIn("changed AGENTS.md", check_outputs(updated))
         write_outputs(updated)
         self.assertEqual([], check_outputs(updated))
