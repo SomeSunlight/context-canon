@@ -17,6 +17,8 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 
 ## Active I6 block — integration and hardening (#144 / #135)
 
+I6.3b candidate: exact durable `--install-bootstrap agents|goose` and read-only `--check-bootstrap` for explicitly configured Node adapters; no absolute private paths, no copied governance, explicit portable fallback. Known legacy templates retain byte equality and normal regeneration; both legacy expected-output/check and publication refuse unmanaged or redirected targets before writes and recheck ownership at the write boundary. On-demand bootstrap is not implicitly downgraded by legacy build. Added ownership and static incomplete/unknown tests. Full combined I6.3 qualification required; actual IDE/harness recognition remains I6.6.
+
 I6.3a candidate: shared exact observed package-file API and create-only `context --export DIRECTORY` with explicit `--in-project-export`; unchanged default preview bytes, separate offline Topic navigation, exact current/accepted package closure, only reached authorized Contexts, unresolved targets explicit, deterministic bounded manifest and visibly incomplete interruption marker. Added external/in-project/offline checkpoint parity, exact bytes and ownership tests. Qualification pending.
 
 **I6.2f and I6.2 exit qualified** at `93524f5817822c0b162e03197901d322b6df5d64`: [tests 48758593878](https://github.com/SomeSunlight/context-canon/actions/runs/48758593878), [immutable corpus 48758593910](https://github.com/SomeSunlight/context-canon/actions/runs/48758593910), [GUI 48758593936](https://github.com/SomeSunlight/context-canon/actions/runs/48758593936) all green. I6.3 active: optional portable static consumption and safe harness bootstrap.

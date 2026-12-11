@@ -260,29 +260,13 @@ def _render_target_line(compiled: CompiledNode, topic, target, repo_root: Path, 
 _resource_namespace = resource_namespace
 
 def render_adapters(compiled: CompiledNode) -> dict[str, str]:
-    result: dict[str, str] = {}
-    if "agents" in compiled.metadata.adapters:
-        state_line = " Read [STATE.md](STATE.md) when current project state or planning matters." if (compiled.parsed.root / "STATE.md").exists() else ""
-        result["AGENTS.md"] = (
-            "# ContextCanon Agent Entry Point\n\n"
-            "> **GENERATED FILE — DO NOT EDIT.**\n"
-            "> Managed by ContextCanon.\n\n"
-            "Read and follow [CONTEXT.md](CONTEXT.md) before answering, analyzing, or editing files. "
-            "It defines the applicable Rules and Topic-loading instructions."
-            f"{state_line}\n"
-        )
-    if "goose" in compiled.metadata.adapters:
-        state_line = " Read STATE.md when current project state or planning matters." if (compiled.parsed.root / "STATE.md").exists() else ""
-        result[".goosehints"] = (
-            "# GENERATED FILE — DO NOT EDIT. Managed by ContextCanon.\n\n"
-            "Read and follow CONTEXT.md before answering, analyzing, or editing files. "
-            "It defines the applicable Rules and Topic-loading instructions."
-            f"{state_line}\n"
-        )
-    unknown = set(compiled.metadata.adapters) - {"agents", "goose"}
+    from .adapter_ownership import ADAPTERS, legacy_adapter_text
+    unknown = set(compiled.metadata.adapters) - ADAPTERS.keys()
     if unknown:
         raise ContextCanonError(f"Unsupported adapter(s): {', '.join(sorted(unknown))}")
-    return result
+    has_state = (compiled.parsed.root / "STATE.md").exists()
+    return {ADAPTERS[adapter]: legacy_adapter_text(adapter, has_state)
+            for adapter in ADAPTERS if adapter in compiled.metadata.adapters}
 
 
 def render_machine_yaml(compiled: CompiledNode, repo_root: Path, compiler_version: str) -> str:

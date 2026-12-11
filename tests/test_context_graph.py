@@ -212,6 +212,119 @@ class ContextGraphTests(unittest.TestCase):
         self.assertEqual(files, {p.relative_to(offline).as_posix(): p.read_bytes()
                                  for p in offline.rglob("*") if p.is_file()})
 
+    def test_static_export_interruption_and_explicit_unknown_targets(self):
+        from contextcanon.static_export import export_files, publish_export, MANIFEST, PENDING
+        from contextcanon import static_export
+        from unittest.mock import patch
+        # An inherited Topic with a Context navigation target has no sealed
+        # historical target revision; never substitute a current Node.
+        parent = self.repo / "parent"
+        original = (parent / NODE_FILE).read_bytes()
+        node = NodeAuthority.decode(original)
+        reader = NodeAuthority.decode((self.repo / "reader" / NODE_FILE).read_bytes())
+        # Exercise an explicit historical unknown using the graph observation
+        # already represented by the API, not by manufacturing a fake file.
+        from contextcanon.domain_commands import DomainCommands
+        local_topic = reader.topics[0]
+        unknown_target = replace(local_topic.targets[1], locator="../ref/",
+                                 target_node_id="r", target_node_name="Reference")
+        # Add a Parent Topic targeting a different declared current Node.
+        inherited = replace(local_topic, id="PT", origin_node_id=node.metadata.id,
+                            origin_node_name=node.metadata.name, targets=(unknown_target,))
+        changed = replace(node, metadata=replace(node.metadata, version="2"), topics=(inherited,))
+        self.workspace.edit("parent", expected=ObjectRef.of(original), content=changed.encode())
+        commands = DomainCommands(self.workspace)
+        review = commands.review("reader", "parent",
+                                 expected=ObjectRef.of((self.repo / "reader" / NODE_FILE).read_bytes()),
+                                 consumer_version="2")
+        commands.accept(ObjectRef(**review["review"]), actor="fixture", rationale="Explicit test adoption")
+        app = ApplicationObservation.load({"project": self.workspace})
+        current = next(n for n in app.contexts(app.all_loaded())["nodes"] if n["locator"] == "reader")
+        files, report = export_files(app, current["address"])
+        self.assertEqual("exported-incomplete", report["status"])
+        self.assertTrue(any(u["intent"] == "required" for u in report["unavailable"]))
+        self.assertIn("exact target unavailable", files["README.md"].decode())
+        # The Reference current Context is not implicitly visited.
+        self.assertEqual(2, len(report["contexts"]))
+        out = self.base / "partial-export"
+        original_write = static_export._write
+        def interrupt(path, expected, raw):
+            if path.name == MANIFEST:
+                raise OSError("injected before completion")
+            return original_write(path, expected, raw)
+        with patch("contextcanon.static_export._write", side_effect=interrupt):
+            with self.assertRaisesRegex(OSError, "injected"):
+                publish_export(self.workspace, out, files)
+        self.assertTrue((out / PENDING).is_file())
+        self.assertFalse((out / MANIFEST).exists())
+        with self.assertRaises(FileExistsError):
+            publish_export(self.workspace, out, files)
+
+    def test_bootstrap_ownership_and_legacy_adapter_guard(self):
+        from contextcanon.cli import main
+        from contextcanon.adapter_ownership import legacy_adapter_text
+        from contextcanon.durable_workspace import checkpoint
+        from contextcanon.outputs import check_outputs
+        from contextcanon.parser import ContextCanonError
+        from unittest.mock import patch
+        reader = self.repo / "reader"
+        raw = (reader / NODE_FILE).read_bytes()
+        node = NodeAuthority.decode(raw)
+        changed = replace(node, metadata=replace(node.metadata, adapters=("agents", "goose")))
+        self.workspace.edit("reader", expected=ObjectRef.of(raw), content=changed.encode())
+        checkpoint(self.workspace)
+        def call(*args):
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.chdir(reader), patch("sys.stdout", stdout), contextlib.redirect_stderr(stderr):
+                code = main(["context", "--repo", str(self.repo), *args])
+            return code, stdout.getvalue(), stderr.getvalue()
+        for adapter, filename in (("agents", "AGENTS.md"), ("goose", ".goosehints")):
+            path = reader / filename
+            self.assertEqual(2, call("--check-bootstrap", adapter)[0])
+            self.assertFalse(path.exists())
+            foreign = b"# User maintained instructions\n"
+            path.write_bytes(foreign)
+            for operation in ("--install-bootstrap", "--check-bootstrap"):
+                code, _, err = call(operation, adapter)
+                self.assertEqual(2, code)
+                self.assertIn("unmanaged", err)
+                self.assertEqual(foreign, path.read_bytes())
+            path.write_bytes(legacy_adapter_text(adapter, False).encode())
+            self.assertEqual(2, call("--check-bootstrap", adapter)[0])
+            code, _, err = call("--install-bootstrap", adapter)
+            self.assertEqual(0, code, err)
+            installed = path.read_bytes()
+            self.assertIn(b"contextcanon context --repo ROOT --node NODE", installed)
+            self.assertNotIn(str(self.repo).encode(), installed)
+            self.assertNotIn(b"Apply B.", installed)
+            self.assertEqual(0, call("--check-bootstrap", adapter)[0])
+            self.assertEqual(0, call("--install-bootstrap", adapter)[0])
+            self.assertEqual(installed, path.read_bytes())
+            path.unlink()
+        # Legacy output retains exact previous templates and checks ownership
+        # before any output writes. No new bootstrap is silently downgraded.
+        legacy = reader / LEGACY
+        legacy.write_bytes(legacy.read_bytes().replace(b'version="1" -->',
+                                                      b'version="1" adapters="agents,goose" -->', 1))
+        compiled = Compiler(self.repo).compile(reader)
+        for filename in ("AGENTS.md", ".goosehints"):
+            path = reader / filename
+            path.write_bytes(b"Foreign adapter\n")
+            official_before = (reader / "CONTEXT.md").read_bytes()
+            for operation in (write_outputs, check_outputs):
+                with self.assertRaisesRegex(ContextCanonError, "unmanaged harness adapter"):
+                    operation(compiled)
+            self.assertEqual(b"Foreign adapter\n", path.read_bytes())
+            self.assertEqual(official_before, (reader / "CONTEXT.md").read_bytes())
+            path.unlink()
+        write_outputs(compiled)
+        self.assertEqual([], check_outputs(compiled))
+        (reader / "STATE.md").write_text("State matters.\n", encoding="utf-8")
+        updated = Compiler(self.repo).compile(reader)
+        self.assertIn("changed AGENTS.md", check_outputs(updated))
+        write_outputs(updated)
+        self.assertEqual([], check_outputs(updated))
+
     def test_resources_and_navigation_separate_from_parent_edges(self):
         app = self.app
         current = app.current_context(self.reader.address)

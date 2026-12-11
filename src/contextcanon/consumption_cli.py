@@ -33,6 +33,10 @@ def add_consumption_parser(sub):
     choice.add_argument("--explanation", help="inspect a separate non-normative Rule Explanation by exact ID, alias or occurrence")
     choice.add_argument("--read", help="read exact observed document bytes by occurrence address in this workspace")
     choice.add_argument("--export", type=Path, help="create a portable read-only snapshot in a new directory")
+    choice.add_argument("--install-bootstrap", choices=("agents", "goose"),
+                        help="explicitly install the configured on-demand harness adapter")
+    choice.add_argument("--check-bootstrap", choices=("agents", "goose"),
+                        help="read-only check of the configured on-demand harness adapter")
     parser.add_argument("--in-project-export", action="store_true",
                         help="explicitly authorize a new in-project compatibility export directory")
 
@@ -75,6 +79,9 @@ def _write_text(text):
 
 def handle_consumption_args(args):
     try:
+        if args.install_bootstrap or args.check_bootstrap:
+            if args.repo is None or args.format != "markdown":
+                raise GraphError("Harness bootstrap requires an exact durable --repo and no --format override")
         if args.in_project_export and args.export is None:
             raise GraphError("--in-project-export requires --export")
         if args.export is not None and args.format != "markdown":
@@ -114,6 +121,13 @@ def _consume(args, app, path, workspace):
     if args.expect_revision is not None and current["revision"] != args.expect_revision:
         raise GraphError("Current Context revision changed; observe again explicitly")
     selected = app.current_context(current["address"])
+    if args.install_bootstrap or args.check_bootstrap:
+        from .harness_bootstrap import apply_bootstrap
+        result = apply_bootstrap(workspace, app.effective_context(selected, current["address"]),
+                                 args.install_bootstrap or args.check_bootstrap,
+                                 check=args.check_bootstrap is not None)
+        _write_text(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+        return 2 if args.check_bootstrap and result["status"] != "current" else 0
     if args.export is not None:
         from .static_export import export_files, publish_export
         files, report = export_files(app, current["address"])
