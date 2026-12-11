@@ -208,7 +208,7 @@ class TypedWorkspace:
         return current
 
     @contextmanager
-    def _locked(self, *, recovery=False, write_through=False):
+    def _locked(self, *, recovery=False, write_through=False, transition=None):
         if not _kind(self.control, directory=True):
             raise TypedNodeError("Workspace control directory unavailable")
         lock = self.control / LOCK
@@ -223,7 +223,7 @@ class TypedWorkspace:
             if recovery and write_through:
                 raise TypedNodeError("Recovery cannot start a new durable transaction")
             from .durable_transaction import durable_mutation
-            with durable_mutation(self) if write_through else nullcontext():
+            with durable_mutation(self, transition=transition) if write_through else nullcontext():
                 yield
         finally:
             lock.rmdir()

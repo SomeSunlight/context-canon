@@ -228,5 +228,38 @@ class TypedResourceMoveTests(unittest.TestCase):
         self.assertEqual(b"unknown edit", (self.repo / "reader" / NODE_FILE).read_bytes())
 
 
+    def test_durable_multi_owner_move_resume_and_cancel(self):
+        from contextcanon.durable_workspace import checkpoint, restore_checkpoint
+        from contextcanon.durable_transaction import recover_write
+        w=self.open()
+        checkpoint(w)
+        reviewed=self.review()
+        ref=ObjectRef(**reviewed["review"])
+        api=DomainCommands(w,project_owned=True)
+        real_write=typed_resources._write
+        def fail_second(path, expected, content):
+            if path==self.repo/"reader"/NODE_FILE:
+                raise OSError("injected second owner failure")
+            return real_write(path,expected,content)
+        for cancel in (True,False):
+            with patch("contextcanon.typed_resources._write",side_effect=fail_second):
+                with self.assertRaisesRegex(TypedNodeError,"Project write interrupted"):
+                    api.apply_resource_move(ref)
+            self.assertTrue(self.old.exists())
+            self.assertTrue(self.new.exists())
+            with self.assertRaisesRegex(TypedNodeError,"pending"):
+                restore_checkpoint(self.repo,self.base/"blocked")
+            result=recover_write(w,cancel=cancel)
+            self.assertEqual("cancelled" if cancel else "moved",result["transition"]["status"])
+            if cancel:
+                self.assertFalse(self.new.exists())
+                self.assertEqual(self.raw,{p:(self.repo/p/NODE_FILE).read_bytes() for p in self.paths})
+        self.assert_moved()
+        fresh=restore_checkpoint(self.repo,self.base/"durable-moved")
+        restored=TypedWorkspace(self.repo,Path(fresh["control"]),LocalObjectStore(Path(fresh["store"])),node_paths=self.paths)
+        self.assertEqual({p:artifact_files(c) for p,c in w.build().items()},
+                         {p:artifact_files(c) for p,c in restored.build().items()})
+
+
 if __name__ == "__main__":
     unittest.main()

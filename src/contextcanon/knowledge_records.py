@@ -339,7 +339,7 @@ def prepare_promotion(w,identity,*,expected,authority,rule_id,actor,rationale,wr
                        "before":_ref(before),"after":_ref(after)},actor,rationale)
 
 
-def apply_promotion(w,identity,*,expected,actor,rationale):
+def apply_promotion(w,identity,*,expected,actor,rationale,write_through=False):
     """Explicit local Rule creation; recover only the exact prepared postimage.
 
     Intent precedes the domain write. An interruption leaves a prepared record
@@ -366,9 +366,9 @@ def apply_promotion(w,identity,*,expected,actor,rationale):
         before,after=work.ref(p["before"]),work.ref(p["after"])
         work.require(revision in (before,after),"Promotion authority changed; refuse ambiguous recovery")
     if revision==before:
-        DomainCommands(w).put_rule(lesson["owner"],expected=before,rule_id=p["rule_id"],
+        DomainCommands(w,project_owned=write_through).put_rule(lesson["owner"],expected=before,rule_id=p["rule_id"],
             title=rule.title,statement=rule.statement,why=rule.why,group=rule.group,create=True)
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value,state=_load(w,receipt)
         _expected(raw,expected)

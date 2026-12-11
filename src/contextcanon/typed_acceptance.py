@@ -440,11 +440,11 @@ def _resume(w, receipt, raw_state, state):
     return result
 
 
-def accept_review(w, review_ref, *, actor, rationale):
+def accept_review(w, review_ref, *, actor, rationale, write_through=False):
     """Explicitly accept only the reviewed candidate, with stale checks."""
     if not isinstance(actor, str) or not actor.strip() or not isinstance(rationale, str) or not rationale.strip():
         raise TypedNodeError("Acceptance requires explicit actor and rationale")
-    with w._locked():
+    with w._locked(write_through=write_through, transition=('acceptance', review_ref)):
         receipt = w._receipt()
         raw, state = _state(w)
         approved, registry = accepted_state(w, receipt)
@@ -470,48 +470,50 @@ def accept_review(w, review_ref, *, actor, rationale):
 def recover_acceptance(w):
     """Explicit resume only; unknown/mismatched bytes never overwritten."""
     with w._locked():
+        return _recover_locked(w)
+
+
+def cancel_pending_acceptance(w):
+    """Explicit abort before final commit; retain sealed abort evidence."""
+    with w._locked():
+        return _recover_locked(w, cancel=True)
+
+
+def _recover_locked(w, *, cancel=False):
+    """Domain recovery under caller's lock, including durable recovery."""
+    if not cancel:
         receipt = w._receipt()
         raw, state = _state(w)
         if state["pending"] is None:
             raise TypedNodeError("No pending acceptance to recover")
         return _resume(w, receipt, raw, state)
-
-
-
-def cancel_pending_acceptance(w):
-    """Explicit abort before final commit; restore exact known prior bytes.
-
-    The decision attempt remains sealed, and an abort receipt is persisted.
-    This does not reverse an already committed acceptance.
-    """
-    with w._locked():
-        receipt = w._receipt()
-        w._active(receipt)
-        raw, state = _state(w)
-        if state["pending"] is None:
-            raise TypedNodeError("No pending acceptance to cancel")
-        ref = _ref(state["pending"])
-        decision = _decision(w, ref)
-        review = _review(w, _ref(decision["review"]))
-        conversion = asdict(ObjectRef.of(receipt.encode()))
-        if (decision["conversion"] != conversion or review["conversion"] != conversion
-                or decision["prior"] != state["head"] or review["prior"] != state["head"]):
-            raise TypedNodeError("Pending acceptance does not match active authorization")
-        approved, registry = accepted_state(w, receipt, allow_pending=True)
-        _apply(w, receipt, approved, {(p.consumer, p.binding): p for p in registry.packages}, review)
-        root = w._node(review["consumer"])
-        before, after = w.store.read(_ref(review["before"])), w.store.read(_ref(review["after"]))
-        current = _read(root / NODE_FILE)
-        if current not in (before, after):
-            raise TypedNodeError("Pending acceptance has unknown consumer bytes; preserve evidence")
-        abort = _canonical({"schema": "contextcanon/acceptance-abort/v1",
-                            "decision": asdict(ref), "restored": review["before"]})
-        evidence = w.store.put(abort)
-        record = w.control / ("acceptance-abort-" + evidence.sha256 + ".json")
-        old = _read(record)
-        if old not in (None, abort):
-            raise TypedNodeError("Abort evidence collision")
-        _write(record, old, abort)
-        _write(root / NODE_FILE, current, before)
-        _write(w.control / STATE, raw, _canonical({**state, "pending": None}))
-        return {"status": "cancelled", "decision": asdict(ref), "evidence": asdict(evidence)}
+    receipt = w._receipt()
+    w._active(receipt)
+    raw, state = _state(w)
+    if state["pending"] is None:
+        raise TypedNodeError("No pending acceptance to cancel")
+    ref = _ref(state["pending"])
+    decision = _decision(w, ref)
+    review = _review(w, _ref(decision["review"]))
+    conversion = asdict(ObjectRef.of(receipt.encode()))
+    if (decision["conversion"] != conversion or review["conversion"] != conversion
+            or decision["prior"] != state["head"] or review["prior"] != state["head"]):
+        raise TypedNodeError("Pending acceptance does not match active authorization")
+    approved, registry = accepted_state(w, receipt, allow_pending=True)
+    _apply(w, receipt, approved, {(p.consumer, p.binding): p for p in registry.packages}, review)
+    root = w._node(review["consumer"])
+    before, after = w.store.read(_ref(review["before"])), w.store.read(_ref(review["after"]))
+    current = _read(root / NODE_FILE)
+    if current not in (before, after):
+        raise TypedNodeError("Pending acceptance has unknown consumer bytes; preserve evidence")
+    abort = _canonical({"schema": "contextcanon/acceptance-abort/v1",
+                        "decision": asdict(ref), "restored": review["before"]})
+    evidence = w.store.put(abort)
+    record = w.control / ("acceptance-abort-" + evidence.sha256 + ".json")
+    old = _read(record)
+    if old not in (None, abort):
+        raise TypedNodeError("Abort evidence collision")
+    _write(record, old, abort)
+    _write(root / NODE_FILE, current, before)
+    _write(w.control / STATE, raw, _canonical({**state, "pending": None}))
+    return {"status": "cancelled", "decision": asdict(ref), "evidence": asdict(evidence)}

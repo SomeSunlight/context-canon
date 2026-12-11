@@ -24,6 +24,12 @@ class KnowledgeTests(unittest.TestCase):
         return k.apply(self.w,command,expected=self.rev(k.observe(self.w)),actor="fixture",rationale="Explicit")
 
     def test_historical_selector_and_promotion_recovery(self):
+        self._exercise_promotion_recovery(write_through=False)
+
+    def test_durable_promotion_interrupted_outcome_and_retry(self):
+        self._exercise_promotion_recovery(write_through=True)
+
+    def _exercise_promotion_recovery(self, *, write_through):
         w=self.w
         path="reader/source.txt"
         raw="Grüezi – source evidence".encode("utf-8")
@@ -65,17 +71,28 @@ class KnowledgeTests(unittest.TestCase):
         options={"actor":"fixture","rationale":"Explicit promotion"}
         prepared=k.prepare_promotion(w,"L",expected=self.rev(proposal),authority=ObjectRef.of(before),rule_id="RULE-LEARN",**options)
         self.assertEqual(before,node_path.read_bytes())
-        # Simulate interruption after domain write but before recording outcome.
-        from contextcanon.domain_commands import DomainCommands
-        DomainCommands(w).put_rule("reader",expected=ObjectRef.of(before),rule_id="RULE-LEARN",
-                                   create=True,**lesson["proposed_rule"])
-        applied=k.apply_promotion(w,"L",expected=self.rev(prepared),**options)
+        if write_through:
+            checkpoint(w)
+            with patch("contextcanon.knowledge_records._append",side_effect=OSError("injected outcome interruption")):
+                with self.assertRaisesRegex(OSError,"outcome interruption"):
+                    k.apply_promotion(w,"L",expected=self.rev(prepared),write_through=True,**options)
+            partial=restore_checkpoint(w.repo,self.root/"partial-promotion")
+            reopened=TypedWorkspace(w.repo,Path(partial["control"]),LocalObjectStore(Path(partial["store"])),node_paths=w.paths)
+            self.assertEqual("prepared",k.observe(reopened)["lessons"][0]["promotion"]["state"])
+            self.assertNotEqual(before,node_path.read_bytes())
+        else:
+            # Simulate interruption after domain write but before recording outcome.
+            from contextcanon.domain_commands import DomainCommands
+            DomainCommands(w).put_rule("reader",expected=ObjectRef.of(before),rule_id="RULE-LEARN",
+                                       create=True,**lesson["proposed_rule"])
+        applied=k.apply_promotion(w,"L",expected=self.rev(prepared),write_through=write_through,**options)
         self.assertEqual("applied",applied["lessons"][0]["promotion"]["state"])
         self.assertEqual(1,sum(r.id=="RULE-LEARN" for r in NodeAuthority.decode(node_path.read_bytes()).rules))
         self.assertEqual(applied,k.apply_promotion(w,"L",expected=self.rev(applied),**options))
         from contextcanon.package import artifact_files
         self.assertEqual(artifact_files(consumer_before),artifact_files(w.build()[w.repo/"grandchild"]))
-        checkpoint(w)
+        if not write_through:
+            checkpoint(w)
         restored=restore_checkpoint(w.repo,self.root/"restored-knowledge")
         fresh=TypedWorkspace(w.repo,Path(restored["control"]),LocalObjectStore(Path(restored["store"])),node_paths=restored["node_paths"])
         self.assertEqual(applied,k.observe(fresh))

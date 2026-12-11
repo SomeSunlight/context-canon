@@ -150,7 +150,7 @@ class DomainCommands:
 
     def checkpoint_resources(self):
         from .typed_resource_history import checkpoint
-        return checkpoint(self.workspace)
+        return checkpoint(self.workspace, write_through=self.project_owned)
 
     def resource_status(self):
         from .typed_resource_history import status
@@ -162,7 +162,7 @@ class DomainCommands:
 
     def apply_resource_move(self, review, *, reconcile=False):
         from .typed_resources import apply_move
-        return apply_move(self.workspace, review, reconcile=reconcile)
+        return apply_move(self.workspace, review, reconcile=reconcile, write_through=self.project_owned)
 
     def recover_resource_move(self, *, cancel=False):
         from .typed_resources import recover_move
@@ -221,7 +221,7 @@ class DomainCommands:
                             consumer_version=consumer_version, external=external)
 
     def accept(self, review, *, actor, rationale):
-        return accept_review(self.workspace, review, actor=actor, rationale=rationale)
+        return accept_review(self.workspace, review, actor=actor, rationale=rationale, write_through=self.project_owned)
 
     def recover(self):
         return recover_acceptance(self.workspace)

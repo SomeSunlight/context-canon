@@ -281,9 +281,11 @@ def _finish(w, receipt, marker, raw, *, cancel=False):
             "identities": review["identities"], "inbound_markdown_links": review["inbound_markdown_links"]}
 
 
-def apply_move(w, review_ref, *, reconcile=False):
+def apply_move(w, review_ref, *, reconcile=False, write_through=False):
     """Apply exact reviewed move or explicitly reconcile a prior external rename."""
-    with w._locked():
+    if write_through and reconcile:
+        raise TypedNodeError("Durable external rename reconciliation is not yet qualified; no non-durable fallback")
+    with w._locked(write_through=write_through, transition=('resource-move', review_ref)):
         receipt = w._receipt()
         accepted_state(w, receipt)
         review = _load_review(w, review_ref)
@@ -301,11 +303,15 @@ def apply_move(w, review_ref, *, reconcile=False):
 
 def recover_move(w, *, cancel=False):
     with w._locked():
-        receipt = w._receipt()
-        raw = _read(w.control / RESOURCE_PENDING)
-        if raw is None:
-            raise TypedNodeError("No pending Resource move")
-        marker = _decode(raw, ("review", "mode"), PENDING)
-        if marker["mode"] not in ("move", "reconcile"):
-            raise TypedNodeError("Invalid pending Resource move mode")
-        return _finish(w, receipt, marker, raw, cancel=cancel)
+        return _recover_locked(w, cancel=cancel)
+
+
+def _recover_locked(w, *, cancel=False):
+    receipt = w._receipt()
+    raw = _read(w.control / RESOURCE_PENDING)
+    if raw is None:
+        raise TypedNodeError("No pending Resource move")
+    marker = _decode(raw, ("review", "mode"), PENDING)
+    if marker["mode"] not in ("move", "reconcile"):
+        raise TypedNodeError("Invalid pending Resource move mode")
+    return _finish(w, receipt, marker, raw, cancel=cancel)

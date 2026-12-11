@@ -366,5 +366,41 @@ class TypedAcceptanceTests(unittest.TestCase):
         self.assertEqual(1, len(self.open().build()[self.repo / "reader"].local_topics))
 
 
+    def test_durable_reviewed_acceptance_resume_and_cancel(self):
+        from contextcanon.durable_workspace import checkpoint, restore_checkpoint, DIRECTORY, INDEX
+        from contextcanon.durable_transaction import recover_write
+        self.change_provider()
+        w=self.workspace
+        first=checkpoint(w)
+        review=self.review()
+        ref=ObjectRef(**review["review"])
+        api=DomainCommands(w,project_owned=True)
+        old=self.raw("reader")
+        actual_write=typed_acceptance._write
+        def fail(path, expected, content):
+            if path.name==STATE and expected is not None:
+                raise OSError("injected final acceptance failure")
+            return actual_write(path,expected,content)
+        for cancel in (True,False):
+            with patch("contextcanon.typed_acceptance._write",side_effect=fail):
+                with self.assertRaisesRegex(TypedNodeError,"Project write interrupted"):
+                    api.accept(ref,actor="fixture",rationale="Reviewed")
+            self.assertNotEqual(old,self.raw("reader"))
+            with self.assertRaisesRegex(TypedNodeError,"pending"):
+                self.open().build()
+            with self.assertRaisesRegex(TypedNodeError,"pending"):
+                DomainCommands(w).recover()
+            result=recover_write(w,cancel=cancel)
+            self.assertEqual("cancelled" if cancel else "accepted",result["transition"]["status"])
+            if cancel:
+                self.assertEqual(old,self.raw("reader"))
+        fresh=restore_checkpoint(self.repo,self.base/"durable-accepted")
+        restored=TypedWorkspace(self.repo,Path(fresh["control"]),LocalObjectStore(Path(fresh["store"])),node_paths=self.paths)
+        self.assertEqual("2",restored.build()[self.repo/"reader"].metadata.version)
+        self.assertEqual({p:artifact_files(c) for p,c in w.build().items()},
+                         {p:artifact_files(c) for p,c in restored.build().items()})
+        self.assertNotEqual(first["revision"]["sha256"],ObjectRef.of((self.repo/DIRECTORY/INDEX).read_bytes()).sha256)
+
+
 if __name__ == "__main__":
     unittest.main()

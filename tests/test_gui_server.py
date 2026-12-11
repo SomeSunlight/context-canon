@@ -112,11 +112,6 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(before,(w.repo/"reader"/NODE_FILE).read_bytes())
         value=response.json()["knowledge"]
         response=call("knowledge-apply",**base,expected=value["ledger_revision"],command={"op":"apply-promotion","id":"L"},**actor)
-        if "first" in self.library.get("durable_work_scopes",[]):
-            self.assertEqual(422,response.status_code,response.text)
-            self.assertIn("no non-durable fallback",response.text)
-            self.assertEqual(before,(w.repo/"reader"/NODE_FILE).read_bytes())
-            return
         self.assertEqual(200,response.status_code,response.text)
         self.assertEqual("applied",response.json()["knowledge"]["lessons"][0]["promotion"]["state"])
         self.assertNotEqual(before,(w.repo/"reader"/NODE_FILE).read_bytes())
@@ -802,7 +797,7 @@ class GuiServerTests(unittest.TestCase):
         restored=TypedWorkspace(w.repo,Path(runtime["control"]),LocalObjectStore(Path(runtime["store"])),node_paths=w.paths)
         self.assertEqual(artifact_tracker.observe(w),artifact_tracker.observe(restored))
         self.assertEqual(knowledge_records.observe(w),knowledge_records.observe(restored))
-        self.assertEqual("prepared",knowledge_records.observe(restored)["lessons"][0]["promotion"]["state"])
+        self.assertEqual("applied",knowledge_records.observe(restored)["lessons"][0]["promotion"]["state"])
         with w._locked(),restored._locked():
             self.assertEqual(import_findings._load(w,w._receipt()),import_findings._load(restored,restored._receipt()))
         self.assertFalse((self.root/"second"/"r"/DIRECTORY).exists())

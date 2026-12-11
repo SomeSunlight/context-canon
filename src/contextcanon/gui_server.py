@@ -411,13 +411,12 @@ class Session:
                     if cmd.get("op") in ("prepare-promotion","apply-promotion"):
                         if not authoring:
                             raise HTTPException(403,"Promotion requires separate Context authoring grant")
+                        if write_through != (data.scope in self.durable_edit_scopes):
+                            raise GraphError("Promotion requires both durable Context and Work grants, or neither")
                         if cmd["op"]=="prepare-promotion":
                             work_records.fields(cmd,"op id authority rule_id")
                             knowledge.prepare_promotion(w,cmd["id"],authority=ObjectRef(**cmd["authority"]),rule_id=cmd["rule_id"],**options)
                         else:
-                            if write_through or data.scope in self.durable_edit_scopes:
-                                raise GraphError("Durable promotion application is not yet qualified; no non-durable fallback")
-                            options.pop("write_through")
                             work_records.fields(cmd,"op id")
                             # Invalidate cached normative observation before attempting
                             # the write; even an interrupted outcome may have changed it.

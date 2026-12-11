@@ -20,8 +20,7 @@ def add_knowledge_parser(sub):
     for name in ("apply","prepare-promotion","apply-promotion"):
         cmd=commands.add_parser(name)
         cmd.add_argument("--project-owned",action="store_true",required=True)
-        if name!="apply-promotion":
-            cmd.add_argument("--write-through",action="store_true",help="persist exact project-owned ledger before success")
+        cmd.add_argument("--write-through",action="store_true",help="persist exact project-owned ledger before success")
         cmd.add_argument("--expected-sha256")
         cmd.add_argument("--expected-size",type=int)
         cmd.add_argument("--actor",required=True)
@@ -50,8 +49,7 @@ def handle_knowledge_args(args):
                 raise TypedNodeError("Supply both prior knowledge revision fields")
             expected=None if args.expected_sha256 is None else ObjectRef(args.expected_sha256,args.expected_size)
             options={"expected":expected,"actor":args.actor,"rationale":args.rationale}
-            if args.knowledge_command!="apply-promotion":
-                options["write_through"]=args.write_through
+            options["write_through"]=args.write_through
             if args.knowledge_command=="apply":
                 result=knowledge.apply(w,json.loads(args.command_file.read_text(encoding="utf-8"),object_pairs_hook=_mapping),**options)
             elif args.knowledge_command=="prepare-promotion":

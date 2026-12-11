@@ -62,8 +62,8 @@ def _baseline(w, receipt, ref=None):
     return ref, value["packages"]
 
 
-def checkpoint(w):
-    with w._locked():
+def checkpoint(w, *, write_through=False):
+    with w._locked(write_through=write_through):
         receipt = w._receipt()
         authorities, revisions, registry = w._active_inputs(receipt)
         compiled = w._compile(authorities, registry)

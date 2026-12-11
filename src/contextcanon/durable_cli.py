@@ -24,6 +24,7 @@ def add_durable_parser(sub):
     recover.add_argument("--manifest", required=True, type=Path)
     recover.add_argument("--scope", required=True)
     recover.add_argument("--project-owned", required=True, action="store_true")
+    recover.add_argument("--cancel", action="store_true", help="cancel only an exact pending reviewed domain transition; never undo a completed write")
     load = commands.add_parser("restore", help="reconstruct external runtime from an exact checkout")
     load.add_argument("--repo", required=True, type=Path)
     load.add_argument("--destination", required=True, type=Path)
@@ -45,7 +46,7 @@ def handle_durable_args(args):
             workspaces, _, _ = load_workspaces(args.manifest)
             if args.scope not in workspaces:
                 raise TypedNodeError("Scope is not an authorized local workspace")
-            result = recover_write(workspaces[args.scope])
+            result = recover_write(workspaces[args.scope], cancel=args.cancel)
         else:
             result = restore_checkpoint(args.repo, args.destination)
         print(json.dumps(result, indent=2, ensure_ascii=False, sort_keys=True))
