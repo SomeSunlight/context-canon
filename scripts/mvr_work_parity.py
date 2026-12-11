@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-from contextcanon import artifact_tracker as tracker, import_findings as findings, work_status
+from contextcanon import artifact_tracker as tracker, import_findings as findings, work_status, local_invalidation
 from contextcanon import work_records as work, task_records as tasks, task_brief, work_closure, knowledge_records
 from contextcanon.compiler import discover_nodes
 from contextcanon.domain_commands import DomainCommands
@@ -325,9 +325,100 @@ def prove(corpus,root):
     assert knowledge_records.observe(reopened)==lesson
     assert "closed" in work.render(work.observe(reopened),"state")
     assert not git(clone,"status","--porcelain","--untracked-files=all")
+    # Restore the remaining explicitly configured processing roots into
+    # independent clones too. The unpublished candidate exists only in the
+    # disposable local fixture; no network or live publication is involved.
+    offline = {scope: reopened}
+    for i, (name, workspace) in enumerate(sorted(workspaces.items())):
+        if name == scope:
+            continue
+        checkpoint(workspace)
+        git(workspace.repo, "-c", "core.autocrlf=false", "add", "-f", DIRECTORY)
+        exact_commit = commit(workspace.repo, "Disposable processing checkpoint")
+        destination = root / ("o" + str(i))
+        checkout_raw(workspace.repo, destination, exact_commit)
+        git(destination, "remote", "remove", "origin")
+        result = restore_checkpoint(destination, root / ("t" + str(i)))
+        offline[name] = TypedWorkspace(destination, Path(result["control"]),
+                                         LocalObjectStore(Path(result["store"])),
+                                         node_paths=result["node_paths"])
+        assert packages(offline[name]) == packages(workspace)
+    live_observation = reconcile(workspaces, routes=routes)
+    assert reconcile(offline, routes=routes) == live_observation
+    # No original runtime/checkout can be consulted by the next cycle.
+    for name, workspace in workspaces.items():
+        workspace.repo.parent.rename(root / ("retired-" + name))
+
+    # Explicitly selected consumer owners, no writes to the candidate.
+    candidate_control = {p.name: p.read_bytes()
+                         for p in offline["operator-progress-candidate"].control.iterdir()}
+    cycle = work_status.record_many(offline, sorted(targets), routes=routes, write_through=True)
+    assert cycle == work_status.record_many(offline, list(reversed(sorted(targets))),
+                                            routes=routes, write_through=True)
+    assert candidate_control == {p.name: p.read_bytes()
+                                 for p in offline["operator-progress-candidate"].control.iterdir()}
+    assert work.observe(reopened) == closed
+    assert work.observe(offline["llama-dispatcher"]) == grouped["llama-dispatcher"]
+    assert work.observe(offline["ai-workstation"]) == grouped["ai-workstation"]
+    assert cycle["owners"][scope]["artifacts"]["tracks"][0]["status"] == "compliant"
+    assert any(t["status"] == "needs-change" for t in cycle["owners"]["llama-dispatcher"]["artifacts"]["tracks"])
+    assert any(t["status"] == "needs-change" for t in cycle["owners"]["ai-workstation"]["artifacts"]["tracks"])
+
+    # Reuse the explicit processing configuration for a fresh CLI handoff,
+    # independently of GUI selection and with no new native record writes.
+    import contextlib
+    import io
+    from contextcanon.cli import main as cli
+    from contextcanon.graph_cli import MANIFEST_SCHEMA
+    from contextcanon.processing_config import SCHEMA as PROCESSING_SCHEMA
+    manifest = root / "offline-manifest.json"
+    manifest.write_text(json.dumps({"schema": MANIFEST_SCHEMA, "unavailable": [],
+        "workspaces": [{"scope": name, "repo": str(w.repo), "control": str(w.control),
+                        "store": str(w.store.root), "node_paths": list(w.paths)}
+                       for name, w in sorted(offline.items())]}), encoding="utf-8")
+    route_file = root / "offline-routes.json"
+    route_file.write_text(json.dumps([asdict(route) for route in routes]), encoding="utf-8")
+    config = root / "offline-processing.json"
+    config.write_text(json.dumps({"schema": PROCESSING_SCHEMA, "manifest": manifest.name,
+                                  "routes": route_file.name}), encoding="utf-8")
+    before_controls = {name: {p.name: p.read_bytes() for p in w.control.iterdir()}
+                       for name, w in offline.items()}
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        status = cli(["work", "--processing-config", str(config), "--scope", scope,
+                      "brief", group_id, "--input", "bin/aiw-open-webui.py", "--input", test_path])
+    assert status == 0, stderr.getvalue()
+    fresh = task_brief.brief(offline, scope, group_id, inputs=["bin/aiw-open-webui.py", test_path], routes=routes)
+    assert json.loads(stdout.getvalue()) == fresh
+    assert fresh["issue"]["status"] == "closed" and not fresh["ready_for_preparation"]
+    assert fresh["artifacts"][0]["status"] == "compliant"
+    # External code change must invalidate implementation independently of
+    # the retained accepted Context and the already-reviewed closed Issue.
+    dependent = reopened.repo / "bin/aiw-open-webui.py"
+    exact = dependent.read_bytes()
+    baseline = packages(reopened)
+    dependent.write_bytes(exact + b"\n# disposable offline invalidation probe\n")
+    assert local_invalidation.observe(reopened)["missing_artifact_observations"] == ["AIWL-OPEN-WEBUI"]
+    changed = task_brief.brief(offline, scope, group_id, inputs=["bin/aiw-open-webui.py", test_path], routes=routes)
+    assert changed["artifacts"][0]["status"] == "review-required"
+    assert changed["context"] == fresh["context"] and packages(reopened) == baseline
+    assert changed["issue"]["status"] == "closed"  # no inferred lifecycle mutation
+    dependent.write_bytes(exact)
+    assert fresh == task_brief.brief(offline, scope, group_id, inputs=["bin/aiw-open-webui.py", test_path], routes=routes)
+    assert before_controls == {name: {p.name: p.read_bytes() for p in w.control.iterdir()}
+                               for name, w in offline.items()}
+    # The same routes with an unavailable candidate are explicitly incomplete.
+    from contextcanon.dependency_core import Coverage, Availability
+    unavailable = [Coverage("operator-progress-candidate", Availability.UNAVAILABLE,
+                            reason="Disposable offline provider unavailable")]
+    limited = {name: w for name, w in offline.items() if name != "operator-progress-candidate"}
+    missing = work_status.check_many(limited, unavailable=unavailable, routes=routes)
+    assert not missing["ok"] and not missing["owners"]["operator-progress-candidate"]["coverage_complete"]
+    assert before_controls == {name: {p.name: p.read_bytes() for p in w.control.iterdir()}
+                               for name, w in offline.items()}
     for source,case in inputs.values():
         verify(source,case["commit"])
-    print("#157: fresh offline Git restore retains exact acceptance, both operational ledgers, native Issue closure, task review, lesson and actual test evidence; original frozen inputs unchanged",flush=True)
+    print("#157: fresh offline Git restoration of all configured roots, idempotent explicit multi-owner cycle, configured handoff, independent artifact invalidation, unavailable provider and unchanged frozen inputs",flush=True)
 
 
 def main():

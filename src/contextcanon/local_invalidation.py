@@ -79,8 +79,8 @@ def observe(w):
     from .durable_workspace import _observe_locked
     with w._locked():
         observed, result = _observe_locked(w, include_invalidation=True)
-        if _observe_locked(w) != observed:
-            raise TypedNodeError("Authority or Resources changed during local invalidation")
+        if _observe_locked(w, include_invalidation=True) != (observed, result):
+            raise TypedNodeError("Local inputs changed during invalidation; refresh explicitly")
         return result
 
 
