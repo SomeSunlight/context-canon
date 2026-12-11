@@ -340,8 +340,9 @@ class DurableTests(unittest.TestCase):
                          durable._canonical(json.loads(raw)))
         first = self.commit("native readable record")
         self.assertIn(b"Readable native authority",
-                      git(self.repo, "grep", "Readable native authority", "--", str(path.relative_to(self.repo))))
-        self.assertEqual(result, work.observe(self.reopen(self.repo, self.base / "native")))
+                      git(self.repo, "grep", "Readable native authority", "--", path.relative_to(self.repo).as_posix()))
+        stale = self.reopen(self.repo, self.base / "native")
+        self.assertEqual(result, work.observe(stale))
         # Missing, modified and unknown native source files are not repaired
         # or substituted silently from sealed evidence.
         path.unlink()
@@ -363,8 +364,14 @@ class DurableTests(unittest.TestCase):
         updated = work.apply(self.w, {"op":"create","spec":{**spec, "id":"J","title":"Second native issue"}},
                              expected=ObjectRef.of((self.control / work.FILE).read_bytes()),
                              actor="fixture", rationale="Second event", write_through=True)
+        # Even an explicit index revision must not let a stale runtime erase
+        # an already accepted native event.
+        current_index = self.index.read_bytes()
+        with self.assertRaisesRegex(TypedNodeError, "Native record history diverges"):
+            checkpoint(stale, expected=ObjectRef.of(current_index))
+        self.assertEqual(current_index, self.index.read_bytes())
         second = self.commit("second native record revision")
-        diff = git(self.repo, "diff", first, second, "--", str(path.relative_to(self.repo)))
+        diff = git(self.repo, "diff", first, second, "--", path.relative_to(self.repo).as_posix())
         self.assertIn(b"+", diff)
         self.assertIn(b"Second native issue", diff)
         clone = self.base / "native-clone"

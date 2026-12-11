@@ -399,6 +399,45 @@ def _verify_native(root, expected):
     return {name: _canonical(json.loads(raw)) for name, raw in actual.items()}
 
 
+def _native_history(previous, current):
+    """A manual checkpoint must not discard previously accepted native history."""
+    def prefix(old, new):
+        return new[:len(old)] == old
+
+    def contains(old, new):
+        return all(k in new and new[k] == v for k, v in old.items())
+
+    for name in NATIVE & previous.keys():
+        if name not in current:
+            raise TypedNodeError("Native record history cannot disappear: " + name)
+        old, new = _json(previous[name]), _json(current[name])
+        valid = old["schema"] == new["schema"] and old["conversion"] == new["conversion"]
+        if name in ("work-records.json", "knowledge-records.json"):
+            valid = valid and prefix(old["events"], new["events"])
+        elif name == "task-records.json":
+            for key, item in old["tasks"].items():
+                other = new["tasks"].get(key)
+                valid = valid and other is not None and (
+                    all(item[k] == other[k] for k in ("brief", "actor", "rationale"))
+                    and (item["result"] is None or item["result"] == other["result"])
+                    and prefix(item["reviews"], other["reviews"]))
+        elif name == "artifact-state.json":
+            for key, item in old["tracks"].items():
+                other = new["tracks"].get(key)
+                valid = valid and other is not None and (
+                    item["spec"] == other["spec"] and contains(item["findings"], other["findings"])
+                    and prefix(item["reviews"], other["reviews"]))
+        elif name == "import-findings.json":
+            for key, item in old["findings"].items():
+                other = new["findings"].get(key)
+                valid = valid and other is not None and (
+                    item["first"] == other["first"] and prefix(item["decisions"], other["decisions"]))
+            # Current observations are deliberately replaceable; findings
+            # and disposition history are not.
+        if not valid:
+            raise TypedNodeError("Native record history diverges from durable base: " + name)
+
+
 def _native_preflight(root, prior, desired):
     """Allow only exact base or staged postimages; never adopt arbitrary files."""
     actual = _native_files(root)
@@ -419,8 +458,8 @@ def _publish_native(root, prior, desired):
     _verify_native(root, desired)
 
 
-def _payload(observed, controls, objects):
-    return _canonical({"schema": SCHEMA, "observed": observed,
+def _payload(observed, controls, objects, *, schema=SCHEMA):
+    return _canonical({"schema": schema, "observed": observed,
                        "controls": {n: asdict(ObjectRef.of(b)) for n, b in controls.items()},
                        "objects": [asdict(r) for r in sorted(objects, key=lambda r: r.sha256)]})
 
@@ -450,6 +489,7 @@ def _checkpoint_locked(w, root, *, expected, required_observed=None):
         loaded, previous_value, previous_controls, _, _ = _load_checkpoint(w.repo, verify_native=False)
         if loaded != before:
             raise TypedNodeError("Durable checkpoint changed before publication")
+    _native_history(previous_controls, controls)
     previous_native = _native_expected(previous_value, previous_controls)
     desired_native = _native_sources(controls)
     _native_preflight(root, previous_native, desired_native)
@@ -610,9 +650,10 @@ def checkpoint_projection(workspace, revision, scope):
         raise TypedNodeError("Durable checkpoint changed before consumption")
     # A native source can change without an index update; fail closed even
     # when the selected Context itself is unaffected.
-    loaded, value, controls, _, _ = _load_checkpoint(workspace.repo)
-    if loaded != data:
-        raise TypedNodeError("Durable checkpoint changed before consumption")
+    value = _json(data)
+    controls = {name: workspace.store.read(_ref(item)) for name, item in value["controls"].items()
+                if name in NATIVE}
+    _verify_native(_root_dir(workspace.repo), _native_expected(value, controls))
     expected = value["observed"]
     compiled, revisions, packages, authorities = workspace.observe(
         include_packages=True, include_authorities=True)

@@ -230,7 +230,12 @@ def recover_write(w, *, cancel=False):
         if required_observed is not None and observed != required_observed:
             raise TypedNodeError("Recovered checkout differs from reviewed durable outcome")
         objects = durable._closure(controls, w.store.read)
-        desired = durable._payload(observed, controls, objects)
+        # A v1 already-published checkpoint may have a cleanup marker from
+        # the old executable. Preserve exact recovery without implicit upgrade.
+        legacy_cleanup = value["schema"] == durable.LEGACY_SCHEMA and (
+            pending is None or ObjectRef.of(data) != base)
+        desired = durable._payload(observed, controls, objects,
+                                   schema=durable.LEGACY_SCHEMA if legacy_cleanup else durable.SCHEMA)
         if pending is None:
             # Only the post-publication cleanup residue may be removed. An
             # interruption before project marker creation never authorized a
@@ -240,7 +245,7 @@ def recover_write(w, *, cancel=False):
             _remove(w.control / durable.LOCAL_PENDING, local)
             return {"status": "recovered", "revision": asdict(ObjectRef.of(data))}
         if data == desired:
-            durable._verify_native(root, durable._native_sources(controls))
+            durable._verify_native(root, durable._native_expected(durable._json(desired), controls))
             result = {"status": "recovered", "revision": asdict(ObjectRef.of(data))}
         elif ObjectRef.of(data) == base:
             if required_observed is None:
