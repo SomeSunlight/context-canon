@@ -104,14 +104,14 @@ def register(w,origin,identity,path,title):
                        expected=ObjectRef(**rev) if rev else None)
 
 
-def assess(w,identity,disposition,rationale,evidence):
+def assess(w,identity,disposition,rationale,evidence,*,write_through=False):
     view=tracker.observe(w)
     row=next(r for r in view["tracks"] if r["spec"]["id"]==identity)
     assert row["status"]=="not-assessed"
     result=tracker.assess(w,identity,expected=ObjectRef(**view["ledger_revision"]),
              finding=row["finding"],disposition=disposition,actor="Disposable explicit audit fixture",
              rationale=rationale,evidence_path=evidence,
-             evidence_revision=ObjectRef.of((w.repo/evidence).read_bytes()))
+             evidence_revision=ObjectRef.of((w.repo/evidence).read_bytes()),write_through=write_through)
     observed=next(r for r in result["tracks"] if r["spec"]["id"]==identity)
     assert observed["status"]==disposition
     assert (observed["confirmed"] is not None)==(disposition in ("compliant","inapplicable"))
@@ -233,10 +233,13 @@ def prove(corpus,root):
     scope=SUPPLEMENT["id"]
     group_id="CCW-018-"+scope
     task_id="CCW018-LINUX-REVIEW"
+    # Explicit project-owned boundary after reviewed acceptance; subsequent
+    # operational writes must survive Git restore without a final manual save.
+    checkpoint(linux)
     continuation=task_brief.brief(workspaces,scope,group_id,inputs=["bin/aiw-open-webui.py",test_path],routes=routes)
     assert continuation["ready_for_preparation"],continuation["current_imports"]
     prepared=tasks.prepare(workspaces,scope,task_id,group_id,inputs=["bin/aiw-open-webui.py",test_path],
-                           expected=None,expected_brief=continuation["revision"],routes=routes,**options)
+                           expected=None,expected_brief=continuation["revision"],routes=routes,write_through=True,**options)
     # Existing real tests only exercise the progress helper and exception
     # termination. No Podman/systemd/browser/network operations are invoked.
     command=[sys.executable,str(linux.repo/test_path),
@@ -254,7 +257,7 @@ def prove(corpus,root):
         "Test source SHA-256: "+ObjectRef.of((linux.repo/test_path).read_bytes()).sha256+"\n"
         "Exit code: 0\n").encode()+result.stdout)
     approved=assess(linux,"AIWL-OPEN-WEBUI","compliant",
-        "Scoped to existing progress helper: actual pinned tests prove immediate message, heartbeat after two seconds and termination on success/error. No live service or full operation claim.",evidence)
+        "Scoped to existing progress helper: actual pinned tests prove immediate message, heartbeat after two seconds and termination on success/error. No live service or full operation claim.",evidence,write_through=True)
     # Independent artifact edits invalidate compliance, not the accepted rule.
     code_path=linux.repo/"bin/aiw-open-webui.py"
     exact=code_path.read_bytes()
@@ -269,14 +272,14 @@ def prove(corpus,root):
                              evidence_paths=[evidence],unresolved_questions=[],routes=routes)
     assert not draft["changed_files"]
     submitted=tasks.submit(workspaces,scope,task_id,draft,expected=ObjectRef(**prepared["ledger_revision"]),
-                           routes=routes,**options)
+                           routes=routes,write_through=True,**options)
     reviewed=tasks.review(workspaces,scope,task_id,expected=ObjectRef(**submitted["ledger_revision"]),
-                          disposition="accepted",criteria=["met","met"],routes=routes,**options)
+                          disposition="accepted",criteria=["met","met"],routes=routes,write_through=True,**options)
     review_id=reviewed["tasks"][0]["record"]["reviews"][-1]["id"]
     # Explicit closure does not mutate the source provider or other groups.
     closed=work_closure.close(workspaces,scope,group_id,expected=ObjectRef(**grouped[scope]["ledger_revision"]),
                               criteria=["met","met"],evidence=[],task={"id":task_id,"review":review_id},
-                              routes=routes,**options)
+                              routes=routes,write_through=True,**options)
     assert closed["issues"][0]["status"]=="closed"
     for name in ("llama-dispatcher","ai-workstation"):
         w=workspaces[name]
@@ -292,7 +295,7 @@ def prove(corpus,root):
     lesson=knowledge_records.apply(linux,{"op":"lesson-create","id":"CCW018-LESSON","owner":".",
         "title":"Independent operator progress evidence","lesson":"Existing progress implementation may be verified without new code; inspect the exact source and test results.",
         "basis":[{"kind":"task-review","id":task_id,"revision":review_id}],"proposed_rule":None},
-        expected=None,**options)
+        expected=None,write_through=True,**options)
     assert lesson["lessons"][0]["promotion"] is None
     print("#157 I5: actual Linux bounded group prepared, tested, reviewed, explicitly closed and learned; Windows and Dispatcher remain open",flush=True)
 
@@ -300,9 +303,10 @@ def prove(corpus,root):
     # survive independent Git restoration, with no candidate transport needed.
     recorded=work_status.record(workspaces,SUPPLEMENT["id"],
         expected_imports=ObjectRef(**findings.status(linux,reconcile(workspaces,routes=routes),SUPPLEMENT["id"])["ledger_revision"]),
-        expected_artifacts=ObjectRef(**approved["ledger_revision"]),routes=routes)
+        expected_artifacts=ObjectRef(**approved["ledger_revision"]),routes=routes,write_through=True)
     assert recorded["artifacts"]["tracks"][0]["status"]=="compliant"
-    checkpoint(linux)
+    # No final manual checkpoint: each operation already persisted its own
+    # exact owner-local records. Only the fixture owns the Git commit.
     git(linux.repo,"-c","core.autocrlf=false","add","-f",DIRECTORY)
     revision=commit(linux.repo,"Disposable verified artifact and accepted Context checkpoint")
     clone=root/"restored-linux"
