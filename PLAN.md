@@ -17,6 +17,8 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 
 ## Active I6 block — integration and hardening (#144 / #135)
 
+**I6.4 qualified** at `130f72a4445a10fcd86df58a374c62b7009862c7`: [tests 48763918439](https://github.com/SomeSunlight/context-canon/actions/runs/48763918439), [immutable corpus 48763918303](https://github.com/SomeSunlight/context-canon/actions/runs/48763918303), [GUI 48763918305](https://github.com/SomeSunlight/context-canon/actions/runs/48763918305) all green. Real four-root offline #157 extension passed. I6.5 active.
+
 I6.4 exact-head CI at `db3204c1e9015287f477f9482f58f55b043541a0`: focused Linux/Windows suites (93 tests each) and full Linux (643 tests, 19 skipped) failed one new assertion: owner-local import records intentionally omit personal processing scope labels. Compare exact candidate binding/authority to live routed report and verify label absence instead. The durable mutation invalidation regression passed; real offline extension has not yet run past the focused gate. No production or frozen corpus change. Fresh exact-head qualification required.
 
 I6.4 real #157 regression candidate: independently checkpoint/clone/restore all four configured disposable processing roots (Linux retains its no-final-manual-checkpoint proof), remove original workspace paths, compare full exact reconciliation, run explicit selected consumer cycles twice without candidate writes, fresh shared-config CLI handoff parity, independent dependent-file invalidation without changing accepted Context or closed Issue lifecycle, unavailable candidate read-only check and immutable original corpus verification. Local invalidation reader repeats exact endpoint observation. Combined I6.4 exact-head CI required.
@@ -56,7 +58,7 @@ I5 closure checkpoint `38986323b13efc65ec405e266c15756caf796620` passed all thre
 - [x] I6.1: explicit offline consumption from exact durable checkout without a persistent runtime or personal manifest; share existing renderer/CLI semantics, refuse absent/corrupt/stale checkpoints and unauthorized Node selectors, verify clone/branch/byte parity. No automatic restore over a working runtime.
 - [x] I6.2: production durable record lifecycle, recovery and Git visibility, including direct edits and explicit mutation boundaries; no hidden loss of operational records or implicit private retention.
 - [x] I6.3: optional read-only static Markdown/resource export, small harness bootstrap and unmanaged adapter ownership (#129); exact default preview parity and legacy oracle preserved.
-- [ ] I6.4: reconciliation/invalidation at relevant mutations and fresh handoff, explicit processing configuration and read-only check; actual #157/#158 repeated offline.
+- [x] I6.4: reconciliation/invalidation at relevant mutations and fresh handoff, explicit processing configuration and read-only check; actual #157/#158 repeated offline.
 - [ ] I6.5: full fresh onboarding and Git-restorable unfinished/two-stage closure (#117), exact EOL/history/rebuild and rollback (#112/#133/#106), discovery authority (#123).
 - [ ] I6.6: physical exposure/real IDE and authenticated provider/harness qualification, privacy and security, self-hosted governing scope (#131); prepare coherent RC and remaining owner gates, no automatic cutover.
 
