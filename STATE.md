@@ -2,6 +2,8 @@
 
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 
+**I6.2d/e qualified** at `79d3a23487691c60141688091749a343d39a2c1b`: [tests 48751113990](https://github.com/SomeSunlight/context-canon/actions/runs/48751113990), [immutable corpus 48751113883](https://github.com/SomeSunlight/context-canon/actions/runs/48751113883), [GUI 48751113870](https://github.com/SomeSunlight/context-canon/actions/runs/48751113870) all green. I6.2f active: readable Git-native operational records, exact sealed evidence and single validated authority boundary.
+
 I6.2e candidate: external reconciliation uses only the exact reviewed virtual before-view against the durable base, with distinct journal operation and exact outcome fingerprint. Cancellation preserves the external rename and marks checkpoint publication unresolved; explicit recovery after restoring the original locator or resuming the same review completes it. New interruption, unknown-byte, stale-closure, both cancellation-resolution paths and restore tests. I6.2d and e exact-head CI required.
 
 I6.2d Linux focused CI 48749900153 failed only the external observation CLI regression (84 tests, one failure); the explicit I6.2b refusal in work_records.apply still blocked the newly authorized operation. Remove that obsolete restriction while retaining exact evidence/provider normalization and no external writes. Exercise both durable external linking and observation, wrong-evidence refusal and restore, and surface CLI stderr on failure. Fresh exact-head qualification required.
