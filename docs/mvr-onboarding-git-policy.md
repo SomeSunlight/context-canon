@@ -50,6 +50,42 @@ private data, or change previously accepted package manifests. If the old
 working tree contains ignored state absent from a clone, use an independently
 verified copy or backup; changing ignore rules cannot recover that state.
 
-The staged rollout of Steps 13/14 (provisional and full closure) is separate.
-Closure is not reset: do not use onboarding reset to delete a successfully
-published run whose canonical Context must remain.
+## Closing a published run
+
+From the project checkout, select the exact frozen snapshot. Use the same
+`--workspace` for custom in-repository workspaces. Older proposals that
+reuse catalog packages may need `--catalog-package PATH` pointing to a
+retained copy of that exact version. A different provider version cannot
+satisfy its binding. Existing human PLAN files need no upgrade.
+
+```sh
+contextcanon onboard close SNAPSHOT --step 13
+contextcanon onboard close SNAPSHOT --step 13 --apply --expected REVISION_13
+contextcanon onboard close SNAPSHOT --step 14
+contextcanon onboard close SNAPSHOT --step 14 --apply --expected REVISION_14
+contextcanon check --all .
+```
+
+STEP 13 compares the retained proposals with the frozen Evidence and completed
+placement review. It reconstructs the selected handoff inputs and archive
+and checks every returned result against the exact validated proposal.
+It preserves both proposal byte streams in the run before retiring the copies.
+Changed inputs, unique unimported results and additional files require attention.
+Missing historical Evidence requires an exact original or backup.
+
+STEP 14 shows the exact files to retire, current Node identities, accepted
+outstanding findings, evidence references and Git status. Review local changes
+and commit any history you want to keep. Apply first writes the receipt under
+`.context/closed/`, then moves the two reviewed directories into its holding
+area. It recompiles and checks the published Nodes while both original paths
+are absent. User-maintained canonical sources can have evolved since publication.
+The current package digests must agree before and after detachment.
+A failed independence check restores both complete preimages. Once verified,
+the command removes only the reviewed bytes. Resume interruption with the
+same command and revision. A completed receipt is independently readable.
+
+The inventory baseline and scope routing remain useful for subsequent inventory
+work and neighboring runs. The selected inventory acceptance and matching
+completed migration receipt can retire. Shared immutable packages remain.
+STEP 14 is the end of run-local reset history. A user commit made before closure
+can restore that earlier state. Neither closure step changes Git history.

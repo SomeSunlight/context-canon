@@ -31,6 +31,7 @@ SHARED_RULES = (
 ATTR_RULES = (
     "**/.context/onboarding/**",
     "**/.context/onboarding-migrations/**",
+    "**/.context/closed/**",
     "**/.context/versions/**",
     "**/.context/sources/**",
     "**/CONTEXT.md",

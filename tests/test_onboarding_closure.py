@@ -1,12 +1,16 @@
 import contextlib
 import io
 import json
+import subprocess
+import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 from contextcanon.cli import main
 from contextcanon.onboarding_closure import provisional_close
 from contextcanon.onboarding_handoff import build_semantic_handoff
+from contextcanon.onboarding_full_closure import full_close
 from contextcanon.parser import ContextCanonError
 from tests import test_onboarding_placement_publish as publication
 
@@ -78,3 +82,58 @@ class OnboardingClosureTests(unittest.TestCase):
             provisional_close(snapshot, catalog=[catalog])
         self.assertFalse((snapshot / "closure-13.json").exists())
         self.assertEqual(original, task.result_path.read_bytes())
+
+    def test_full_closure_git_clone_and_interrupted_retirement(self):
+        from contextcanon import onboarding_full_closure as closure
+        from contextcanon.compiler import Compiler
+        from contextcanon.outputs import check_outputs
+        repo, snapshot, work, catalog, _ = self.completed()
+        preview = provisional_close(snapshot, catalog=[catalog])
+        provisional_close(snapshot, catalog=[catalog], expected=preview["revision"], apply=True)
+        subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+        subprocess.run(["git", "-C", str(repo), "commit", "-qm", "provisional state"], check=True)
+        with tempfile.TemporaryDirectory() as temp:
+            clone = Path(temp) / "offline checkout"
+            subprocess.run(["git", "clone", "--quiet", "--no-local", str(repo), str(clone)], check=True)
+            snapshot = clone / snapshot.relative_to(repo)
+            work = clone / work.root.relative_to(repo)
+            catalog = clone / catalog.relative_to(repo)
+            sibling = snapshot.parent / "other-run" / "notes"
+            sibling.parent.mkdir()
+            sibling.write_bytes(b"independent")
+            notes = work / "private-notes"
+            notes.write_bytes(b"keep")
+            with self.assertRaisesRegex(ContextCanonError, "Unrecognized"):
+                full_close(snapshot, catalog=[catalog])
+            self.assertTrue(notes.is_file())
+            notes.unlink()
+            review = full_close(snapshot, catalog=[catalog])
+            self.assertTrue(review["plan"]["followups"])
+            self.assertTrue(all(row["evidence"] for row in review["plan"]["followups"]))
+            receipt = clone / review["receipt"]
+            self.assertFalse(receipt.exists())
+            apply = dict(catalog=[catalog], apply=True, expected=review["revision"])
+            original = Path.rename
+            def interrupt(path, destination):
+                if path == snapshot:
+                    raise OSError("interrupted after workspace detachment")
+                return original(path, destination)
+            with patch.object(Path, "rename", interrupt), self.assertRaisesRegex(OSError, "workspace detachment"):
+                full_close(snapshot, **apply)
+            self.assertEqual(full_close(snapshot)["phase"], "reserved")
+            remove = closure._remove
+            def stop_deletion(path, data):
+                remove(path, data)
+                raise OSError("interrupted after verified retirement")
+            with patch.object(closure, "_remove", stop_deletion), self.assertRaisesRegex(OSError, "verified retirement"):
+                full_close(snapshot, **apply)
+            self.assertEqual(full_close(snapshot)["phase"], "retiring")
+            self.assertEqual(full_close(snapshot, **apply)["phase"], "complete")
+            self.assertFalse(snapshot.exists())
+            self.assertFalse(work.exists())
+            self.assertEqual(sibling.read_bytes(), b"independent")
+            self.assertEqual(full_close(snapshot)["plan"]["followups"], review["plan"]["followups"])
+            for row in review["plan"]["nodes"].values():
+                node = Compiler(clone).compile(clone / row["path"])
+                self.assertEqual(row["package_digest"], node.package_digest)
+                self.assertEqual(check_outputs(node), [])

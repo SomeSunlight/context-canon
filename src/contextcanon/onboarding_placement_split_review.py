@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import os
 import re
 import shutil
-import tempfile
 from pathlib import Path
 from typing import Iterable, Mapping
 
@@ -21,6 +19,7 @@ from .onboarding_placement_review import (
     _initial_sources,
     _load_monolithic_placement_review,
     _node_entry_link,
+    _parse_review_text,
     _normalize_review,
     _render_payload,
     _review_source_edit_candidates,
@@ -777,37 +776,26 @@ def _parse_split(
     synthetic = "\n\n".join(
         [*finding_texts, *edit_texts, index_text.rstrip()]
     ) + "\n"
-    fd, temporary_name = tempfile.mkstemp(
-        prefix=".contextcanon-placement-split-",
-        suffix=".md",
-        dir=index_path.parent,
-    )
-    temporary = Path(temporary_name)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(synthetic)
-        try:
-            return _load_monolithic_placement_review(temporary, proposal, snapshot_root)
-        except ContextCanonError as exc:
-            prefix = "Invalid onboarding placement review: "
-            detail = str(exc)
-            if detail.startswith(prefix):
-                detail = detail[len(prefix):]
-            match = re.match(r"item (?P<id>[^ :]+)(?:: | )(?P<detail>.*)$", detail)
-            if match is not None:
-                item = next((value for value in proposal.items if value.id == match.group("id")), None)
-                if item is not None:
-                    finding_path = placement_finding_path(index_path, item)
-                    try:
-                        display_path = finding_path.relative_to(index_path.parent).as_posix()
-                    except ValueError:
-                        display_path = str(finding_path)
-                    raise _error(
-                        f"{item.id} in {display_path}: {match.group('detail')}"
-                    ) from exc
-            raise
-    finally:
-        temporary.unlink(missing_ok=True)
+        return _parse_review_text(synthetic, proposal, snapshot_root)
+    except ContextCanonError as exc:
+        prefix = "Invalid onboarding placement review: "
+        detail = str(exc)
+        if detail.startswith(prefix):
+            detail = detail[len(prefix):]
+        match = re.match(r"item (?P<id>[^ :]+)(?:: | )(?P<detail>.*)$", detail)
+        if match is not None:
+            item = next((value for value in proposal.items if value.id == match.group("id")), None)
+            if item is not None:
+                finding_path = placement_finding_path(index_path, item)
+                try:
+                    display_path = finding_path.relative_to(index_path.parent).as_posix()
+                except ValueError:
+                    display_path = str(finding_path)
+                raise _error(
+                    f"{item.id} in {display_path}: {match.group('detail')}"
+                ) from exc
+        raise
 
 
 def load_split_placement_review(

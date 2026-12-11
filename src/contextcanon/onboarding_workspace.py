@@ -301,6 +301,10 @@ Your existing project knowledge starts as a pile of books. ContextCanon first in
 
 In short: **inventory → shelves → optional reusable Context → LLM sorting proposal → human review → preview → publish**. The model proposes; you and deterministic ContextCanon gates decide what becomes project truth.
 
+## After publication
+
+Review STEP 13 to retire reproducible task copies. STEP 14 retires the reviewed run after an independent maintenance check. Start with `contextcanon onboard close SNAPSHOT --step 13`; each step shows a revision for explicit apply.
+
 ## Need to go back?
 
 You do not need a Git rollback or a fresh clone. From the selected onboarding project/subtree root, reset the onboarding from any numbered step and then continue from that step:

@@ -967,7 +967,7 @@ def main(argv: list[str] | None = None) -> int:
 
     close = onboard_sub.add_parser("close", help="preview reviewed closure of a published onboarding run")
     close.add_argument("snapshot", help="selected frozen Evidence snapshot")
-    close.add_argument("--step", type=int, choices=(13,), required=True)
+    close.add_argument("--step", type=int, choices=(13, 14), required=True)
     _add_workspace(close)
     close.add_argument("--catalog-package", action="append", default=[], help="retained exact legacy catalog package")
     close.add_argument("--apply", action="store_true")
@@ -1499,7 +1499,9 @@ def main(argv: list[str] | None = None) -> int:
             if args.onboard_command == "close":
                 import json
                 from .onboarding_closure import provisional_close
-                result = provisional_close(snapshot, workspace=_workspace_path(args.workspace),
+                from .onboarding_full_closure import full_close
+                close_run = provisional_close if args.step == 13 else full_close
+                result = close_run(snapshot, workspace=_workspace_path(args.workspace),
                                            catalog=tuple(Path(p) for p in args.catalog_package),
                                            apply=args.apply, expected=args.expected)
                 print(json.dumps(result, ensure_ascii=False, indent=2))

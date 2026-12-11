@@ -82,7 +82,10 @@ def _publication(snapshot, evidence, workspace, catalog):
         "proposal_digest": proposal.proposal_digest, "structure_digest": proposal.structure_digest,
         "review_digest": review.review_digest, "followups": [row.to_dict() for row in _followups(review)],
     }
-    if (not review.is_complete or not acceptance.get("nodes")
+    nodes = acceptance.get("nodes")
+    if (not isinstance(nodes, dict) or set(nodes) != {node.key for node in proposal.structure.nodes}
+            or any(not isinstance(nodes[node.key], dict) or nodes[node.key].get("path") != node.path
+                   for node in proposal.structure.nodes) or not review.is_complete
             or any(acceptance.get(k) != v for k, v in expected.items())):
         raise ContextCanonError("Publication does not match the completed review and validated results")
     retained = {p.name: handoff._sha256(_bytes(p)) for p in (
@@ -147,6 +150,10 @@ def _tasks(repository, project, evidence, workspace, prior):
                     raise ContextCanonError(f"Unreviewed handoff appeared: {root}")
                 continue
             selection = _selection(root, spec) if prior is None else prior[key]
+            if (not isinstance(selection, dict) or set(selection) != {"evidence", "zip", "result"}
+                    or not isinstance(selection["evidence"], list)
+                    or type(selection["zip"]) is not bool or type(selection["result"]) is not bool):
+                raise ContextCanonError("Invalid handoff selection in closure receipt")
             wanted = _task_files(root, spec, evidence, workspace, selection)
             if present - wanted.keys() or (prior is None and present != wanted.keys()):
                 raise ContextCanonError(f"Unexpected or missing files in reviewed handoff: {root}")
