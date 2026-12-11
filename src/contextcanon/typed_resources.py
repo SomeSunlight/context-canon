@@ -272,8 +272,7 @@ def _finish(w, receipt, marker, raw, *, cancel=False):
         if _fingerprint(w, compiled, revisions) != review["observed" if cancel else "preview"]:
             raise TypedNodeError("Resource move final compilation differs; operation remains pending")
     outcome = "cancelled" if cancel else "moved"
-    evidence = _canonical({"schema": "contextcanon/resource-move-outcome/v1",
-                           "review": asdict(ref), "mode": marker["mode"], "status": outcome})
+    evidence = _outcome_bytes(ref, marker["mode"], outcome)
     record = w.store.put(evidence)
     path = w.control / ("resource-move-" + record.sha256 + ".json")
     existing = _read(path)
@@ -286,24 +285,33 @@ def _finish(w, receipt, marker, raw, *, cancel=False):
             "identities": review["identities"], "inbound_markdown_links": review["inbound_markdown_links"]}
 
 
+def _outcome_bytes(ref, mode, status):
+    return _canonical({"schema": "contextcanon/resource-move-outcome/v1",
+                       "review": asdict(ref), "mode": mode, "status": status})
+
+
+def _start_locked(w, review_ref, *, reconcile, cancel=False):
+    """Start the exact reviewed transition under the caller's locks."""
+    receipt = w._receipt()
+    accepted_state(w, receipt)
+    review = _load_review(w, review_ref)
+    if review["schema"] == HISTORICAL_SCHEMA and not reconcile:
+        raise TypedNodeError("Select explicit reconciliation for a historical Resource review")
+    _, _, content, left, right, _, _ = _review_inputs(w, receipt, review, pending=False)
+    if (left, right) != ((None, content) if reconcile else (content, None)):
+        raise TypedNodeError("Resource move precondition differs; select explicit move or reconciliation")
+    marker = {"schema": PENDING, "review": asdict(review_ref),
+              "mode": "reconcile" if reconcile else "move"}
+    raw = _canonical(marker)
+    _write(w.control / RESOURCE_PENDING, None, raw)
+    return _finish(w, receipt, marker, raw, cancel=cancel)
+
+
 def apply_move(w, review_ref, *, reconcile=False, write_through=False):
     """Apply exact reviewed move or explicitly reconcile a prior external rename."""
-    if write_through and reconcile:
-        raise TypedNodeError("Durable external rename reconciliation is not yet qualified; no non-durable fallback")
-    with w._locked(write_through=write_through, transition=('resource-move', review_ref)):
-        receipt = w._receipt()
-        accepted_state(w, receipt)
-        review = _load_review(w, review_ref)
-        if review["schema"] == HISTORICAL_SCHEMA and not reconcile:
-            raise TypedNodeError("Select explicit reconciliation for a historical Resource review")
-        _, _, content, left, right, _, _ = _review_inputs(w, receipt, review, pending=False)
-        if (left, right) != ((None, content) if reconcile else (content, None)):
-            raise TypedNodeError("Resource move precondition differs; select explicit move or reconciliation")
-        marker = {"schema": PENDING, "review": asdict(review_ref),
-                  "mode": "reconcile" if reconcile else "move"}
-        raw = _canonical(marker)
-        _write(w.control / RESOURCE_PENDING, None, raw)
-        return _finish(w, receipt, marker, raw)
+    operation = "resource-reconcile" if reconcile else "resource-move"
+    with w._locked(write_through=write_through, transition=(operation, review_ref)):
+        return _start_locked(w, review_ref, reconcile=reconcile)
 
 
 def recover_move(w, *, cancel=False):

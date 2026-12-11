@@ -196,12 +196,14 @@ def retain_review(workspace, kind, ref):
         _write(path, None, content)
 
 
-def _controls(workspace):
+def _controls(workspace, *, allow_resource_pending=False):
     result = {}
     for p in sorted(workspace.control.iterdir()):
         if p.name in (LOCK, LOCAL_PENDING):
             continue
         if p.name == RESOURCE_PENDING:
+            if allow_resource_pending:
+                continue
             raise TypedNodeError("Recover pending Resource move before durable checkpoint")
         kind = _record_kind(p.name)
         content = _read(p)
@@ -305,10 +307,10 @@ def _put_object(root, ref, content):
         raise TypedNodeError("Durable object collision")
 
 
-def _observe_locked(w):
+def _observe_locked(w, *, file_overrides=None):
     receipt = w._receipt()
     authorities, revisions, registry = w._active_inputs(receipt)
-    compiled = w._compile(authorities, registry)
+    compiled = w._compile(authorities, registry, file_overrides=file_overrides)
     # Baseline packages and original legacy source must remain recoverable,
     # even if not consulted during ordinary build.
     # Validate project-owned operational records against this conversion too.
@@ -371,9 +373,11 @@ def checkpoint(w, *, expected=None):
         return _checkpoint_locked(w, root, expected=expected)
 
 
-def _checkpoint_locked(w, root, *, expected):
+def _checkpoint_locked(w, root, *, expected, required_observed=None):
     """Caller holds both locks; publish objects first and exact index last."""
     observed = _observe_locked(w)
+    if required_observed is not None and observed != required_observed:
+        raise TypedNodeError("Checkout differs from the reviewed durable outcome")
     controls = _controls(w)
     objects = _closure(controls, w.store.read)
     if _observe_locked(w) != observed or _controls(w) != controls:

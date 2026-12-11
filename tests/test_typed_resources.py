@@ -248,6 +248,91 @@ class TypedResourceMoveTests(unittest.TestCase):
         self.assertEqual("moved", DomainCommands(restored, project_owned=True).apply_resource_move(ref)["status"])
         self.assert_moved()
 
+    def test_durable_external_rename_recovery_and_cancel(self):
+        from contextcanon.durable_workspace import checkpoint, restore_checkpoint, DIRECTORY, INDEX
+        from contextcanon.durable_transaction import recover_write
+        w = self.open()
+        checkpoint(w)
+        index = self.repo / DIRECTORY / INDEX
+        before = index.read_bytes()
+        self.old.rename(self.new)
+        reviewed = self.api.review_resource_move("docs/guide.md", "docs/renamed.md",
+                                                 expected=ObjectRef.of(self.content), historical=True)
+        ref = ObjectRef(**reviewed["review"])
+        api = DomainCommands(w, project_owned=True)
+        real_write = typed_resources._write
+
+        def fail_second(path, expected, content):
+            if path == self.repo / "reader" / NODE_FILE:
+                raise OSError("injected external reconciliation interruption")
+            return real_write(path, expected, content)
+
+        # An unrelated valid Resource edit cannot be smuggled into the checkpoint.
+        details = self.repo / "docs/details.md"
+        raw = details.read_bytes()
+        details.write_bytes(b"# Changed unrelated closure\n")
+        with self.assertRaises(TypedNodeError):
+            api.apply_resource_move(ref, reconcile=True)
+        self.assertEqual(before, index.read_bytes())
+        self.assertFalse((self.control / RESOURCE_PENDING).exists())
+        details.write_bytes(raw)
+        with patch("contextcanon.typed_resources._write", side_effect=fail_second):
+            with self.assertRaisesRegex(TypedNodeError, "Project write interrupted"):
+                api.apply_resource_move(ref, reconcile=True)
+        changed = self.repo / NODE_FILE
+        postimage = changed.read_bytes()
+        changed.write_bytes(b"unknown edit")
+        for cancel in (True, False):
+            with self.assertRaisesRegex(TypedNodeError, "unknown consumer"):
+                recover_write(w, cancel=cancel)
+        self.assertEqual(b"unknown edit", changed.read_bytes())
+        changed.write_bytes(postimage)
+        result = recover_write(w, cancel=True)
+        self.assertEqual("cancelled-awaiting-resolution", result["status"])
+        self.assertFalse(result["checkpoint_published"])
+        self.assertEqual(before, index.read_bytes())
+        self.assertFalse(self.old.exists())
+        self.assertEqual(self.content, self.new.read_bytes())
+        self.assertEqual(self.raw, {p: (self.repo / p / NODE_FILE).read_bytes() for p in self.paths})
+        with self.assertRaisesRegex(TypedNodeError, "pending"):
+            restore_checkpoint(self.repo, self.base / "blocked-external")
+        self.assertEqual("cancelled-awaiting-resolution", recover_write(w, cancel=True)["status"])
+        # Resume the exact review without requiring an unsolicited reverse rename.
+        self.assertEqual("recovered", recover_write(w)["status"])
+        self.assert_moved()
+        fresh = restore_checkpoint(self.repo, self.base / "external-restored")
+        restored = TypedWorkspace(self.repo, Path(fresh["control"]), LocalObjectStore(Path(fresh["store"])),
+                                  node_paths=self.paths)
+        self.assertEqual({p: artifact_files(c) for p, c in w.build().items()},
+                         {p: artifact_files(c) for p, c in restored.build().items()})
+
+    def test_durable_external_cancel_then_restore_original_locator(self):
+        from contextcanon.durable_workspace import checkpoint, restore_checkpoint
+        from contextcanon.durable_transaction import recover_write
+        w = self.open()
+        checkpoint(w)
+        ref = ObjectRef(**self.review()["review"])
+        self.old.rename(self.new)
+        api = DomainCommands(w, project_owned=True)
+        real_write = typed_resources._write
+
+        def fail_second(path, expected, content):
+            if path == self.repo / "reader" / NODE_FILE:
+                raise OSError("injected external reconciliation interruption")
+            return real_write(path, expected, content)
+
+        with patch("contextcanon.typed_resources._write", side_effect=fail_second):
+            with self.assertRaisesRegex(TypedNodeError, "Project write interrupted"):
+                api.apply_resource_move(ref, reconcile=True)
+        self.assertEqual("cancelled-awaiting-resolution", recover_write(w, cancel=True)["status"])
+        self.new.rename(self.old)
+        self.assertEqual("recovered", recover_write(w)["status"])
+        fresh = restore_checkpoint(self.repo, self.base / "external-cancel-restored")
+        restored = TypedWorkspace(self.repo, Path(fresh["control"]), LocalObjectStore(Path(fresh["store"])),
+                                  node_paths=self.paths)
+        self.assertEqual({p: artifact_files(c) for p, c in self.baseline.items()},
+                         {p: artifact_files(c) for p, c in restored.build().items()})
+
     def test_durable_multi_owner_move_resume_and_cancel(self):
         from contextcanon.durable_workspace import checkpoint, restore_checkpoint
         from contextcanon.durable_transaction import recover_write

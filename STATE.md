@@ -2,6 +2,8 @@
 
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 
+I6.2e candidate: external reconciliation uses only the exact reviewed virtual before-view against the durable base, with distinct journal operation and exact outcome fingerprint. Cancellation preserves the external rename and marks checkpoint publication unresolved; explicit recovery after restoring the original locator or resuming the same review completes it. New interruption, unknown-byte, stale-closure, both cancellation-resolution paths and restore tests. I6.2d and e exact-head CI required.
+
 I6.2d Linux focused CI 48749900153 failed only the external observation CLI regression (84 tests, one failure); the explicit I6.2b refusal in work_records.apply still blocked the newly authorized operation. Remove that obsolete restriction while retaining exact evidence/provider normalization and no external writes. Exercise both durable external linking and observation, wrong-evidence refusal and restore, and surface CLI stderr on failure. Fresh exact-head qualification required.
 
 I6.2d implementation candidate: explicit write-through review roots reuse the typed evidence closure; unaccepted review retention never accepts a pin or moves a Resource. Historical rename remains separately gated. External Issue observation `--record --project-owned --write-through` retains the exact response, not provider authority. Added isolated restore/apply, scratch exclusion, idempotence and provider observation regressions. Exact-head qualification pending.

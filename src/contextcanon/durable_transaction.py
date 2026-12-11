@@ -26,7 +26,7 @@ def _marker(base, transition=None):
              "transaction": uuid4().hex, "base": asdict(base)}
     if transition is not None:
         operation, review = transition
-        if operation not in ("acceptance", "resource-move") or not isinstance(review, ObjectRef):
+        if operation not in ("acceptance", "resource-move", "resource-reconcile") or not isinstance(review, ObjectRef):
             raise TypedNodeError("Invalid reviewed durable transition")
         value["transition"] = {"operation": operation, "review": asdict(review)}
     return _canonical(value)
@@ -39,6 +39,74 @@ def _clear(root, w, marker):
     _remove(w.control / durable.LOCAL_PENDING, marker)
 
 
+def _reconcile_before(w, ref, expected):
+    """The only stale-check exception: reconstruct the exact pre-rename view."""
+    from . import typed_resources as resources
+    receipt = w._receipt()
+    review = resources._load_review(w, ref)
+    old, new, content, left, right, _, _ = resources._review_inputs(
+        w, receipt, review, pending=False)
+    if (left, right) != (None, content):
+        raise TypedNodeError("External reconciliation requires the exact already-moved Resource")
+    observed = durable._observe_locked(w, file_overrides={old: content, new: None})
+    if observed != expected or review["observed"] != expected:
+        raise TypedNodeError("External rename reviewed before-view differs from durable base")
+    return observed, durable._controls(w)
+
+
+def _reconcile_recovery(w, ref, value, base_controls, *, cancel):
+    """Validate the exact journaled rename, including cancellation residue."""
+    from . import typed_resources as resources
+    from .typed_workspace import RESOURCE_PENDING
+    receipt = w._receipt()
+    review = resources._load_review(w, ref)
+    if review["observed"] != value["observed"]:
+        raise TypedNodeError("External rename review differs from durable base")
+    old, new, content, left, right, staged, _ = resources._review_inputs(
+        w, receipt, review, pending=True)
+    controls = durable._controls(w, allow_resource_pending=True)
+    allowed = dict(base_controls)
+    records = {}
+    for status in ("moved", "cancelled"):
+        raw = resources._outcome_bytes(ref, "reconcile", status)
+        name = "resource-move-" + ObjectRef.of(raw).sha256 + ".json"
+        records[status] = name
+        allowed[name] = raw
+    if (any(controls.get(k) != v for k, v in base_controls.items())
+            or any(allowed.get(k) != v for k, v in controls.items())):
+        raise TypedNodeError("External rename recovery has unrelated control changes")
+    marker = _read(w.control / RESOURCE_PENDING)
+    outcome = None
+    if marker is not None:
+        if marker != _canonical({"schema": resources.PENDING, "review": asdict(ref),
+                                 "mode": "reconcile"}):
+            raise TypedNodeError("Pending external rename differs from durable transition")
+        outcome = resources._recover_locked(w, cancel=cancel)
+    elif all(current == before for _, current, before, _ in staged):
+        if (left, right) == (content, None):
+            # The original locator has been restored by the operator. No
+            # filesystem action here; publish any exact cancellation record.
+            if records["moved"] in controls and records["moved"] not in base_controls:
+                raise TypedNodeError("Completed external rename cannot be cancelled")
+            return None, review["observed"], False
+        if (left, right) != (None, content):
+            raise TypedNodeError("External rename recovery has unknown physical state")
+        if records["cancelled"] in controls and cancel:
+            return None, None, True
+        outcome = resources._start_locked(w, ref, reconcile=True, cancel=cancel)
+    elif (left, right) == (None, content) and all(current == after for _, current, _, after in staged):
+        if cancel or records["moved"] not in controls:
+            raise TypedNodeError("No pending external rename to cancel or unrecorded postimage")
+        return None, review["preview"], False
+    else:
+        raise TypedNodeError("External rename recovery has an unjournaled partial authority state")
+    if outcome["status"] == "cancelled":
+        # The rename was external to the transaction. Cancellation must not
+        # move that file back. No valid live build exists until resolution.
+        return outcome, None, True
+    return outcome, review["preview"], False
+
+
 @contextmanager
 def durable_mutation(w, *, transition=None):
     """Caller holds the workspace lock; no return until checkpoint is durable."""
@@ -46,7 +114,9 @@ def durable_mutation(w, *, transition=None):
         durable._pending_guard(w.repo, w.control)
         data, value, controls, _, _ = durable._load_checkpoint(w.repo)
         base = ObjectRef.of(data)
-        before = _state(w)
+        reconcile = transition is not None and transition[0] == "resource-reconcile"
+        before = (_reconcile_before(w, transition[1], value["observed"])
+                  if reconcile else _state(w))
         if before[1] != controls:
             raise TypedNodeError("Runtime differs from current durable control records; restore or explicitly checkpoint first")
         if before[0] != value["observed"]:
@@ -61,12 +131,19 @@ def durable_mutation(w, *, transition=None):
             raise
         try:
             yield
-            durable._checkpoint_locked(w, root, expected=base)
+            if reconcile:
+                from .typed_resources import _load_review
+                durable._checkpoint_locked(w, root, expected=base,
+                                           required_observed=_load_review(w, transition[1])["preview"])
+            else:
+                durable._checkpoint_locked(w, root, expected=base)
         except Exception as exc:
             # A validation rejection without any mutation need not strand the
             # transaction. If inspection itself fails, retain both markers.
             try:
-                unchanged = _state(w) == before and _read(root / durable.INDEX) == data
+                current = (_reconcile_before(w, transition[1], value["observed"])
+                           if reconcile else _state(w))
+                unchanged = current == before and _read(root / durable.INDEX) == data
             except Exception:
                 unchanged = False
             if unchanged:
@@ -118,16 +195,28 @@ def recover_write(w, *, cancel=False):
         transition = marker.get("transition")
         if "transition" in marker:
             if (not isinstance(transition, dict) or set(transition) != {"operation", "review"}
-                    or transition["operation"] not in ("acceptance", "resource-move")):
+                    or transition["operation"] not in ("acceptance", "resource-move", "resource-reconcile")):
                 raise TypedNodeError("Invalid durable transition marker")
             durable._ref(transition["review"])
-        data, _, _, _, _ = durable._load_checkpoint(w.repo)
+        data, value, base_controls, _, _ = durable._load_checkpoint(w.repo)
         outcome = None
+        required_observed = None
+        reconcile = transition is not None and transition["operation"] == "resource-reconcile"
         if pending is not None and ObjectRef.of(data) == base:
-            outcome = _recover_transition(w, transition, cancel=cancel)
+            if reconcile:
+                outcome, required_observed, unresolved = _reconcile_recovery(
+                    w, durable._ref(transition["review"]), value, base_controls, cancel=cancel)
+                if unresolved:
+                    return {"status": "cancelled-awaiting-resolution", "checkpoint_published": False,
+                            "transition": outcome, "review": transition["review"],
+                            "next": "Restore the original Resource locator and recover, or resume this exact review."}
+            else:
+                outcome = _recover_transition(w, transition, cancel=cancel)
         elif cancel:
             raise TypedNodeError("Cancellation requires exact pending project and base checkpoint")
         observed, controls = _state(w)
+        if required_observed is not None and observed != required_observed:
+            raise TypedNodeError("Recovered checkout differs from reviewed durable outcome")
         objects = durable._closure(controls, w.store.read)
         desired = durable._payload(observed, controls, objects)
         if pending is None:
@@ -141,7 +230,11 @@ def recover_write(w, *, cancel=False):
         if data == desired:
             result = {"status": "recovered", "revision": asdict(ObjectRef.of(data))}
         elif ObjectRef.of(data) == base:
-            result = durable._checkpoint_locked(w, root, expected=base)
+            if required_observed is None:
+                result = durable._checkpoint_locked(w, root, expected=base)
+            else:
+                result = durable._checkpoint_locked(w, root, expected=base,
+                                                     required_observed=required_observed)
             result["status"] = "recovered"
         else:
             raise TypedNodeError("Project checkpoint changed since pending write; inspect explicitly")
