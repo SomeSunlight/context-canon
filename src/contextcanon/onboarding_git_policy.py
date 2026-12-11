@@ -128,6 +128,15 @@ def plan(project, workspace):
     from .onboarding import resolve_onboarding_scope
     scope = resolve_onboarding_scope(Path(project))
     repo, project = scope.repository_root, scope.project_root
+    # Verify lexical existing ancestors before resolving Windows short-path
+    # aliases (e.g. RUNNER~1). A new workspace may have missing ancestors.
+    workspace = Path(workspace).absolute()
+    for parent in reversed(workspace.parents):
+        if parent.exists() or parent.is_symlink():
+            _kind(parent, directory=True)
+    if workspace.exists() or workspace.is_symlink():
+        _kind(workspace, directory=True)
+    workspace = workspace.resolve()
     workspace_rel = _workspace_rel(repo, workspace)
     targets = {repo / ".gitignore", project / ".gitignore", repo / ".gitattributes"}
     before = {path: _read_policy(_normal(path)) for path in targets}
