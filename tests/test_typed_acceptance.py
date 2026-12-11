@@ -1,6 +1,7 @@
 """Real typed domain mutations and explicit acceptance recovery, no publication."""
 from dataclasses import replace
 from pathlib import Path
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -378,7 +379,13 @@ class TypedAcceptanceTests(unittest.TestCase):
         old=self.raw("reader")
         actual_write=typed_acceptance._write
         def fail(path, expected, content):
-            if path.name==STATE and expected is not None:
+            # An existing state file after cancellation does not mean this
+            # write is the final commit. Fail only the pending-to-committed
+            # transition, after the consumer postimage has been written.
+            if (path.name == STATE and expected is not None
+                    and json.loads(expected)["pending"] is not None
+                    and json.loads(content)["pending"] is None
+                    and json.loads(content)["head"] == json.loads(expected)["pending"]):
                 raise OSError("injected final acceptance failure")
             return actual_write(path,expected,content)
         for cancel in (True,False):

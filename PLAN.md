@@ -17,6 +17,8 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 
 ## Active I6 block — integration and hardening (#144 / #135)
 
+I6.2c qualification at `ef592c54dff8d07b825eae2ab402f8f2a9bcba17`: GUI 48743919303 green; full tests 48743919328 (632 tests, one error, 19 skipped) and corpus 48743919333 (both platforms) failed the same new acceptance recovery fixture. Cancellation leaves a valid existing state file, so the old injection predicate (`expected is not None`) targeted the next pending-state write instead of the final acceptance write. Correct the injector to identify the semantic pending-to-committed transition; retain both resume/cancel and unknown-byte refusal assertions. Production guards and frozen corpus unchanged. Fresh exact-head CI required.
+
 I6.1 exact code head `c7b942baa033c6ea2326913bfb5bb55932a7c836`: [tests 48626828575](https://github.com/SomeSunlight/context-canon/actions/runs/48626828575), [corpus 48626828556](https://github.com/SomeSunlight/context-canon/actions/runs/48626828556), [GUI 48626828531](https://github.com/SomeSunlight/context-canon/actions/runs/48626828531) all green. I6.2a qualified at `bb8111a`, all three workflows green (48636130863, 48636128141, 48636127933). I6.2b qualified at `b30a977` (48684335002, 48684335297, 48684335003 all green). I6.2c active: exact reviewed transition markers and domain recovery; independently durable prepared promotion and outcome.
 
 I5 closure checkpoint `38986323b13efc65ec405e266c15756caf796620` passed all three workflows (48614662124, 48614662173, 48614662137). Continue the already authorized track; no live migration, release, automatic merge, consumer changes or reusable Context publication. [I6 integration contract](plans/issue-144-integration.md).
