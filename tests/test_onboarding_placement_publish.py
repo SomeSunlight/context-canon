@@ -29,9 +29,9 @@ from tests.test_onboarding_placement import OnboardingPlacementTests
 
 
 class PlacementPublicationTests(unittest.TestCase):
-    def make_case(self):
+    def make_case(self, *, initialize=None):
         helper = OnboardingPlacementTests()
-        repo, prepared, workspace, readme, architecture, source_root, package = helper.make_case()
+        repo, prepared, workspace, readme, architecture, source_root, package = helper.make_case(initialize=initialize)
 
         structure_raw = json.loads(workspace.structure_proposal_path.read_text(encoding="utf-8"))
         structure_raw["knowledge_bodies"] = [

@@ -13,42 +13,20 @@ END = "# <<< ContextCanon candidate scratch (managed)"
 
 
 def ensure_candidate_gitignore(node_root: Path) -> Path:
-    """Keep local review scratch out of normal staging, also for existing Nodes."""
+    """Keep review scratch ignored without rewriting unrelated user bytes."""
+    from .onboarding_git_policy import replace_block, _read_policy, _normal
+    from .typed_workspace import _write
     path = find_repo_root(node_root.resolve()) / ".gitignore"
-    try:
-        before = path.read_text(encoding="utf-8") if path.exists() else ""
-    except UnicodeDecodeError as exc:
-        raise ContextCanonError(f"Project .gitignore is not valid UTF-8: {path}") from exc
-    block = "\n".join((START, *TRANSIENT_STORE_RULES, END))
-    start, end = before.find(START), before.find(END)
-    if (start >= 0) != (end >= 0) or (start >= 0 and end < start):
-        raise ContextCanonError(f"Incomplete ContextCanon candidate scratch ignore block: {path}")
-    if start >= 0:
-        after = before[:start] + block + before[end + len(END):]
-    else:
-        after = before.rstrip("\n") + ("\n\n" if before.strip() else "") + block + "\n"
-    if after != before:
-        path.write_text(after, encoding="utf-8")
+    before = _read_policy(_normal(path))
+    _write(path, before, replace_block(before or b"", START, END, TRANSIENT_STORE_RULES))
     return path
 
 
 def ensure_onboarding_store_gitignore(project: Path) -> Path:
-    """Repository-wide rules outlive a reset of any individual project scope."""
+    """Keep only reproducible handoff scratch ignored; active runs are durable."""
+    from .onboarding_git_policy import SHARED_START, SHARED_END, SHARED_RULES, replace_block
+    from .typed_workspace import _read, _write
     path = find_repo_root(project.resolve()) / ".gitignore"
-    start = "# >>> ContextCanon shared onboarding scratch (managed)"
-    end = "# <<< ContextCanon shared onboarding scratch (managed)"
-    before = path.read_text(encoding="utf-8") if path.exists() else ""
-    block = "\n".join((start, "/contextcanon-onboarding-*/", "/.context/handoffs/", "/.context/onboarding-migrations/", "/.context/onboarding/**",
-                       "!/.context/onboarding/", "!/.context/onboarding/inventory-state.json",
-                       "!/.context/onboarding/inventory-acceptance.json", "!/.context/onboarding/*/",
-                       "!/.context/onboarding/*/.scope.json",
-                       "!/.context/onboarding/*/.active.json",
-                       "!/.context/onboarding/*/inventory-state.json",
-                       "!/.context/onboarding/*/inventory-acceptance.json", end))
-    first, last = before.find(start), before.find(end)
-    if (first >= 0) != (last >= 0) or (first >= 0 and last < first):
-        raise ContextCanonError(f"Incomplete shared onboarding ignore block: {path}")
-    after = (before[:first] + block + before[last + len(end):]) if first >= 0 else before.rstrip("\n") + ("\n\n" if before.strip() else "") + block + "\n"
-    if after != before:
-        path.write_text(after, encoding="utf-8")
+    before = _read(path)
+    _write(path, before, replace_block(before or b"", SHARED_START, SHARED_END, SHARED_RULES))
     return path

@@ -1,0 +1,22 @@
+{
+  "name": "contextcanon-light",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "antd": "6.7.2",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
+  },
+  "devDependencies": {
+    "vite": "6.4.6",
+    "typescript": "5.8.3",
+    "@types/react": "19.1.6",
+    "@types/react-dom": "19.1.5"
+  }
+}

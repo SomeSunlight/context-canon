@@ -1,0 +1,562 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Modal, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
+import type { TreeDataNode } from "antd";
+import { query, request, downloadDocument, editRule, editExplanation } from "./api";
+import { SafeMarkdown } from "./markdown";
+import { TopicEditor } from "./topic-editor";
+import { Changes } from "./changes";
+import { Work } from "./work";
+import { Knowledge } from "./knowledge";
+import type { TopicDraft } from "./topic-editor";
+import type { Coverage, Edge, Node, Query, Response, Link, RuleFields, RuleEditResult } from "./api";
+import "./style.css";
+
+const roles: Record<string,string> = {
+  current: "Context", local: "Local knowledge", inherited: "Inherited knowledge",
+  "accepted-parent": "Accepted Parent", "accepted-reference": "Accepted Reference",
+  explanation: "Explanations (non-normative)", resource: "Resources", exception: "Exceptions", removed: "Removed rules",
+  "unresolved-navigation": "Unresolved target", "package-file": "Additional package files",
+};
+const roleName = (r: string) => roles[r] ?? r;
+const short = (r: string | null) => r?.slice(0, 12) ?? "unknown";
+const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
+const text = (v: unknown) => typeof v === "string" ? v : "";
+const field = (v: unknown) => typeof v === "object" && v !== null ? v as Record<string, unknown> : {};
+const title = (n: Node) => n.label + " · " + roleName(n.role);
+
+function readRoute(): string | null {
+  const route = location.hash;
+  if (!route.startsWith("#/object/")) return null;
+  try { return decodeURIComponent(route.slice(9)); } catch { return null; }
+}
+function route(address: string | null) {
+  location.hash = address ? "/object/" + encodeURIComponent(address) : "/library";
+}
+function useRoute() {
+  const [address, setAddress] = useState(readRoute);
+  useEffect(() => {
+    const listener = () => setAddress(readRoute());
+    window.addEventListener("hashchange", listener);
+    return () => window.removeEventListener("hashchange", listener);
+  }, []);
+  return address;
+}
+
+function useQuery(spec: Query | null) {
+  const key = JSON.stringify(spec);
+  const [state, setState] = useState<{key:string; data?:Response; error?:string}>({key:""});
+  useEffect(() => {
+    if (key === "null") return;
+    const controller = new AbortController();
+    query(JSON.parse(key) as Query, controller.signal).then(data => {
+      if (!controller.signal.aborted) setState({key, data});
+    }).catch(e => {
+      if (!controller.signal.aborted) setState({key, error:errorText(e)});
+    });
+    return () => controller.abort();
+  }, [key]);
+  return state.key === key ? state : {key};
+}
+
+function CoverageLine({coverage}: {coverage:Coverage[]}) {
+  const unknown = coverage.filter(c => c.availability !== "known");
+  return <div className="coverage">
+    <span>{coverage.filter(c => c.availability === "known").length} observed scope(s)</span>
+    {unknown.length > 0 && <Tooltip title={unknown.map(c => c.scope + ": " + c.reason).join("\n")}>
+      <span className="warning"> · {unknown.length} unavailable / unknown</span>
+    </Tooltip>}
+    <span className="muted"> · Explicit observation, not global coverage</span>
+  </div>;
+}
+
+function restoreSelection(data:Response):string[]{
+  const defaults=data.coverage.map(c=>c.scope);
+  if(!data.registry_key||!data.registration_keys)return defaults;
+  try{
+    const raw=localStorage.getItem("contextcanon-library:"+data.registry_key);
+    if(raw===null)return defaults;
+    const saved=JSON.parse(raw);
+    if(!Array.isArray(saved))return [];
+    const ids=new Set(saved.filter((x:unknown)=>typeof x==="string"));
+    return defaults.filter(scope=>ids.has(data.registration_keys![scope]));
+  }catch{return [];}
+}
+function rememberSelection(data:Response,loaded:string[]){
+  if(!data.registry_key||!data.registration_keys)return;
+  try{localStorage.setItem("contextcanon-library:"+data.registry_key,JSON.stringify(loaded.map(s=>data.registration_keys![s]).filter(Boolean)));}
+  catch{/* Personal persistence is optional; selection still works in this session. */}
+}
+function Library({data, loaded, setLoaded, open}: {
+  data:Response; loaded:string[]; setLoaded:(values:string[])=>void; open:(n:Node)=>void;
+}) {
+  const [filter, setFilter] = useState("");
+  const match = (n:Node) => (n.label + " " + n.locator + " " + n.scope).toLowerCase().includes(filter.toLowerCase());
+  return <main className="library">
+    <div className="eyebrow">Workspace</div>
+    <h1>Library</h1>
+    <p className="intro">Choose the Contexts you want to work with. Loading a workspace changes your view, not its imports or accepted knowledge.</p>
+    <Input.Search aria-label="Filter Library" placeholder="Find a Context or repository" allowClear
+      value={filter} onChange={e=>setFilter(e.target.value)} />
+    <div className="section-heading"><h2>Authorized workspaces</h2><div><Button size="small" onClick={()=>setLoaded(data.coverage.map(c=>c.scope))}>Select all</Button> <Button size="small" onClick={()=>setLoaded([])}>Clear selection</Button> <span className="muted" role="status">{loaded.length} selected</span></div></div>
+    {data.coverage.map(c => {
+      const nodes = (data.nodes ?? []).filter(n=>n.scope===c.scope && match(n));
+      if (filter && !nodes.length && !c.scope.toLowerCase().includes(filter.toLowerCase())) return null;
+      const enabled = loaded.includes(c.scope);
+      return <section className="workspace" key={c.scope}>
+        <header className="workspace-head">
+          <Checkbox checked={enabled} onChange={e=>setLoaded(e.target.checked ? [...loaded,c.scope].sort() : loaded.filter(s=>s!==c.scope))}>
+            <strong>{c.scope}</strong>
+          </Checkbox>
+          <Tag color={c.availability==="known"?"default":"warning"}>{c.availability==="known"?"Observed":c.availability}</Tag>
+          <span className="muted">{nodes.length} Contexts</span>
+        </header>
+        {c.reason && <Alert type="warning" message={c.reason} showIcon/>}
+        {nodes.map(n=><button key={n.address} className="library-node" disabled={!enabled} onClick={()=>open(n)}>
+          <span className="node-glyph" aria-hidden="true">▤</span><span className="node-name"><strong>{n.label}</strong>
+          <small>{n.locator} <span>· {short(n.revision)}</span></small></span><span aria-hidden="true">›</span>
+        </button>)}
+      </section>;
+    })}
+    <p className="muted">Personal selection is remembered in this browser for this registry. Manage explicit registrations with <code>contextcanon library</code>; restart the local session after changing the manifest. Discovery does not adopt or activate sources.</p>
+  </main>;
+}
+
+function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
+  const groups = new Map<string,Node[]>();
+  for (const n of nodes) {
+    const key = n.owner_occurrence ?? n.address;
+    const group = groups.get(key) ?? [];
+    group.push(n); groups.set(key,group);
+  }
+  return Array.from(groups.entries()).map(([owner,items])=>{
+    const context = contexts.find(c=>c.address===owner) ?? items.find(n=>n.address===owner);
+    const byRole = new Map<string,Node[]>();
+    for(const n of items) {
+      if(n.address===owner) continue;
+      const key = n.role;
+      const group=byRole.get(key)??[];
+      group.push(n); byRole.set(key,group);
+    }
+    const roleOrder = ["local","inherited","explanation","accepted-parent","accepted-reference","resource","local-change","removed","package-file","unresolved-navigation"];
+    const order = (role:string) => roleOrder.includes(role) ? roleOrder.indexOf(role) : roleOrder.length;
+    const children = Array.from(byRole.entries()).sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b)).map(([role,rows])=>({
+      key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false, className:"role-group",
+      children:rows.map(n=>({key:n.address, title:<span className="tree-item">
+        <span className="kind-glyph" aria-hidden="true">{n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
+        <span>{n.label}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}</span>}))
+    }));
+    return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope"> · {context.scope} · {short(context.revision)}</small>}</span>,
+      selectable:!!context, children};
+  });
+}
+
+function NodeRows({nodes, open}: {nodes:Node[];open:(n:Node)=>void}) {
+  if(!nodes.length) return <Empty description="No matching observed objects"/>;
+  return <div className="rows">{nodes.map(n=><button className="result-row" key={n.address} onClick={()=>open(n)}>
+    <span><strong>{n.label}</strong><small>{n.scope} · {n.kind} · {roleName(n.role)}</small></span>
+    <span className="muted revision">{short(n.revision)}</span>
+  </button>)}</div>;
+}
+
+function EdgeRows({edges, open}: {edges:Edge[];open:(address:string)=>void}) {
+  if(!edges.length) return <Empty description="No matching observed relationships"/>;
+  return <div className="rows">{edges.map(e=><div key={e.address} className="edge-row">
+    <Tag>{e.kind}</Tag><span className="muted">{e.scope}</span>
+    <div className="endpoints"><Button type="link" onClick={()=>open(e.source)}>Source</Button><span>→</span>
+      <Button type="link" onClick={()=>open(e.target)}>Target</Button></div>
+    <small className="address">{e.source}</small><small className="address">{e.target}</small>
+    {e.binding && <small>{e.kind==="explains"?"Explanation basis: "+short(e.binding.source_revision):"Accepted target revision: "+short(e.binding.target_revision)}</small>}
+  </div>)}</div>;
+}
+
+function ExactContent({spec, isContext, navigate}: {spec:Query;isContext:boolean;navigate:(node:Node)=>void}) {
+  const result=useQuery({...spec,operation:"document"});
+  const [raw,setRaw]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [linkBusy,setLinkBusy]=useState(false);
+  const [linkNotice,setLinkNotice]=useState("");
+  const [fragmentTarget,setFragmentTarget]=useState<{node:Node;fragment:string}>();
+  const activeLink=useRef<AbortController|null>(null);
+  useEffect(()=>()=>activeLink.current?.abort(),[spec.observation,spec.address]);
+  const doc=result.data?.document;
+  if(result.error)return <Alert type="warning" message={result.error}/>;
+  if(!doc)return <div className="initial"><Spin/><p>Loading observed document…</p></div>;
+  if(doc.status!=="available")return <Alert type="warning" message="Exact document bytes are unavailable in this observation"/>;
+  const save=async()=>{
+    setBusy(true);setError("");
+    try{await downloadDocument(spec,doc.name??"document");}catch(e){setError(errorText(e));}
+    finally{setBusy(false);}
+  };
+  const follow=async(href:string)=>{
+    activeLink.current?.abort();
+    const controller=new AbortController();
+    activeLink.current=controller;
+    setLinkBusy(true);setLinkNotice("");setFragmentTarget(undefined);
+    try{
+      const data=await query({...spec,operation:"resolve-link",text:href},controller.signal);
+      if(controller.signal.aborted)return;
+      const resolved=data.resolution;
+      if(resolved?.status==="resolved"&&resolved.target){
+        if(resolved.fragment){
+          // Do not claim a section has been located. Explicitly offer the
+          // exact document when heading-fragment resolution is unavailable.
+          setFragmentTarget({node:resolved.target,fragment:resolved.fragment});
+          setLinkNotice("Document found. Section anchors are not resolved in this viewer yet.");
+        }else navigate(resolved.target);
+      }else setLinkNotice("Link not opened: "+(resolved?.status??"unavailable")+". No other package or live file was consulted.");
+    }catch(e){if(!controller.signal.aborted)setLinkNotice(errorText(e));}
+    finally{if(!controller.signal.aborted)setLinkBusy(false);}
+  };
+  return <section className="exact-content">
+    <div className="content-actions"><Button size="small" loading={busy} onClick={()=>void save()}>
+      {isContext?"Export CONTEXT.md":"Download original"}</Button>
+      {doc.text!==null&&<Button size="small" onClick={()=>setRaw(!raw)}>{raw?"Rendered":"Source"}</Button>}
+      <span className="muted">{doc.revision?.size.toLocaleString()} bytes · {short(doc.revision?.sha256??null)}</span></div>
+    {error&&<Alert type="error" message={error}/>}
+    {linkBusy&&<p role="status" className="muted">Resolving exact package link…</p>}
+    {linkNotice&&<Alert type="info" showIcon message={linkNotice} description={fragmentTarget&&<Button onClick={()=>navigate(fragmentTarget.node)}>Open document (without section jump)</Button>}/>}
+    {doc.text==null?<p className="muted">Binary or large document; exact bytes can be downloaded.</p>:
+      raw||doc.format!=="markdown"?<pre className="source-view">{doc.text}</pre>:<SafeMarkdown source={doc.text} onNavigate={href=>void follow(href)} busy={linkBusy}/>}
+    <details className="technical"><summary>Exact file carrier and path</summary><p className="address">{doc.carrier}</p><p className="address">{doc.package_path}</p></details>
+    <p className="muted">Relative links are resolved only in this exact package. External links and section-only anchors remain inactive.</p>
+  </section>;
+}
+function DirectLinks({spec, open, topic}: {spec:Query;open:(n:Node)=>void;topic:boolean}) {
+  const [offset,setOffset]=useState(0);
+  const state=useQuery({...spec,operation:"links",kinds:topic?["requires","optional"]:["parent","reference"],offset,limit:100});
+  const rows=(state.data?.links??[]).filter(l=>topic?["requires","optional"].includes(l.edge.kind):["parent","reference"].includes(l.edge.kind));
+  if(state.error)return <Alert type="warning" message={state.error}/>;
+  if(!state.data)return <Spin size="small"/>;
+  return <div className="direct-links">
+    {rows.map(l=><div className="topic-target" key={l.edge.address}>
+      <Tag>{l.edge.kind}</Tag>
+      <button className="document-link" onClick={()=>open(l.target)}>{l.target.label}</button>
+      {!l.in_scope&&<span className="muted"> · another Context</span>}
+      {l.target.availability!=="known"&&<span className="warning"> · exact revision unknown</span>}
+      {l.declaration&&<><div className="muted address">{text(l.declaration.locator)}</div>
+        {text(l.declaration.why)&&<SafeMarkdown source={text(l.declaration.why)}/>}</>}
+    </div>)}
+    {!rows.length&&<p className="muted">No observed relationships on this page.</p>}
+    {state.data.page&&(offset>0||state.data.page.has_more)&&<div className="pagination">
+      <Button size="small" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-100))}>Previous</Button>
+      <Button size="small" disabled={!state.data?.page?.has_more} onClick={()=>setOffset(offset+100)}>Next</Button></div>}
+  </div>;
+}
+function AgentPreview({spec}: {spec:Query}) {
+  const result=useQuery({...spec,operation:"context-preview"});
+  const [raw,setRaw]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const preview=result.data?.preview;
+  if(result.error)return <Alert type="warning" message={result.error}/>;
+  if(!preview)return <div className="initial" role="status"><Spin/><p>Preparing the effective Context…</p></div>;
+  const save=async()=>{
+    setBusy(true);setError("");
+    try{await downloadDocument(spec,preview.name,"download-preview");}
+    catch(e){setError(errorText(e));}
+    finally{setBusy(false);}
+  };
+  return <section className="agent-preview">
+    <p className="muted">Read-only preview of the default <code>contextcanon context</code> output for this observation. Topic details and Resources are requested separately.</p>
+    <div className="content-actions">
+      <Button size="small" loading={busy} onClick={()=>void save()}>Download agent Markdown</Button>
+      {preview.text!==null&&<Button size="small" onClick={()=>setRaw(!raw)}>{raw?"Rendered":"Source"}</Button>}
+      <span className="muted">{preview.revision.size.toLocaleString()} bytes · {short(preview.revision.sha256)}</span>
+    </div>
+    {error&&<Alert type="error" message={error}/>}
+    {preview.text===null?<Alert type="info" message="Preview exceeds the inline limit. Download the complete output."/>:
+      raw?<pre className="source-view">{preview.text}</pre>:<SafeMarkdown source={preview.text}/>}
+  </section>;
+}
+function OfficialContext({spec,navigate,current}: {spec:Query;navigate:(node:Node)=>void;current:boolean}) {
+  const [expanded,setExpanded]=useState(false);
+  const [legacy,setLegacy]=useState(false);
+  return <details className="official" onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <summary>{current?"Official Context · LLM preview":"Official Context · exact accepted package"}</summary>
+    {expanded&&(current?<><AgentPreview spec={spec}/>
+      <details className="technical legacy-preview" onToggle={event=>setLegacy(event.currentTarget.open)}>
+        <summary>Exact legacy package · compatibility and provenance</summary>
+        {legacy&&<ExactContent spec={spec} isContext navigate={navigate}/>}
+      </details></>:<ExactContent spec={spec} isContext navigate={navigate}/>)}
+  </details>;
+}
+type RuleDraft={spec:Query;node:Node;original:RuleFields;create?:boolean};
+function RuleEditor({draft,close,saved}: {draft:RuleDraft;close:()=>void;saved:(result:RuleEditResult)=>void}) {
+  const [fields,setFields]=useState(draft.original);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [discard,setDiscard]=useState(false);
+  const [uncertain,setUncertain]=useState(false);
+  const dirty=Object.keys(fields).some(k=>fields[k as keyof RuleFields]!==draft.original[k as keyof RuleFields]);
+  const valid=Object.values(fields).every(v=>v.trim().length>0);
+  useEffect(()=>{
+    const warn=(e:BeforeUnloadEvent)=>{if(dirty||busy){e.preventDefault();e.returnValue="";}};
+    window.addEventListener("beforeunload",warn);
+    return ()=>window.removeEventListener("beforeunload",warn);
+  },[dirty,busy]);
+  const change=(k:keyof RuleFields,v:string)=>{setFields(previous=>({...previous,[k]:v}));setDiscard(false);};
+  const save=async()=>{
+    setBusy(true);setError("");setDiscard(false);
+    try{saved(await editRule(draft.spec,fields,draft.create));}
+    catch(e){const msg=errorText(e);setError(msg);if(msg.startsWith("Save not confirmed"))setUncertain(true);}
+    finally{setBusy(false);}
+  };
+  return <Modal open title={draft.create?"Create local Rule":"Edit local Rule"} width={740} maskClosable={false} keyboard={false}
+    closable={false} footer={<div className="editor-actions">
+      <Button disabled={busy} onClick={()=>dirty?setDiscard(true):close()}>Cancel</Button>
+      <Button type="primary" loading={busy} disabled={!dirty||!valid||uncertain||discard} onClick={()=>void save()}>{draft.create?"Create Rule":"Save Rule"}</Button>
+    </div>}>
+    <p className="muted">{draft.node.scope} · {draft.node.label} · {short(draft.node.revision)}. {draft.create?"Creates a new local Rule with a stable ID.":"Saves only this local authored Rule."} No version acceptance or publication.</p>
+    {error&&<Alert type="error" showIcon message={error} description="Your draft is retained. Copy it before discarding or refreshing."/>}
+    {discard&&<Alert type="warning" message="Discard unsaved edits?" action={<Button danger size="small" onClick={close}>Discard draft</Button>}/>}
+    <div className="rule-editor">
+      <label htmlFor="rule-title">Title</label><Input id="rule-title" value={fields.title} maxLength={1000} disabled={busy} onChange={e=>change("title",e.target.value)}/>
+      <label htmlFor="rule-group">Group</label><Input id="rule-group" value={fields.group} maxLength={1000} disabled={busy} onChange={e=>change("group",e.target.value)}/>
+      <label htmlFor="rule-statement">Rule statement · normative</label><Input.TextArea id="rule-statement" value={fields.statement} maxLength={16000} autoSize={{minRows:4,maxRows:12}} disabled={busy} onChange={e=>change("statement",e.target.value)}/>
+      <label htmlFor="rule-why">Why · rationale</label><Input.TextArea id="rule-why" value={fields.why} maxLength={16000} autoSize={{minRows:3,maxRows:10}} disabled={busy} onChange={e=>change("why",e.target.value)}/>
+    </div>
+    {busy&&<p role="status" className="muted">Validating the complete typed workspace, saving exact authority and refreshing…</p>}
+  </Modal>;
+}
+type ExplanationDraft={spec:Query;original:string;stale:boolean};
+function ExplanationPanel({spec,editable,edit}:{spec:Query;editable:boolean;edit:(draft:ExplanationDraft)=>void}){
+  const [expanded,setExpanded]=useState(false);
+  const result=useQuery(expanded?{...spec,operation:"rule-explanation"}:null);
+  const e=result.data?.explanation;
+  return <details className="technical" onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <summary>ⓘ Explanation (non-normative)</summary>
+    {expanded&&<section>
+      {result.error?<Alert type="warning" message={result.error}/>:!e?<Spin size="small"/>:<>
+        {e.status==="stale"&&<Alert type="warning" message="Explanation belongs to an earlier Rule revision; review before relying on it."/>}
+        {e.detail?<><SafeMarkdown source={e.detail.text}/><small className="muted">Rule revision: {short(e.detail.rule_revision)}</small></>:<p className="muted">{e.status==="unavailable"?"No exact annotation observed for this accepted or inherited Rule.":"No local Explanation authored."}</p>}
+        {editable&&<div><Button onClick={()=>edit({spec,original:e.detail?.text??"",stale:e.status==="stale"})}>{e.detail?"Edit Explanation":"Add Explanation"}</Button></div>}
+      </>}
+    </section>}
+  </details>;
+}
+function ExplanationEditor({draft,close,saved}:{draft:ExplanationDraft;close:()=>void;saved:(result:RuleEditResult)=>void}){
+  const [value,setValue]=useState(draft.original);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [remove,setRemove]=useState(false);
+  const [discard,setDiscard]=useState(false);
+  const changed=value!==draft.original||remove;
+  useEffect(()=>{
+    if(!changed)return;
+    const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    window.addEventListener("beforeunload",guard);
+    return ()=>window.removeEventListener("beforeunload",guard);
+  },[changed]);
+  async function save(){
+    setBusy(true);setError("");
+    try{saved(await editExplanation(draft.spec,remove?null:value));}
+    catch(e){setError(errorText(e));}
+    finally{setBusy(false);}
+  }
+  return <Modal title="Non-normative Explanation" open onCancel={()=>changed?setDiscard(true):close()} maskClosable={false} closable={!busy} keyboard={!busy}
+    footer={[<Button key="cancel" disabled={busy} onClick={()=>changed?setDiscard(true):close()}>Cancel</Button>,<Button key="save" type="primary" loading={busy} disabled={discard||(!remove&&(!value.trim()||(!changed&&!draft.stale)))} onClick={()=>void save()}>{remove?"Remove Explanation":draft.stale?"Save for current Rule revision":"Save Explanation"}</Button>]}>
+    <p>Optional guidance or example, separate from the normative Rule and Why. Saving explicitly binds it to the observed Rule revision. It is not included in the default agent Context or accepted package.</p>
+    <label>Explanation<Input.TextArea aria-label="Explanation" rows={6} maxLength={16000} value={value} disabled={busy||remove} onChange={e=>setValue(e.target.value)}/></label>
+    {draft.original&&<Checkbox checked={remove} disabled={busy} onChange={e=>setRemove(e.target.checked)}>Remove this Explanation</Checkbox>}
+    {error&&<Alert type="error" message={error}/>}
+    {discard&&<Alert type="warning" message="Discard unsaved Explanation?" action={<><Button onClick={()=>setDiscard(false)}>Keep editing</Button><Button danger onClick={close}>Discard</Button></>}/>}
+  </Modal>;
+}
+function Document({result, error, pending, all, open, spec, navigate, editable, edit, editTopic, editExplanationDraft}: {
+  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void; editable:boolean; edit:(draft:RuleDraft)=>void; editTopic:(draft:TopicDraft)=>void; editExplanationDraft:(draft:ExplanationDraft)=>void;
+}) {
+  if(error) return <main className="document"><Alert type="warning" message="Exact object not available in this view" description={error} showIcon/>
+    <Button className="spaced" onClick={all}>Show all loaded Contexts</Button></main>;
+  if(pending) return <main className="document"><Spin tip="Loading exact object..."><div className="loading-pad"/></Spin></main>;
+  const n = result?.node, d = result?.detail;
+  if(!n||!d) return <main className="document"><Empty description="Select an observed object"/></main>;
+  const meta = field(d.node);
+  return <main id="object-document" tabIndex={-1} className="document" aria-label="Object document">
+    <div className="eyebrow">{n.scope} / {n.kind} / {roleName(n.role)}</div>
+    <h1>{n.label}</h1>
+    <div className="meta"><Tag>{roleName(n.role)}</Tag>
+      {n.availability!=="known"&&<Tag color="warning">{n.availability}</Tag>}
+      {text(meta.version)&&<span>Version {text(meta.version)}</span>}
+      <span className="muted">Revision {short(n.revision)}</span></div>
+    {n.role==="inherited"&&<p className="subtle">Effective inherited knowledge; edit the originating Context, not this occurrence.</p>}
+    {n.role.startsWith("accepted-")&&<p className="subtle">Exact accepted package occurrence, not necessarily the current provider.</p>}
+    {n.kind==="rule"&&<>
+      {editable&&spec&&n.role==="local"&&<Button onClick={()=>edit({spec,node:n,original:{title:text(d.title),statement:text(d.statement),why:text(d.why),group:text(d.group)}})}>Edit Rule</Button>}
+      <section><h2>Rule</h2><div className="statement"><SafeMarkdown source={text(d.statement)}/></div></section>
+      <section><h2>Why</h2><SafeMarkdown source={text(d.why)}/></section>
+      <div className="muted">Origin: {text(d.origin_node_name)} · {text(d.id)} · {text(d.group)}</div>
+      {spec&&n.role!=="removed"&&<ExplanationPanel key={n.address+spec.observation} spec={spec} editable={editable&&n.role==="local"} edit={editExplanationDraft}/>}
+    </>}
+    {n.kind==="explanation"&&<>
+      <p className="muted">Non-normative · Rule revision: {text(d.rule_revision)}</p>
+      {d.stale===true&&<Alert type="warning" message="Earlier Rule revision"/>}
+      <SafeMarkdown source={text(d.text)}/><Button onClick={()=>open(text(d.rule_address))}>Inspect Rule</Button>
+    </>}
+    {n.kind==="topic"&&<>
+      {editable&&spec&&n.role==="local"&&<Button onClick={()=>editTopic({spec,node:n,create:false})}>Edit Topic</Button>}
+      <section><h2>When to use</h2><SafeMarkdown source={text(d.condition)}/></section>
+      <section><h2>Targets</h2>{spec&&<DirectLinks key={n.address} spec={spec} open={navigate} topic/>}</section>
+    </>}
+    {n.kind==="context"&&<>
+      {editable&&spec&&n.role==="current"&&<div className="author-actions"><Button onClick={()=>edit({spec,node:n,create:true,original:{title:"",statement:"",why:"",group:""}})}>Add Rule</Button><Button onClick={()=>editTopic({spec,node:n,create:true})}>Add Topic</Button></div>}
+      {["overview","state","plan"].map(k=>text(d[k])&&<section key={k}><h2>{k[0].toUpperCase()+k.slice(1)}</h2><SafeMarkdown source={text(d[k])}/></section>)}
+      {spec&&n.role==="current"&&<section><h2>Imports</h2><DirectLinks key={n.address} spec={spec} open={navigate} topic={false}/></section>}
+      {spec&&n.availability==="known"&&<OfficialContext key={n.address+spec.observation} spec={spec} navigate={navigate} current={n.role==="current"}/>}
+      {n.role==="current"&& !text(d.overview) && <p className="muted">No authored overview. Use the tree to inspect knowledge and imports.</p>}
+    </>}
+    {(n.kind.startsWith("resource")||n.kind==="package-file")&&<section><h2>{n.kind==="package-file"?"Package file":"Resource"}</h2><p className="address">{n.locator}</p><p>{n.kind==="package-file"?"File carried by the exact observed package; not an authored Topic Resource.":d.registered?"Registered identity":"Provisional path identity"}</p>
+      {spec&&<ExactContent key={n.address+spec.observation} spec={spec} isContext={false} navigate={navigate}/>}</section>}
+    {n.availability!=="known"&&<Alert type="warning" message={text(d.reason)||"Exact revision is not observed"}/>}
+    {n.owner_occurrence&&<Button type="link" onClick={()=>open(n.owner_occurrence!)}>Owning Context</Button>}
+    <details className="technical"><summary>Technical details · exact identity and provenance</summary>
+      <dl><dt>Occurrence</dt><dd className="address">{n.address}</dd><dt>Logical identity</dt><dd className="address">{n.object}</dd>
+        <dt>Locator</dt><dd>{n.locator??"—"}</dd><dt>Revision</dt><dd className="address">{n.revision??"unknown"}</dd></dl>
+      <pre>{JSON.stringify(d,null,2)}</pre></details>
+  </main>;
+}
+
+function App() {
+  const address=useRoute();
+  const [showChanges,setShowChanges]=useState(location.hash==="#/changes");
+  const [showWork,setShowWork]=useState(location.hash==="#/work");
+  const [showKnowledge,setShowKnowledge]=useState(location.hash==="#/knowledge");
+  useEffect(()=>{const listener=()=>{setShowChanges(location.hash==="#/changes");setShowWork(location.hash==="#/work");setShowKnowledge(location.hash==="#/knowledge");};window.addEventListener("hashchange",listener);return()=>window.removeEventListener("hashchange",listener);},[]);
+  const [library,setLibrary]=useState<Response>();
+  const [draft,setDraft]=useState<RuleDraft>();
+  const [topicDraft,setTopicDraft]=useState<TopicDraft>();
+  const [explanationDraft,setExplanationDraft]=useState<ExplanationDraft>();
+  const [saveNotice,setSaveNotice]=useState<{message:string;warning:boolean}>();
+  const [loaded,setLoaded]=useState<string[]>([]);
+  const [busy,setBusy]=useState(true);
+  const [workEpoch,setWorkEpoch]=useState(0);
+  const [failure,setFailure]=useState("");
+  const [current,setCurrent]=useState<string>();
+  const [scope,setScope]=useState<"all"|"current">("all");
+  const [view,setView]=useState<"knowledge"|"nodes"|"edges">("knowledge");
+  const [search,setSearch]=useState("");
+  const [term,setTerm]=useState("");
+  const [kinds,setKinds]=useState<string[]>([]);
+  const [offset,setOffset]=useState(0);
+  const [revealBusy,setRevealBusy]=useState(false);
+  const [revealError,setRevealError]=useState("");
+  const [revealEpoch,setRevealEpoch]=useState(0);
+  const [pageSize,setPageSize]=useState(100);
+  const refresh=async(force=false)=>{
+    setBusy(true);setFailure("");
+    try {
+      const data=await request(force?"refresh":"library",force?{}:undefined);
+      setLibrary(data);
+      if(force)setWorkEpoch(e=>e+1);
+      setLoaded(previous=>force?previous.filter(s=>data.coverage.some(c=>c.scope===s)):restoreSelection(data));
+    } catch(e){setFailure(errorText(e));}
+    finally{setBusy(false);}
+  };
+  useEffect(()=>{void refresh();},[]);
+  const contexts=useMemo(()=>library?.nodes??[],[library]);
+  const routeDetail=useQuery(address&&library?{observation:library.observation,loaded:loaded.slice().sort(),operation:"detail",address}:null);
+  const routeNode=routeDetail.data?.node;
+  const routeOwner=routeNode?.role==="current"?routeNode.address:routeNode?.owner_occurrence;
+  const selectedContext=contexts.find(n=>n.address===(routeOwner??current));
+  const currentAllowed=scope==="current"&&!!selectedContext&&loaded.includes(selectedContext.scope);
+  // A stale selection must not silently broaden the current scope.
+  const blocked=scope==="current"&&!currentAllowed;
+  const common=library&&!blocked?{observation:library.observation,loaded:loaded.slice().sort(),
+    ...(currentAllowed?{current:selectedContext!.address}:{} )}:null;
+  const browse=useQuery(address&&common?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
+    ...(term?{text:term}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
+  const detail=useQuery(address&&common&&(scope==="all"||routeDetail.data||routeDetail.error)?{...common,operation:"detail",address}:null);
+  const foundNodes=browse.data?.nodes??[];
+  const tree=useMemo(()=>treeData(foundNodes,contexts),[foundNodes,contexts]);
+  const expandedKeys=tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")||g.children?.some(n=>n.key===address)).map(g=>g.key)]);
+  async function reveal(){
+    if(!common||!address)return;
+    setRevealBusy(true);setRevealError("");
+    try{
+      const result=await query({...common,operation:"nodes",address,limit:pageSize});
+      if(result.page?.reveal!=="found"){setRevealError("Exact object is outside this scope or observation.");return;}
+      setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(result.page.offset);setRevealEpoch(e=>e+1);
+    }catch(e){setRevealError(errorText(e));}
+    finally{setRevealBusy(false);}
+  }
+  const open=(n:Node)=>{
+    if(n.role==="current")setCurrent(n.address);
+    else if(n.owner_occurrence)setCurrent(n.owner_occurrence);
+    route(n.address);
+  };
+  const openLibrary=(n:Node)=>{setCurrent(n.address);setScope("current");setView("knowledge");setTerm("");setSearch("");setKinds([]);setOffset(0);route(n.address);};
+  // Browser history may bring back an exact Context address; resolve only
+  // against the current library, never substitute a newer revision.
+  useEffect(()=>{
+    if(routeOwner&&contexts.some(n=>n.address===routeOwner))setCurrent(routeOwner);
+  },[routeOwner,contexts]);
+  function resetPage(){setOffset(0);}
+  function saved(result:RuleEditResult,kind="Rule"){
+    setDraft(undefined);setTopicDraft(undefined);setExplanationDraft(undefined);
+    setSaveNotice({message:result.warning??kind+" saved. Accepted packages are unchanged.",warning:!!result.warning});
+    if(result.library)setLibrary(result.library);
+    else setFailure(kind+" saved, but observation needs explicit refresh.");
+    if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);open(result.saved_node);}
+  }
+  return <div className="app">
+    {address&&<a className="skip-link" href="#object-document" onClick={e=>{e.preventDefault();document.getElementById("object-document")?.focus();}}>Skip to document</a>}
+    <header className="toolbar">
+      <button className="brand" onClick={()=>route(null)}>Context<span>Canon</span></button>
+      <Button type={address||showChanges||showWork||showKnowledge?"text":"primary"} onClick={()=>route(null)}>Library</Button>
+      <Button type={showChanges?"primary":"text"} onClick={()=>{location.hash="/changes";}}>Changes</Button>
+      <Button type={showWork?"primary":"text"} onClick={()=>{location.hash="/work";}}>Work</Button>
+      <Button type={showKnowledge?"primary":"text"} onClick={()=>{location.hash="/knowledge";}}>Learning</Button>
+      <div className="toolbar-space"/>
+      <Tooltip title="Reobserve only the authorized workspaces; accepted packages do not change"><Button loading={busy} onClick={()=>void refresh(true)}>Refresh</Button></Tooltip>
+      <span className="local-indicator">Local</span>
+    </header>
+    {draft&&<RuleEditor draft={draft} close={()=>setDraft(undefined)} saved={saved}/>}
+    {topicDraft&&<TopicEditor draft={topicDraft} close={()=>setTopicDraft(undefined)} saved={result=>saved(result,"Topic")}/>}
+    {explanationDraft&&<ExplanationEditor draft={explanationDraft} close={()=>setExplanationDraft(undefined)} saved={result=>saved(result,"Explanation")}/>}
+    {saveNotice&&<Alert className="top-alert" showIcon type={saveNotice.warning?"warning":"success"} message={saveNotice.message} closable onClose={()=>setSaveNotice(undefined)}/>}
+    {failure&&<Alert className="top-alert" type="error" showIcon message="Observation unavailable" description={failure}/>}
+    {busy&&!library&&<div className="initial"><Spin size="large"/><h2>Loading authorized Contexts</h2><p>Reading exact authority and accepted packages…</p></div>}
+    {library&&<>
+      <div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
+        <span className="muted">Observation {short(library.observation)}</span></div>
+      {showKnowledge?<Knowledge loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} refreshContext={()=>void refresh(true)}/>:showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
+        <div className="controls">
+          <Segmented aria-label="View scope" options={[{label:"All loaded Contexts",value:"all"},{label:"Current Context",value:"current"}]}
+            value={scope} onChange={v=>{setScope(v as "all"|"current");resetPage();}}/>
+          {scope==="current"&&<Select aria-label="Current Context" value={selectedContext?.address}
+            placeholder="Select Context" options={contexts.filter(n=>loaded.includes(n.scope)).map(n=>({value:n.address,label:n.label+" · "+n.scope}))}
+            onChange={v=>{setCurrent(v);route(v);resetPage();}}/>}
+          <Select aria-label="View" value={view} options={[{label:"Knowledge",value:"knowledge"},{label:"Raw Nodes",value:"nodes"},{label:"Raw Edges",value:"edges"}]}
+            onChange={v=>{setView(v);setKinds([]);resetPage();}}/>
+          <Input.Search aria-label="Search observed objects" placeholder="Search text or ID" value={search} allowClear
+            onChange={e=>{setSearch(e.target.value);if(!e.target.value){setTerm("");resetPage();}}}
+            onSearch={v=>{setTerm(v.trim());resetPage();}}/>
+        </div>
+        {blocked?<div className="initial"><Alert type="warning" message="Current Context is not in this observation" description="Select an exact observed Context or explicitly switch to all loaded Contexts."/>
+          <Button className="spaced" onClick={()=>setScope("all")}>All loaded Contexts</Button></div>:<div className="work-area">
+          <aside className="sidebar" aria-label="Knowledge navigation">
+            <Button size="small" disabled={!address||!common} loading={revealBusy} onClick={()=>void reveal()}>Reveal selected object</Button>
+            {revealError&&<Alert type="warning" message={revealError} closable onClose={()=>setRevealError("")}/>}
+            <div className="side-heading"><h2>{term?"Search results":view==="knowledge"?"Knowledge":view==="nodes"?"Raw Nodes":"Raw Edges"}</h2>
+              <Select mode="multiple" aria-label="Filter types" placeholder="Types" value={kinds} onChange={v=>{setKinds(v);resetPage();}}
+                options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed","explains"]:["context","rule","topic","resource","resource-path","package-file","exception","explanation"]).map(v=>({value:v,label:v}))}/></div>
+            {browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
+              term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
+              tree.length?<Tree aria-label="Observed knowledge tree" key={library.observation+scope+selectedContext?.address+offset+revealEpoch} treeData={tree} defaultExpandedKeys={expandedKeys}
+                selectedKeys={[address]} onSelect={keys=>{const n=foundNodes.find(x=>x.address===keys[0]);if(n)open(n);else if(typeof keys[0]==="string"&&keys[0].startsWith("occ:"))route(keys[0]);}}/>:<Empty description="No observed objects"/>}
+            {browse.data?.page&&<div className="pagination"><Button size="small" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-pageSize))}>Previous</Button>
+              <span role="status">{(browse.data.nodes??browse.data.edges??[]).length?offset+1:0}–{offset+(browse.data.nodes??browse.data.edges??[]).length} / {browse.data.page.observed_count} observed</span>
+              <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
+            {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
+          </aside>
+          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft} editTopic={setTopicDraft} editExplanationDraft={setExplanationDraft}/>
+        </div>}
+      </>}
+    </>}
+  </div>;
+}
+
+createRoot(document.getElementById("root")!).render(
+  <ConfigProvider theme={{token:{colorPrimary:"#235d70",colorText:"#26343c",borderRadius:6,fontFamily:"Inter, system-ui, -apple-system, sans-serif",colorBgContainer:"#ffffff"}}}><App/></ConfigProvider>
+);

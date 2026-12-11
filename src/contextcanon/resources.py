@@ -295,6 +295,8 @@ def _package_dependencies(
     package_root: Path,
     package: CompiledPackage,
     root_package_path: str,
+    *,
+    contents: dict[str, bytes] | None = None,
 ) -> tuple[str, ...]:
     files = {file.path for file in package.files}
     if PurePosixPath(root_package_path).suffix.lower() != ".md":
@@ -309,7 +311,8 @@ def _package_dependencies(
         seen.add(current)
         path = package_root / current
         try:
-            text = path.read_text(encoding="utf-8")
+            text = (contents[current].decode("utf-8") if contents is not None
+                    else path.read_text(encoding="utf-8"))
         except UnicodeDecodeError:
             continue
         if PurePosixPath(current).suffix.lower() != ".md":

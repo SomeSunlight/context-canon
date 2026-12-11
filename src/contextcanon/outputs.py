@@ -8,6 +8,7 @@ from .resource_layout import ORIGINS_PATH
 from .render import render_node_readme
 from .parser import ContextCanonError
 from .source_help import GUIDE_MARKER, GUIDE_NAME, guide_text
+from .adapter_ownership import require_legacy_owner
 
 
 def expected_outputs(compiled: CompiledNode) -> dict[str, bytes]:
@@ -26,7 +27,10 @@ def expected_outputs(compiled: CompiledNode) -> dict[str, bytes]:
         PACKAGE_MANIFEST_PATH: compiled.package_manifest.encode("utf-8"),
     }
     outputs.update({path: content for path, content in compiled.resources.items()})
-    outputs.update({path: content.encode("utf-8") for path, content in compiled.adapters.items()})
+    for path, text in compiled.adapters.items():
+        content = text.encode("utf-8")
+        require_legacy_owner(compiled.parsed.root / path, content)
+        outputs[path] = content
     readme = compiled.parsed.root / "README.md"
     manage_readme = not readme.exists()
     if readme.is_file() and not readme.is_symlink():
@@ -73,10 +77,18 @@ def write_outputs(compiled: CompiledNode) -> list[str]:
     for rel, content in outputs.items():
         destination = root / rel
         destination.parent.mkdir(parents=True, exist_ok=True)
-        old = destination.read_bytes() if destination.is_file() else None
-        if old != content:
-            destination.write_bytes(content)
-            changed.append(rel)
+        if rel in compiled.adapters:
+            # Revalidate ownership at the write boundary as well as preflight.
+            from .typed_workspace import _write
+            old = require_legacy_owner(destination, content)
+            if old != content:
+                _write(destination, old, content)
+                changed.append(rel)
+        else:
+            old = destination.read_bytes() if destination.is_file() else None
+            if old != content:
+                destination.write_bytes(content)
+                changed.append(rel)
     return changed
 
 
