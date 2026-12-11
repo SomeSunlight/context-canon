@@ -139,28 +139,54 @@ def _verify_tree(root, expected, *, partial=False):
     return actual
 
 
+def _closure_slot(repo, locator):
+    """Follow completed runs at a reused Evidence locator without changing old receipts."""
+    key = _sha256(locator.encode())
+    previous = None
+    while True:
+        directory = _directory(repo / ".context/closed" / key[:20])
+        receipt = directory / "closure.json"
+        if not _kind(receipt):
+            return directory, None, previous
+        record = _record(receipt)
+        plan = record.get("plan")
+        if (not isinstance(plan, dict) or plan.get("schema") != "contextcanon/onboarding-full-closure/v1"
+                or plan.get("snapshot") != locator or plan.get("previous_closure") != previous
+                or record.get("phase") not in {"reserved", "retiring", "complete"}
+                or record.get("revision") != _sha256(_canonical(plan))):
+            raise ContextCanonError("Invalid full closure receipt")
+        successor = _sha256(_canonical([locator, record["revision"]]))
+        next_dir = _directory(directory.parent / successor[:20])
+        if record["phase"] != "complete" or not _kind(next_dir / "closure.json"):
+            return directory, record, previous
+        key, previous = successor, record["revision"]
+
+
 def full_close(snapshot, *, workspace=None, catalog=(), apply=False, expected=None):
     snapshot = _directory(Path(snapshot))
     repo = find_repo_root(snapshot)
     locator = snapshot.relative_to(repo).as_posix()
-    directory = _directory(repo / ".context" / "closed" / _sha256(locator.encode())[:20])
+    directory, saved, previous = _closure_slot(repo, locator)
+    if (saved and saved["phase"] == "complete" and snapshot.exists()
+            and not (apply and expected == saved["revision"])):
+        previous = saved["revision"]
+        directory = _directory(directory.parent / _sha256(_canonical([locator, previous]))[:20])
+        saved = None
     receipt = directory / "closure.json"
-    old = _read(receipt)
-    if old is None:
-        if directory.exists():
-            # An empty directory can remain after an interruption before the first receipt.
-            if any(directory.iterdir()):
-                raise ContextCanonError(f"Unowned closure destination: {directory}")
-        plan = _preview(repo, snapshot, workspace, catalog)
+
+    def current_plan(selected_workspace, detached_work=None):
+        plan = _preview(repo, snapshot, selected_workspace, catalog, detached_work=detached_work)
+        if previous is not None:
+            plan["previous_closure"] = previous
+        return plan
+
+    if saved is None:
+        if directory.exists() and any(directory.iterdir()):
+            raise ContextCanonError(f"Unowned closure destination: {directory}")
+        plan = current_plan(workspace)
         phase = "preview"
     else:
-        saved = _record(receipt)
-        plan = saved.get("plan")
-        phase = saved.get("phase")
-        if (not isinstance(plan, dict) or plan.get("schema") != "contextcanon/onboarding-full-closure/v1"
-                or plan.get("snapshot") != locator or phase not in {"reserved", "retiring", "complete"}
-                or saved.get("revision") != _sha256(_canonical(plan))):
-            raise ContextCanonError("Invalid full closure receipt")
+        plan, phase = saved["plan"], saved["phase"]
     revision = _sha256(_canonical(plan))
     project = repo if plan["project"] == "." else _path(repo, plan["project"])
     work = _path(repo, plan["workspace"])
@@ -199,7 +225,7 @@ def full_close(snapshot, *, workspace=None, catalog=(), apply=False, expected=No
             if project_root_from_snapshot(snapshot) != project:
                 raise ContextCanonError("Receipt differs from the project owning the live run")
             held_workspace = None if work.exists() else groups[0][1]
-            if _preview(repo, snapshot, work, catalog, detached_work=held_workspace) != plan:
+            if current_plan(work, detached_work=held_workspace) != plan:
                 raise ContextCanonError("Live retirement selection differs from the reviewed plan")
         elif work.exists():
             raise ContextCanonError("Unexpected live workspace after run detachment")

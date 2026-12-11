@@ -208,8 +208,9 @@ def reset_closure_records(snapshot, project, workspace):
     repo = find_repo_root(project)
     locator = snapshot.relative_to(repo).as_posix()
     base = _directory(repo / ".context" / "closed")
-    full = _directory(base / _sha256(locator.encode())[:20]) / "closure.json"
-    if _kind(full) and _record(full).get("phase") != "complete":
+    from .onboarding_full_closure import _closure_slot
+    _, full, _ = _closure_slot(repo, locator)
+    if full and full["phase"] != "complete":
         raise ContextCanonError("Finish the pending full closure before resetting onboarding")
     receipt = snapshot / "closure-13.json"
     old = _read(receipt)

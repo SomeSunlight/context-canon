@@ -200,6 +200,32 @@ class OnboardingClosureTests(unittest.TestCase):
                 self.assertEqual(row["package_digest"], node.package_digest)
                 self.assertEqual(check_outputs(node), [])
 
+    def test_same_evidence_can_close_a_later_run_with_an_independent_receipt(self):
+        import shutil
+        repo, snapshot, work, catalog, _ = self.completed()
+        review = provisional_close(snapshot, catalog=[catalog])
+        provisional_close(snapshot, catalog=[catalog], expected=review["revision"], apply=True)
+        with tempfile.TemporaryDirectory() as temp:
+            backup = Path(temp)
+            shutil.copytree(snapshot, backup / "run")
+            shutil.copytree(work.root, backup / "work")
+            first = full_close(snapshot, catalog=[catalog])
+            full_close(snapshot, catalog=[catalog], expected=first["revision"], apply=True)
+            old = (repo / first["receipt"]).read_bytes()
+            shutil.copytree(backup / "run", snapshot)
+            shutil.copytree(backup / "work", work.root)
+            retried = full_close(snapshot, catalog=[catalog], expected=first["revision"], apply=True)
+            self.assertTrue(retried["live_locator_reused"])
+            self.assertTrue(snapshot.is_dir())
+            second = full_close(snapshot, catalog=[catalog])
+            self.assertEqual(second["phase"], "preview")
+            self.assertNotEqual(first["receipt"], second["receipt"])
+            self.assertEqual(second["plan"]["previous_closure"], first["revision"])
+            self.assertEqual(full_close(snapshot, catalog=[catalog], expected=second["revision"],
+                                        apply=True)["phase"], "complete")
+            self.assertEqual(full_close(snapshot)["revision"], second["revision"])
+            self.assertEqual((repo / first["receipt"]).read_bytes(), old)
+
     def test_nested_custom_legacy_and_migrated_runs_keep_relationship_maintenance(self):
         from contextcanon.onboarding_migration import migrate_onboarding
         from tests import test_onboarding_migration

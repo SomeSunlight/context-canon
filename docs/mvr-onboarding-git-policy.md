@@ -122,3 +122,5 @@ that require exact bytes their own Git attributes before the first commit.
 After STEP 13, explicit reset supersedes the matching provisional closure receipt. The receipt remains under the project-owned closed records. Interrupted closure must complete first. A later closure requires a fresh preview.
 
 A clone can retain the exact raw returned result and manifest without any task input copies. Opening that handoff reconstructs missing input copies from its committed exact manifest and frozen Evidence. Existing altered inputs still refuse. Neither Git restoration nor input regeneration imports or accepts a result.
+
+Reusing the same Evidence location for a later run requires a fresh STEP 14 preview. Each completion retains its own receipt. Retrying the preceding completion with its exact revision leaves the new live run intact.
