@@ -2,6 +2,8 @@
 
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 
+I6.5a qualified at `02f2d3c1c06c08365167c15eb16cc2a7a3b8b081`. [Full and native Windows tests](https://github.com/SomeSunlight/context-canon/actions/runs/48771227364), [immutable corpus](https://github.com/SomeSunlight/context-canon/actions/runs/48771227360) and [Light GUI](https://github.com/SomeSunlight/context-canon/actions/runs/48771227351) passed. I6.5b is active.
+
 I6.5a Linux qualification of 966e1ad: full suite 645 tests, 19 skipped, green including both new Git policy tests and self-hosted generated check. Add explicit new policy test to native Windows suite (previous Windows job selected tests by name); normalize lexical workspace path after redirect checks so Windows short-path aliases cannot falsely classify an in-repo workspace as external. Add separate operator candidate guide, no accepted Context publication. Fresh exact-head CI required.
 
 I6.5a first Linux CI (9c69328): 643 tests, 2 old visibility assertions and 6 errors. Four inventory errors were caused by unclassified .gitattributes (already corrected in e120ac6), two pure PLAN fixtures use only a .git marker (document generation must not require Git). Install policy at explicit structure-instruction CLI rather than generic workspace opening. Update remaining two legacy visibility tests to assert active workspace/Evidence staged and handoff/candidate scratch excluded; retain all previous accepted package/staging assertions. Fresh exact-head CI required.
