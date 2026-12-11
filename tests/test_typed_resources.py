@@ -228,6 +228,26 @@ class TypedResourceMoveTests(unittest.TestCase):
         self.assertEqual(b"unknown edit", (self.repo / "reader" / NODE_FILE).read_bytes())
 
 
+    def test_retained_move_review_can_be_applied_after_restore(self):
+        from contextcanon.durable_workspace import checkpoint, restore_checkpoint, _load_checkpoint
+        w = self.open()
+        checkpoint(w)
+        scratch = ObjectRef(**self.review("docs/other.md")["review"])
+        api = DomainCommands(w, project_owned=True)
+        reviewed = api.review_resource_move("docs/guide.md", "docs/renamed.md",
+                                            expected=ObjectRef.of(self.content))
+        ref = ObjectRef(**reviewed["review"])
+        self.assertEqual("reviewed-not-moved", reviewed["status"])
+        self.assertTrue(self.old.exists())
+        self.assertFalse(self.new.exists())
+        self.assertNotIn(scratch, _load_checkpoint(self.repo)[3])
+        fresh = restore_checkpoint(self.repo, self.base / "retained-move")
+        restored = TypedWorkspace(self.repo, Path(fresh["control"]), LocalObjectStore(Path(fresh["store"])),
+                                  node_paths=self.paths)
+        self.assertEqual(w.store.read(ref), restored.store.read(ref))
+        self.assertEqual("moved", DomainCommands(restored, project_owned=True).apply_resource_move(ref)["status"])
+        self.assert_moved()
+
     def test_durable_multi_owner_move_resume_and_cancel(self):
         from contextcanon.durable_workspace import checkpoint, restore_checkpoint
         from contextcanon.durable_transaction import recover_write

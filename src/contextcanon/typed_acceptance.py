@@ -283,24 +283,24 @@ def _preview(w, receipt, approved, registry, authorities, revisions, review):
     return (_fingerprint(w, after, revised), diff_compiled(before[root], after[root]).to_dict())
 
 
-def review_local(w, consumer, provider, *, expected, consumer_version=None):
+def review_local(w, consumer, provider, *, expected, consumer_version=None, write_through=False):
     """Seal a candidate and review exact effect; change no authored Node/pin."""
-    return _review_candidate(w, consumer, provider, expected=expected, consumer_version=consumer_version)
+    return _review_candidate(w, consumer, provider, expected=expected, consumer_version=consumer_version, write_through=write_through)
 
 
-def review_external(w, consumer, source_id, candidate, *, expected, consumer_version=None):
+def review_external(w, consumer, source_id, candidate, *, expected, consumer_version=None, write_through=False):
     """Read an explicitly supplied external package/clean Git checkout only."""
     return _review_candidate(w, consumer, None, expected=expected, consumer_version=consumer_version,
-                             external=(source_id, candidate))
+                             external=(source_id, candidate), write_through=write_through)
 
 
-def review_discovered(w, consumer, source_id, *, expected, discovery_ref=None, consumer_version=None):
+def review_discovered(w, consumer, source_id, *, expected, discovery_ref=None, consumer_version=None, write_through=False):
     """Explicitly discover and review through the configured repository."""
     return _review_candidates(w, consumer, [(None, (source_id, None, discovery_ref))],
-                              expected=expected, consumer_version=consumer_version, group=False)
+                              expected=expected, consumer_version=consumer_version, group=False, write_through=write_through)
 
 
-def review_group(w, consumer, providers, *, expected, consumer_version=None, external=()):
+def review_group(w, consumer, providers, *, expected, consumer_version=None, external=(), write_through=False):
     """Review a vector of direct candidates together for exactly one consumer.
 
     A local provider is an authorized Node path; an external entry is
@@ -311,16 +311,16 @@ def review_group(w, consumer, providers, *, expected, consumer_version=None, ext
     if len(specs) < 2:
         raise TypedNodeError("Coordinated review requires at least two distinct providers")
     return _review_candidates(w, consumer, specs, expected=expected,
-                              consumer_version=consumer_version, group=True)
+                              consumer_version=consumer_version, group=True, write_through=write_through)
 
 
-def _review_candidate(w, consumer, provider, *, expected, consumer_version=None, external=None):
+def _review_candidate(w, consumer, provider, *, expected, consumer_version=None, external=None, write_through=False):
     return _review_candidates(w, consumer, [(provider, external)], expected=expected,
-                              consumer_version=consumer_version, group=False)
+                              consumer_version=consumer_version, group=False, write_through=write_through)
 
 
-def _review_candidates(w, consumer, specs, *, expected, consumer_version, group):
-    with w._locked():
+def _review_candidates(w, consumer, specs, *, expected, consumer_version, group, write_through=False):
+    with w._locked(write_through=write_through):
         receipt = w._receipt()
         approved, registry = accepted_state(w, receipt)
         authorities, revisions = w._load(receipt, approved)
@@ -387,6 +387,9 @@ def _review_candidates(w, consumer, specs, *, expected, consumer_version, group)
         if w._load(receipt, approved)[1] != revisions:
             raise TypedNodeError("Authority changed during review")
         ref = w.store.put(_canonical(review))
+        if write_through:
+            from .durable_workspace import retain_review
+            retain_review(w, "review", ref)
         result = {"review": asdict(ref), "consumer": consumer, "effect": review["diff"],
                   "status": "reviewed-not-accepted"}
         if group:

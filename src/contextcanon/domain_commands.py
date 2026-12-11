@@ -158,7 +158,7 @@ class DomainCommands:
 
     def review_resource_move(self, old, new, *, expected, historical=False):
         from .typed_resources import review_move
-        return review_move(self.workspace, old, new, expected=expected, historical=historical)
+        return review_move(self.workspace, old, new, expected=expected, historical=historical, write_through=self.project_owned)
 
     def apply_resource_move(self, review, *, reconcile=False):
         from .typed_resources import apply_move
@@ -206,19 +206,19 @@ class DomainCommands:
 
     def review(self, consumer, provider, *, expected, consumer_version=None):
         return review_local(self.workspace, consumer, provider, expected=expected,
-                            consumer_version=consumer_version)
+                            consumer_version=consumer_version, write_through=self.project_owned)
 
     def review_external(self, consumer, source_id, candidate, *, expected, consumer_version=None):
         return review_external(self.workspace, consumer, source_id, candidate,
-                               expected=expected, consumer_version=consumer_version)
+                               expected=expected, consumer_version=consumer_version, write_through=self.project_owned)
 
     def review_discovered(self, consumer, source_id, *, expected, discovery_ref=None, consumer_version=None):
         return review_discovered(self.workspace, consumer, source_id, expected=expected,
-                                 discovery_ref=discovery_ref, consumer_version=consumer_version)
+                                 discovery_ref=discovery_ref, consumer_version=consumer_version, write_through=self.project_owned)
 
     def review_group(self, consumer, providers, *, expected, consumer_version=None, external=()):
         return review_group(self.workspace, consumer, providers, expected=expected,
-                            consumer_version=consumer_version, external=external)
+                            consumer_version=consumer_version, external=external, write_through=self.project_owned)
 
     def accept(self, review, *, actor, rationale):
         return accept_review(self.workspace, review, actor=actor, rationale=rationale, write_through=self.project_owned)

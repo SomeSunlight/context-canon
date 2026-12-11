@@ -114,6 +114,7 @@ class WorkRecordTests(unittest.TestCase):
             code=main(base+["apply","--project-owned","--command",str(command),"--actor","fixture","--rationale","Link"])
         self.assertEqual(0,code,errors.getvalue())
         current=json.loads(out.getvalue())
+        checkpoint(self.w)
         proof=b'{"number":156,"state":"open","title":"Actual provider response shape","updated_at":"2026-12-10T12:00:00Z","html_url":"http://github.local/team/project/issues/156"}'
         response=self.root/"issue.json"
         response.write_bytes(proof)
@@ -131,12 +132,21 @@ class WorkRecordTests(unittest.TestCase):
             self.assertEqual(0,main(base+["external-read","Local156","--response",str(response)]))
         self.assertEqual("imported-response-freshness-unknown",json.loads(out.getvalue())["freshness"])
         self.assertEqual(current,work.observe(self.w))
+        with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(2,main(base+["external-read","Local156","--response",str(response),"--write-through"]))
+        self.assertEqual(current,work.observe(self.w))
         rev=current["ledger_revision"]
         with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(0,main(base+["external-read","Local156","--response",str(response),"--record",
-                "--project-owned","--actor","fixture","--rationale","Observed response",
+                "--project-owned","--write-through","--actor","fixture","--rationale","Observed response",
                 "--expected-sha256",rev["sha256"],"--expected-size",str(rev["size"])]))
         self.assertEqual(obs,work.observe(self.w)["issues"][0]["observation"])
+        fresh=restore_checkpoint(self.w.repo,self.root/"retained-provider")
+        restored=TypedWorkspace(self.w.repo,Path(fresh["control"]),LocalObjectStore(Path(fresh["store"])),
+                                node_paths=fresh["node_paths"])
+        self.assertEqual(work.observe(self.w),work.observe(restored))
+        self.assertEqual(proof,restored.store.read(ObjectRef.of(proof)))
+        self.assertEqual("unknown",self.row(work.observe(restored),"Local156")["provider_freshness"])
 
     def test_actual_issue156_public_projection(self):
         from contextcanon.issue_provider import normalize

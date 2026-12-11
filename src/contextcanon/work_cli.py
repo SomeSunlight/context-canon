@@ -74,6 +74,7 @@ def add_work_parser(sub):
     source.add_argument("--fetch", action="store_true", help="explicit read-only gh API call to configured host")
     source.add_argument("--response", type=Path, help="import an exact provider JSON response obtained by a human or harness")
     external.add_argument("--record", action="store_true")
+    external.add_argument("--write-through", action="store_true", help="retain explicitly recorded evidence in the project checkpoint")
     external.add_argument("--project-owned", action="store_true")
     external.add_argument("--expected-sha256")
     external.add_argument("--expected-size", type=int)
@@ -147,6 +148,8 @@ def handle_work_args(args):
             row = next((i for i in current["issues"] if i["spec"]["id"] == args.id), None)
             if row is None or row["authority"] is None:
                 raise TypedNodeError("Exact external Issue link required")
+            if args.write_through and not args.record:
+                raise TypedNodeError("Write-through requires explicit recording authorization")
             if args.record and (not args.project_owned or not args.actor or not args.rationale):
                 raise TypedNodeError("Explicit project-owned recording grant, actor and rationale required")
             if args.fetch:
@@ -163,7 +166,7 @@ def handle_work_args(args):
                     raise TypedNodeError("Supply both prior work revision fields")
                 expected = None if args.expected_sha256 is None else ObjectRef(args.expected_sha256, args.expected_size)
                 current = work_records.apply(w, {"op":"observe-external","id":args.id,"observation":obs},
-                    expected=expected,actor=args.actor,rationale=args.rationale,evidence=evidence)
+                    expected=expected,actor=args.actor,rationale=args.rationale,evidence=evidence,write_through=args.write_through)
             result = {"id":args.id,"observation":obs,"freshness":freshness,"recorded":args.record,
                       "ledger_revision":current["ledger_revision"]}
             if args.format == "markdown":

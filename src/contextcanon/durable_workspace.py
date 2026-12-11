@@ -33,7 +33,7 @@ PENDING = "checkpoint.pending.json"
 LOCAL_PENDING = "durable-write.pending.json"
 MAGIC = b"CCO1\0"
 ATTRIBUTES = b"objects/** -text -diff\ncheckpoint.json text eol=lf\n"
-RECORDS = re.compile(r"(edit|acceptance-abort|resource-move)-([0-9a-f]{64})\.json")
+RECORDS = re.compile(r"(edit|acceptance-abort|resource-move|review|move-review)-([0-9a-f]{64})\.json")
 # Deliberately explicit and bounded for the MVR. No inspection of arbitrary
 # file content for apparent references, and no copy of unreferenced cache bytes.
 MAX_OBJECT = 256 * 1024 * 1024
@@ -181,6 +181,19 @@ def _children(kind, data):
     else:
         raise TypedNodeError("Unknown durable evidence role")
     return refs
+
+
+def retain_review(workspace, kind, ref):
+    """Root exact review evidence inside an already authorized durable transaction."""
+    if kind not in ("review", "move-review"):
+        raise TypedNodeError("Unsupported retained review kind")
+    content = workspace.store.read(ref)
+    path = workspace.control / f"{kind}-{ref.sha256}.json"
+    previous = _read(path)
+    if previous is not None and previous != content:
+        raise TypedNodeError("Retained review identity collision")
+    if previous is None:
+        _write(path, None, content)
 
 
 def _controls(workspace):

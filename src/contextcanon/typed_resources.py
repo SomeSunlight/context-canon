@@ -125,9 +125,11 @@ def _preview(w, registry, authorities, revisions, source, destination, content):
                         for p in sorted(replacements)}}
 
 
-def review_move(w, old, new, *, expected, historical=False):
+def review_move(w, old, new, *, expected, historical=False, write_through=False):
     """Seal a review before moving, or reconstruct from exact historical evidence."""
-    with w._locked():
+    if historical and write_through:
+        raise TypedNodeError("Historical rename review cannot checkpoint an unresolved move")
+    with w._locked(write_through=write_through):
         receipt = w._receipt()
         authorities, revisions, registry = w._active_inputs(receipt)
         source, destination = _paths(w, old, new)
@@ -160,6 +162,9 @@ def review_move(w, old, new, *, expected, historical=False):
                 or _read(destination) != right):
             raise TypedNodeError("Resource or authority changed during review")
         ref = w.store.put(_canonical(data))
+        if write_through:
+            from .durable_workspace import retain_review
+            retain_review(w, "move-review", ref)
         return {"status": "reviewed-not-moved", "review": asdict(ref), **data}
 
 

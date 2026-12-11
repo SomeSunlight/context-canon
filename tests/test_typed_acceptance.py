@@ -367,6 +367,30 @@ class TypedAcceptanceTests(unittest.TestCase):
         self.assertEqual(1, len(self.open().build()[self.repo / "reader"].local_topics))
 
 
+    def test_explicit_unaccepted_review_survives_restore(self):
+        from contextcanon.durable_workspace import checkpoint, restore_checkpoint, _load_checkpoint
+        self.change_provider()
+        w = self.workspace
+        checkpoint(w)
+        old = self.raw("reader")
+        scratch = ObjectRef(**self.api.review("reader", "parent", expected=self.rev("reader"),
+                                              consumer_version="3")["review"])
+        api = DomainCommands(w, project_owned=True)
+        reviewed = api.review("reader", "parent", expected=self.rev("reader"), consumer_version="2")
+        ref = ObjectRef(**reviewed["review"])
+        self.assertEqual("reviewed-not-accepted", reviewed["status"])
+        self.assertEqual(old, self.raw("reader"))
+        self.assertEqual(reviewed, api.review("reader", "parent", expected=self.rev("reader"), consumer_version="2"))
+        self.assertNotIn(scratch, _load_checkpoint(self.repo)[3])
+        fresh = restore_checkpoint(self.repo, self.base / "retained-review")
+        restored = TypedWorkspace(self.repo, Path(fresh["control"]), LocalObjectStore(Path(fresh["store"])),
+                                  node_paths=self.paths)
+        self.assertEqual(w.store.read(ref), restored.store.read(ref))
+        self.assertEqual(old, self.raw("reader"))
+        self.assertEqual("accepted", DomainCommands(restored, project_owned=True).accept(
+            ref, actor="fixture", rationale="Explicit separate acceptance")["status"])
+        self.assertEqual("2", restored.build()[self.repo / "reader"].metadata.version)
+
     def test_durable_reviewed_acceptance_resume_and_cancel(self):
         from contextcanon.durable_workspace import checkpoint, restore_checkpoint, DIRECTORY, INDEX
         from contextcanon.durable_transaction import recover_write
