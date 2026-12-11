@@ -17,6 +17,8 @@ Writable scope: project-local planning, tests and fixture tooling, production mo
 
 ## Active I6 block — integration and hardening (#144 / #135)
 
+**I6.3 qualified** at `83ffd0dd605a927d0a9c9a77ace2822e519a66ac`: [tests 48761174651](https://github.com/SomeSunlight/context-canon/actions/runs/48761174651), [immutable corpus 48761174596](https://github.com/SomeSunlight/context-canon/actions/runs/48761174596), [GUI 48761174740](https://github.com/SomeSunlight/context-canon/actions/runs/48761174740) all green. Actual external IDE/harness qualification remains I6.6. I6.4 active: processing scope and mutation invalidation.
+
 I6.3 CI at `e5bdc2abc99c1853ae390a60889d45156514d636`: Linux focused corpus (91 tests, two errors) and full suite (641 tests, two errors, 19 skipped) failed the same new fixtures. Legacy ownership regression incorrectly ran the legacy compiler in a converted typed workspace; historical Topic fixture authored a resolved target identity, correctly refused by NodeAuthority. Use a separate unconverted legacy repository and authored locator-only target. Existing guards, assertions and frozen inputs unchanged. Fresh exact-head qualification required.
 
 I6.3b candidate: exact durable `--install-bootstrap agents|goose` and read-only `--check-bootstrap` for explicitly configured Node adapters; no absolute private paths, no copied governance, explicit portable fallback. Known legacy templates retain byte equality and normal regeneration; both legacy expected-output/check and publication refuse unmanaged or redirected targets before writes and recheck ownership at the write boundary. On-demand bootstrap is not implicitly downgraded by legacy build. Added ownership and static incomplete/unknown tests. Full combined I6.3 qualification required; actual IDE/harness recognition remains I6.6.
@@ -45,7 +47,7 @@ I5 closure checkpoint `38986323b13efc65ec405e266c15756caf796620` passed all thre
 
 - [x] I6.1: explicit offline consumption from exact durable checkout without a persistent runtime or personal manifest; share existing renderer/CLI semantics, refuse absent/corrupt/stale checkpoints and unauthorized Node selectors, verify clone/branch/byte parity. No automatic restore over a working runtime.
 - [x] I6.2: production durable record lifecycle, recovery and Git visibility, including direct edits and explicit mutation boundaries; no hidden loss of operational records or implicit private retention.
-- [ ] I6.3: optional read-only static Markdown/resource export, small harness bootstrap and unmanaged adapter ownership (#129); exact default preview parity and legacy oracle preserved.
+- [x] I6.3: optional read-only static Markdown/resource export, small harness bootstrap and unmanaged adapter ownership (#129); exact default preview parity and legacy oracle preserved.
 - [ ] I6.4: reconciliation/invalidation at relevant mutations and fresh handoff, explicit processing configuration and read-only check; actual #157/#158 repeated offline.
 - [ ] I6.5: full fresh onboarding and Git-restorable unfinished/two-stage closure (#117), exact EOL/history/rebuild and rollback (#112/#133/#106), discovery authority (#123).
 - [ ] I6.6: physical exposure/real IDE and authenticated provider/harness qualification, privacy and security, self-hosted governing scope (#131); prepare coherent RC and remaining owner gates, no automatic cutover.
