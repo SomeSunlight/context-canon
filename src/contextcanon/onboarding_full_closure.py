@@ -8,7 +8,7 @@ from pathlib import Path
 from .compiler import Compiler
 from .fs_cleanup import prune_empty_owned_directories, remove_empty_directory
 from .onboarding import project_root_from_snapshot
-from .onboarding_closure import _publication, _bytes, _directory, _files, _record, provisional_close
+from .onboarding_closure import _catalog, _publication, _bytes, _directory, _files, _record, provisional_close
 from .onboarding_handoff import _sha256
 from .onboarding_migration import RUN_FILES, _path, _receipt_path, _validate_receipt
 from .onboarding_placement import load_onboarding_placement_proposal
@@ -57,6 +57,7 @@ def _git_state(repo, paths):
 
 def _preview(repo, snapshot, workspace, catalog, *, detached_work=None):
     project = project_root_from_snapshot(snapshot)
+    catalog = _catalog(snapshot, project, catalog)
     original = _directory(workspace or default_workspace(project))
     work = OnboardingWorkspace(detached_work or original)
     evidence = load_evidence_snapshot(snapshot)

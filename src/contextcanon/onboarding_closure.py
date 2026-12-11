@@ -15,7 +15,7 @@ from .onboarding_placement_publish import PLACEMENT_ACCEPTANCE_SCHEMA, _followup
 from .onboarding_placement_review import load_placement_review
 from .onboarding_proposal import load_evidence_snapshot
 from .onboarding_storage import (
-    HANDOFF_MARKER, default_workspace, handoff_path, run_path,
+    HANDOFF_MARKER, binding_from_row, default_workspace, handoff_path, run_path,
 )
 from .onboarding_workspace import (
     OnboardingWorkspace, PLAN_MARKER, WORKSPACE_MARKER, _checkpoint_block,
@@ -61,6 +61,29 @@ def _files(root):
         elif _kind(path):
             files.add(path)
     return files
+
+
+def _catalog(snapshot, project, supplied):
+    """Use the run's retained catalog locally. Never visit remembered provider paths."""
+    from .package import load_package
+    from .version_store import package_key, version_path
+    state = snapshot / "reusable-contexts.json"
+    if not state.exists():
+        return tuple(supplied)
+    roots = []
+    for row in _record(state).get("catalog_packages", []):
+        binding = binding_from_row(row)
+        root = version_path(project, binding)
+        if not root.exists():
+            root = snapshot / "reusable-context-packages" / binding.package_digest
+        package = load_package(root)
+        if (package_key(package) != package_key(binding) or package.metadata.name != binding.name
+                or package.metadata.version != binding.version):
+            raise ContextCanonError("Retained package differs from the accepted catalog")
+        roots.append(root)
+    if supplied and {p.resolve() for p in supplied} != {p.resolve() for p in roots}:
+        raise ContextCanonError("A recorded STEP 07 catalog cannot be replaced for closure")
+    return tuple(roots)
 
 
 def _publication(snapshot, evidence, workspace, catalog):
@@ -181,6 +204,7 @@ def provisional_close(snapshot, *, workspace=None, catalog=(), apply=False, expe
     work = OnboardingWorkspace(_directory(Path(workspace) if workspace else default_workspace(project)))
     if not work.root.is_relative_to(repository):
         raise ContextCanonError("Closure requires a Git-restorable workspace inside the selected repository")
+    catalog = _catalog(snapshot, project, catalog)
     retained = _publication(snapshot, evidence, work, catalog)
     results = {snapshot / f"validated-step-{step:02d}.json": _bytes(work.root / handoff.handoff_spec(step).proposal_name)
                for step in handoff.semantic_handoff_steps()}

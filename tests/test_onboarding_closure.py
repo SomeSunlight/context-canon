@@ -30,7 +30,7 @@ class OnboardingClosureTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(main(["onboard", "placement-publish", str(snapshot),
                                    "--project", str(repo), "--catalog-package", str(source)]), 0)
-        return repo, snapshot, work, source, tasks
+        return repo.resolve(), snapshot.resolve(), work, source.resolve(), tasks
 
     def test_review_retire_retry_and_preserve_accepted_state(self):
         repo, snapshot, work, catalog, tasks = self.completed()
@@ -93,7 +93,7 @@ class OnboardingClosureTests(unittest.TestCase):
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-qm", "provisional state"], check=True)
         with tempfile.TemporaryDirectory() as temp:
-            clone = Path(temp) / "offline checkout"
+            clone = Path(temp).resolve() / "offline checkout"
             subprocess.run(["git", "clone", "--quiet", "--no-local", str(repo), str(clone)], check=True)
             snapshot = clone / snapshot.relative_to(repo)
             work = clone / work.root.relative_to(repo)
@@ -137,3 +137,28 @@ class OnboardingClosureTests(unittest.TestCase):
                 node = Compiler(clone).compile(clone / row["path"])
                 self.assertEqual(row["package_digest"], node.package_digest)
                 self.assertEqual(check_outputs(node), [])
+
+    def test_nested_custom_legacy_and_migrated_runs_keep_relationship_maintenance(self):
+        from contextcanon.onboarding_migration import migrate_onboarding
+        from tests import test_onboarding_migration
+        for migrated in (False, True):
+            with self.subTest(migrated=migrated):
+                fixture = test_onboarding_migration.OnboardingMigrationTests()
+                self.addCleanup(fixture.doCleanups)
+                helper, case, accepted = fixture.case(subtree=True, stage=12, custom=True, handoff4=True)
+                repo, project, evidence, work, _, provider = case
+                snapshot = evidence.snapshot_root
+                if migrated:
+                    migration = migrate_onboarding(project, snapshot=snapshot, workspace=work.root, apply=True)
+                    snapshot = Path(migration["snapshot"])
+                # Take the original provider offline after publication.
+                provider.rename(provider.with_name("unavailable-provider"))
+                for close in (provisional_close, full_close):
+                    preview = close(snapshot, workspace=work.root)
+                    self.assertEqual(close(snapshot, workspace=work.root, apply=True,
+                                           expected=preview["revision"])["phase"], "complete")
+                for root in accepted.catalog_roots:
+                    self.assertTrue((root / ".context/package.json").is_file())
+                helper.command(["build", "--all", str(repo)])
+                helper.command(["check", "--all", str(repo)])
+                helper.command(["propagate", "--status", "--all", str(repo)])
