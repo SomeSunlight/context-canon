@@ -211,6 +211,9 @@ def handle_domain_args(args):
                                           external=tuple((identity, Path(path)) for identity, path in args.external))
             else:
                 raise TypedNodeError("Unknown typed operation")
+        if args.project_owned_write_through and api.last_local_invalidation is not None:
+            from .local_invalidation import render
+            print(render(api.last_local_invalidation), file=sys.stderr, flush=True)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
         return 0
     except (OSError, ValueError, ContextCanonError) as exc:

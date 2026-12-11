@@ -511,7 +511,8 @@ class Session:
             # separate operation; never describe a committed edit as rejected.
             self.identity = None
             result = {"status": "saved", "receipt": receipt, "library": None,
-                      "saved_node": None, "warning": None}
+                      "saved_node": None, "warning": None,
+                      "local_invalidation": command.last_local_invalidation if command.project_owned else None}
             try:
                 library = self.refresh()
                 result["library"] = library

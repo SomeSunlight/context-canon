@@ -110,6 +110,7 @@ def _reconcile_recovery(w, ref, value, base_controls, *, cancel):
 @contextmanager
 def durable_mutation(w, *, transition=None):
     """Caller holds the workspace lock; no return until checkpoint is durable."""
+    w.last_local_invalidation = None
     with durable._project_lock(w.repo) as root:
         durable._pending_guard(w.repo, w.control)
         data, value, controls, _, _ = durable._load_checkpoint(w.repo)
@@ -182,6 +183,7 @@ def _recover_transition(w, transition, *, cancel):
 
 def recover_write(w, *, cancel=False):
     """Explicit operator recovery; only matching retained runtime can publish."""
+    w.last_local_invalidation = None
     with w._locked(recovery=True), durable._project_lock(w.repo) as root:
         local = _read(w.control / durable.LOCAL_PENDING)
         pending = _read(root / durable.PENDING)
@@ -226,7 +228,8 @@ def recover_write(w, *, cancel=False):
                 outcome = _recover_transition(w, transition, cancel=cancel)
         elif cancel:
             raise TypedNodeError("Cancellation requires exact pending project and base checkpoint")
-        observed, controls = _state(w)
+        observed, invalidation = durable._observe_locked(w, include_invalidation=True)
+        controls = durable._controls(w)
         if required_observed is not None and observed != required_observed:
             raise TypedNodeError("Recovered checkout differs from reviewed durable outcome")
         objects = durable._closure(controls, w.store.read)
@@ -243,10 +246,13 @@ def recover_write(w, *, cancel=False):
             if data != desired:
                 raise TypedNodeError("Local-only recovery marker differs from current checkpoint")
             _remove(w.control / durable.LOCAL_PENDING, local)
-            return {"status": "recovered", "revision": asdict(ObjectRef.of(data))}
+            w.last_local_invalidation = invalidation
+            return {"status": "recovered", "revision": asdict(ObjectRef.of(data)),
+                    "local_invalidation": invalidation}
         if data == desired:
             durable._verify_native(root, durable._native_expected(durable._json(desired), controls))
-            result = {"status": "recovered", "revision": asdict(ObjectRef.of(data))}
+            result = {"status": "recovered", "revision": asdict(ObjectRef.of(data)),
+                      "local_invalidation": invalidation}
         elif ObjectRef.of(data) == base:
             if required_observed is None:
                 result = durable._checkpoint_locked(w, root, expected=base)
@@ -257,6 +263,7 @@ def recover_write(w, *, cancel=False):
         else:
             raise TypedNodeError("Project checkpoint changed since pending write; inspect explicitly")
         _clear(root, w, local)
+        w.last_local_invalidation = result["local_invalidation"]
         if outcome is not None:
             result["transition"] = outcome
         return result

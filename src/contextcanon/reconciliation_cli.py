@@ -27,6 +27,8 @@ def add_reconciliation_parser(sub):
     operations.add_argument("--cycle-owner", action="append", metavar="SCOPE",
                             help="explicit owner to refresh in one deterministic multi-owner cycle; repeatable")
     operations.add_argument("--check-all", action="store_true", help="read-only check of all declared processing owners")
+    operations.add_argument("--local-invalidation", action="store_true",
+                            help="read-only local mutation invalidation hints for one explicit owner; no route freshness claim")
     p.add_argument("--work", action="store_true", help="combined current import and artifact status")
     p.add_argument("--publish", action="store_true", help="optional fixed .context/work-status.md")
     p.add_argument("--project-owned", action="store_true", help="explicit project-owned write authorization")
@@ -57,6 +59,22 @@ def handle_reconciliation_args(args):
         workspaces, unavailable, _ = load_workspaces(manifest)
         routes = work_status.load_routes(route_file)
         options = {"unavailable": unavailable, "routes": routes}
+        if args.local_invalidation:
+            if (args.owner not in workspaces or args.project_owned or args.write_through or args.publish or args.work
+                    or args.observation or args.disposition or args.actor or args.rationale or args.group
+                    or any(getattr(args, prefix + "_" + field) is not None
+                           for prefix in ("expected", "expected_artifact", "expected_output")
+                           for field in ("sha256", "size"))):
+                raise GraphError("Local invalidation requires one explicit owner and no write or decision options")
+            from .local_invalidation import observe, render
+            result = observe(workspaces[args.owner])
+            output = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n" if args.format == "json" else render(result) + "\n"
+            if hasattr(sys.stdout, "buffer"):
+                sys.stdout.buffer.write(output.encode("utf-8"))
+                sys.stdout.buffer.flush()
+            else:
+                sys.stdout.write(output)
+            return 0
         if args.cycle_owner or args.check_all:
             if (args.owner or args.publish or args.work or args.observation or args.disposition
                     or args.actor or args.rationale or args.group or any(

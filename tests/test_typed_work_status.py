@@ -136,6 +136,55 @@ class WorkStatusTests(unittest.TestCase):
         self.assertEqual(before, {name: {path.name: path.read_bytes() for path in w.control.iterdir()}
                                   for name, w in workspaces.items()})
 
+    def test_durable_mutation_local_invalidation_without_work_write_grant(self):
+        from contextcanon import local_invalidation
+        from contextcanon.domain_commands import DomainCommands
+        from contextcanon.durable_workspace import checkpoint, restore_checkpoint
+        from contextcanon.typed_nodes import NODE_FILE
+        from contextcanon.typed_workspace import TypedWorkspace
+        from contextcanon.snapshot_engine import LocalObjectStore
+        from pathlib import Path
+        w = self.w
+        workspaces = {"first": w}
+        dependent = w.repo / "implementation.py"
+        dependent.write_bytes(b"pass\n")
+        artifact_tracker.register(w, {"id":"A-1","owner":"parent",
+            "source":{"kind":"rule","origin":"p","rule":"P"},"dependent":"implementation.py",
+            "relation":"implements","title":"Implementation review"}, expected=None)
+        initial = work_status.observe(workspaces, "first")
+        recorded = work_status.record(workspaces, "first", expected_imports=None,
+                                      expected_artifacts=ObjectRef(**initial["artifacts"]["ledger_revision"]))
+        base = checkpoint(w)
+        self.assertFalse(base["local_invalidation"]["refresh_required"])
+        self.assertEqual("not-checked", base["local_invalidation"]["route_freshness"])
+        before = {name: (w.control / name).read_bytes()
+                  for name in (import_findings.FILE, artifact_tracker.FILE)}
+        authorities, revisions = w.read_authorities()
+        parent = w.repo / "parent"
+        rule = authorities[parent].rules[0]
+        command = DomainCommands(w, project_owned=True)
+        command.put_rule("parent", expected=revisions[parent], rule_id=rule.id,
+                         title=rule.title, statement="New local requirement.", why=rule.why, group=rule.group)
+        report = command.last_local_invalidation
+        self.assertTrue(report["refresh_required"])
+        self.assertEqual(["A-1"], report["missing_artifact_observations"])
+        self.assertTrue(any(row["consumer"] == "reader"
+                            and "local-candidate-differs-from-recorded" in row["reasons"] for row in report["imports"]))
+        self.assertEqual(report, local_invalidation.observe(w))
+        self.assertEqual(before, {name: (w.control / name).read_bytes() for name in before})
+        self.assertTrue(work_status.observe(workspaces, "first")["imports"]["stale"])
+        restored = restore_checkpoint(w.repo, self.root / "invalidation-restored")
+        fresh = TypedWorkspace(w.repo, Path(restored["control"]), LocalObjectStore(Path(restored["store"])),
+                               node_paths=restored["node_paths"])
+        self.assertEqual(report, local_invalidation.observe(fresh))
+        # Explicit cycle is a separate grant; it records observations but
+        # neither accepts the upstream Rule nor changes implementation evidence.
+        refreshed = work_status.record_many({"first": fresh}, ["first"], write_through=True)
+        self.assertFalse(refreshed["owners"]["first"]["imports"]["stale"])
+        self.assertEqual("review-required", next(r for r in refreshed["owners"]["first"]["imports"]["current"]
+                                                if r["consumer"]["path"] == "reader")["state"])
+        self.assertFalse(local_invalidation.observe(fresh)["refresh_required"])
+
     def test_read_only_check_invalidates_after_mutation_and_optional_output(self):
         w=self.w
         workspaces={"first":w}

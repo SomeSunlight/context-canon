@@ -18,6 +18,11 @@ class DomainCommands:
         self.workspace = workspace
         self.project_owned = project_owned
 
+    @property
+    def last_local_invalidation(self):
+        """Last successful durable local observation; no processing write grant."""
+        return self.workspace.last_local_invalidation
+
     def _node(self, path, expected):
         root = self.workspace._node(path)
         authorities, revisions = self.workspace.read_authorities()

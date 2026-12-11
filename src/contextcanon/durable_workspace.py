@@ -312,7 +312,7 @@ def _put_object(root, ref, content):
         raise TypedNodeError("Durable object collision")
 
 
-def _observe_locked(w, *, file_overrides=None):
+def _observe_locked(w, *, file_overrides=None, include_invalidation=False):
     receipt = w._receipt()
     authorities, revisions, registry = w._active_inputs(receipt)
     compiled = w._compile(authorities, registry, file_overrides=file_overrides)
@@ -321,8 +321,8 @@ def _observe_locked(w, *, file_overrides=None):
     # Validate project-owned operational records against this conversion too.
     from .artifact_tracker import _read_ledger
     from .import_findings import _load
-    _read_ledger(w, receipt)
-    _load(w, receipt)
+    artifact_raw, artifacts = _read_ledger(w, receipt)
+    _, imports = _load(w, receipt)
     from .work_records import _load as load_work, _validate_links
     _, _, issues, _ = load_work(w, receipt)
     _validate_links(w, receipt, issues)
@@ -333,7 +333,11 @@ def _observe_locked(w, *, file_overrides=None):
     _, entries = _baseline(w, receipt)
     for item in entries.values():
         resolve_package(w.store, _ref(item["snapshot"]), PackageBinding(**item["binding"]))
-    return _fingerprint(w, compiled, revisions)
+    observed = _fingerprint(w, compiled, revisions)
+    if include_invalidation:
+        from .local_invalidation import derive
+        return observed, derive(w, compiled, revisions, imports, artifact_raw, artifacts)
+    return observed
 
 
 def _pending_guard(repo, control=None):
@@ -473,7 +477,8 @@ def checkpoint(w, *, expected=None):
 
 def _checkpoint_locked(w, root, *, expected, required_observed=None):
     """Caller holds both locks; publish objects first and exact index last."""
-    observed = _observe_locked(w)
+    w.last_local_invalidation = None
+    observed, invalidation = _observe_locked(w, include_invalidation=True)
     if required_observed is not None and observed != required_observed:
         raise TypedNodeError("Checkout differs from the reviewed durable outcome")
     controls = _controls(w)
@@ -505,11 +510,13 @@ def _checkpoint_locked(w, root, *, expected, required_observed=None):
     payload = _payload(observed, controls, objects)
     # Check inputs again before committing the index. External editors do
     # not participate in this advisory lock; no multi-file atomicity claim.
-    if _observe_locked(w) != observed or _controls(w) != controls:
+    if (_observe_locked(w, include_invalidation=True) != (observed, invalidation)
+            or _controls(w) != controls):
         raise TypedNodeError("Workspace changed before durable checkpoint publication")
     _verify_native(root, desired_native)
     _write(index, before, payload)
-    return {"status": "checkpointed", "path": DIRECTORY + "/" + INDEX,
+    w.last_local_invalidation = invalidation
+    return {"local_invalidation": invalidation, "status": "checkpointed", "path": DIRECTORY + "/" + INDEX,
             "revision": asdict(ObjectRef.of(payload)), "objects": len(objects),
             "payload_bytes": sum(r.size for r in objects),
             "envelope_bytes": sum(_object_path(root, r).stat().st_size for r in objects)}

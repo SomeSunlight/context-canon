@@ -185,6 +185,9 @@ class TypedWorkspace:
         self.repo = _root(repo)
         self.control = _root(control)
         self.store = store
+        # Only an observation of the last successful durable operation;
+        # reconstruct from current inputs after reopen, never an authority.
+        self.last_local_invalidation = None
         if (self.control.is_relative_to(self.repo) or self.repo.is_relative_to(self.control)
                 or store.root.is_relative_to(self.repo) or self.repo.is_relative_to(store.root)):
             raise TypedNodeError("I1 control/store must be separate from the disposable checkout")
