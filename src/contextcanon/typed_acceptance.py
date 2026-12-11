@@ -372,7 +372,7 @@ def _review_candidates(w, consumer, specs, *, expected, consumer_version, group,
             _check_version_history(w, receipt, state["head"], binding)
             snapshot = seal_package(w.store, files, binding)
             canonical, _ = resolve_package(w.store, snapshot, binding)
-            presentation = seal_presentation(w.store, canonical, observed)
+            presentation = seal_presentation(w.store, canonical, observed, consumer=root)
             item = {"provider": provider, "binding": asdict(binding),
                     "snapshot": asdict(snapshot), "presentation": asdict(presentation)}
             selected[binding.node_id] = (item, observed, provenance)

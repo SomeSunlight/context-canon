@@ -87,6 +87,45 @@ def prove(corpus, case, root):
     assert output.getvalue().encode("utf-8") == expected_preview, name
     print(f"{name}: manifest-free checkpoint CLI equals shared preview", flush=True)
     assert not git(clone, "status", "--porcelain", "--untracked-files=all")
+    from contextcanon.typed_layout import projection_layout
+    from contextcanon.typed_retained_layout import retained_layout
+    from contextcanon.typed_nodes import TypedNodeError
+    if name == "operator-progress-candidate":
+        try:
+            projection_layout(restored, "on-demand")
+        except TypedNodeError as exc:
+            assert "Unrecognized projection bytes" in str(exc), str(exc)
+        else:
+            raise AssertionError("Expected refusal of the unpublished candidate's divergent outputs")
+        assert not git(clone, "status", "--porcelain", "--untracked-files=all")
+    else:
+        def layout(workspace, operation, mode):
+            review = operation(workspace, mode)
+            operation(workspace, mode, expected=review["revision"])
+            assert not operation(workspace, mode)["changes"]
+            return len(review["changes"])
+
+        projections = layout(restored, projection_layout, "on-demand")
+        carriers = layout(restored, retained_layout, "compact")
+        assert packages(restored) == expected, name
+        git(clone, "-c", "core.autocrlf=false", "add", "-A")
+        git(clone, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+            "commit", "-qm", "Disposable source-only project")
+        clean = root / "clean"
+        checkout_raw(clone, clean, git(clone, "rev-parse", "HEAD").decode().strip())
+        git(clean, "remote", "remove", "origin")
+        compact = restore_checkpoint(clean, root / "clean-runtime")
+        reader = TypedWorkspace(clean, Path(compact["control"]), LocalObjectStore(Path(compact["store"])),
+                                node_paths=paths)
+        assert packages(reader) == expected, name
+        layout(reader, retained_layout, "expanded")
+        layout(reader, projection_layout, "compatibility")
+        reader.rollback_activation()
+        from contextcanon.compiler import Compiler
+        for path in paths:
+            assert artifact_files(Compiler(clean).compile(clean / path)) == expected[path], (name, path)
+        print(f"{name}: {projections} generated paths, {carriers} historical package files; "
+              "source-only Git restore, expansion and pristine legacy rollback passed", flush=True)
     verify(original, case["commit"])
     print(f"{name}: {len(paths)} Nodes, {result['objects']} exact reachable objects, "
           f"{result['payload_bytes']} raw / {result['envelope_bytes']} encoded bytes; "

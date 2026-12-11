@@ -54,15 +54,16 @@ def resolve_package(store: LocalObjectStore, revision: ObjectRef,
 PRESENTATION_SCHEMA = "contextcanon/package-presentation/v1"
 
 
-def _presentation_bytes(binding, permutations):
+def _presentation_bytes(binding, permutations, token=None):
+    carrier = {} if token is None else {"carrier_token": token}
     return (json.dumps({"schema": PRESENTATION_SCHEMA, "binding": asdict(binding),
-                        "target_order": permutations}, ensure_ascii=False, sort_keys=True,
+                        "target_order": permutations, **carrier}, ensure_ascii=False, sort_keys=True,
                        separators=(",", ":")) + "\n").encode("utf-8")
 
 
 def seal_presentation(store: LocalObjectStore, package: CompiledPackage,
-                      observed: CompiledPackage) -> ObjectRef:
-    """Capture only a verified permutation of Topic targets.
+                      observed: CompiledPackage, *, consumer: Path | None = None) -> ObjectRef:
+    """Capture the verified Topic order and optional historical carrier link spelling.
 
     Legacy package manifests canonicalize target order. A live legacy Parent
     can retain authored order in memory although its exact serialized package
@@ -89,7 +90,12 @@ def seal_presentation(store: LocalObjectStore, package: CompiledPackage,
         permutations.append(order)
     if replace(observed, topics=package.topics) != package:
         raise SnapshotError("Observed package differs beyond Topic target presentation")
-    return store.put(_presentation_bytes(PackageBinding.of(package), permutations))
+    token = None
+    if consumer is not None:
+        from .version_store import version_path
+        legacy = consumer / ".context/sources" / package.package_digest
+        token = "legacy" if legacy.is_dir() else version_path(consumer, package).name
+    return store.put(_presentation_bytes(PackageBinding.of(package), permutations, token))
 
 
 def resolve_presentation(store: LocalObjectStore, revision: ObjectRef,
@@ -100,8 +106,13 @@ def resolve_presentation(store: LocalObjectStore, revision: ObjectRef,
     try:
         raw = json.loads(content)
         order = raw["target_order"]
+        token = raw.get("carrier_token")
+        if token is not None and token != "legacy":
+            from .version_store import TOKEN_LENGTHS, package_key
+            if not isinstance(token, str) or len(token) not in TOKEN_LENGTHS or not package_key(package).startswith(token):
+                raise ValueError("invalid historical carrier token")
         if (not isinstance(order, list) or len(order) != len(package.topics)
-                or _presentation_bytes(binding, order) != content):
+                or _presentation_bytes(binding, order, token) != content):
             raise ValueError("wrong presentation schema, package binding or encoding")
         topics = []
         for topic, indices in zip(package.topics, order):
@@ -109,7 +120,7 @@ def resolve_presentation(store: LocalObjectStore, revision: ObjectRef,
                     or sorted(indices) != list(range(len(topic.targets)))):
                 raise ValueError("target order is not an exact permutation")
             topics.append(replace(topic, targets=tuple(topic.targets[i] for i in indices)))
-        return replace(package, topics=tuple(topics))
+        return replace(package, topics=tuple(topics), carrier_token=token)
     except (TypeError, ValueError, KeyError, UnicodeError) as exc:
         raise SnapshotError(f"Invalid sealed package presentation: {exc}") from exc
 

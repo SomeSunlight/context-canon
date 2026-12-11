@@ -6,7 +6,6 @@ Only disposable repositories are used. No model request is made.
 import argparse
 import json
 from pathlib import Path
-import shutil
 import subprocess
 
 from contextcanon.durable_workspace import DIRECTORY, checkpoint, restore_checkpoint
@@ -14,6 +13,7 @@ from contextcanon.harness_bootstrap import bootstrap_bytes
 from contextcanon.package import artifact_files
 from contextcanon.snapshot_engine import LocalObjectStore
 from contextcanon.typed_workspace import TypedWorkspace
+from contextcanon.typed_layout import projection_layout
 from tests.test_typed_workspace import TypedWorkspaceTests
 
 
@@ -70,17 +70,10 @@ def trial(codex=False):
         stage(repo)
         term = "Apply P."
         retained = paths_with(repo, term)
-        # A separately constructed source-only fixture tests the reader's minimum
-        # contract. This is not a classifier for arbitrary user projects.
-        clean = case.base / "source-only"
-        clean.mkdir()
-        shutil.copytree(repo / DIRECTORY, clean / DIRECTORY)
-        for node in case.paths:
-            (clean / node).mkdir()
-            shutil.copyfile(repo / node / "CONTEXT.node.yaml", clean / node / "CONTEXT.node.yaml")
-        for name in ("guide.md", "alpha.md"):
-            shutil.copyfile(repo / "ref" / name, clean / "ref" / name)
-        stage(clean)
+        review = projection_layout(workspace, "on-demand")
+        projection_layout(workspace, "on-demand", expected=review["revision"])
+        stage(repo)
+        clean = repo
         observed = paths_with(clean, term)
         expected = ["parent/CONTEXT.node.yaml"]
         if observed != {"git": expected, "traversal": expected}:
@@ -102,7 +95,7 @@ def trial(codex=False):
             raise AssertionError("Atomic authoring edit did not reach the reader")
         if before != {p: p.read_bytes() for p in objects.rglob("*") if p.is_file()}:
             raise AssertionError("Sealed data changed during authoring")
-        result = {"converted_compatibility": retained, "source_only_fixture": observed,
+        result = {"converted_compatibility": retained, "source_only_checkout": observed,
                   "independent_legacy_oracles": len(case.expected), "unchanged_sealed_objects": len(before)}
         if codex:
             result["codex_instruction_discovery"] = codex_discovery(clean)

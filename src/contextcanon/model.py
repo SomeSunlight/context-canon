@@ -158,6 +158,9 @@ class CompiledPackage:
     parents: tuple[PackageDependency, ...] = ()
     resource_origins: tuple[ResourceOrigin, ...] = ()
 
+    # Consumer-scoped legacy link spelling, outside the immutable package identity.
+    carrier_token: str | None = field(default=None, compare=False, repr=False)
+
     @property
     def parent(self) -> PackageDependency | None:
         if len(self.parents) > 1:

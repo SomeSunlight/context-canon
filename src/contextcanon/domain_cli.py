@@ -34,6 +34,16 @@ def add_domain_parser(sub):
         lifecycle.add_argument("--disposable", action="store_true", required=True,
                                help="confirm explicitly authorized disposable test checkout (not production migration)")
 
+    layout = commands.add_parser("projection-layout", help="review exact generated projections of the selected Nodes")
+    layout.add_argument("--to", required=True, choices=("on-demand", "compatibility"))
+    layout.add_argument("--disposable", action="store_true", required=True)
+    layout.add_argument("--apply-revision", help="apply the exact reviewed layout")
+
+    retained = commands.add_parser("retained-layout", help="review compact or expanded historical packages")
+    retained.add_argument("--to", required=True, choices=("compact", "expanded"))
+    retained.add_argument("--disposable", action="store_true", required=True)
+    retained.add_argument("--apply-revision", help="apply the exact reviewed layout")
+
     def node_command(name, help):
         cmd = commands.add_parser(name, help=help)
         cmd.add_argument("node", help="exact authorized repository-relative Node path")
@@ -151,6 +161,12 @@ def handle_domain_args(args):
         elif op == "activate":
             workspace.activate()
             result = {"status": "activated", "nodes": list(workspace.paths)}
+        elif op == "retained-layout":
+            from .typed_retained_layout import retained_layout
+            result = retained_layout(workspace, args.to, expected=args.apply_revision)
+        elif op == "projection-layout":
+            from .typed_layout import projection_layout
+            result = projection_layout(workspace, args.to, expected=args.apply_revision)
         elif op == "rollback-activation":
             workspace.rollback_activation()
             result = {"status": "rolled-back", "nodes": list(workspace.paths)}

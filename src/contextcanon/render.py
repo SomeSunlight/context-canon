@@ -153,9 +153,15 @@ def _accepted_package_link(compiled: CompiledNode, package: CompiledPackage) -> 
     dependency = PackageDependency(package.metadata.id, package.metadata.name, package.metadata.version,
                                    package.normalized_digest, package.package_digest)
     legacy = compiled.parsed.root / ".context/sources" / package.package_digest
-    if compiled.legacy_carriers is True or (compiled.legacy_carriers is None and legacy.is_dir()):
+    token = package.carrier_token
+    if compiled.legacy_carriers is True or (compiled.legacy_carriers is None and
+            (token == "legacy" or (token is None and legacy.is_dir()))):
         return f".context/sources/{package.package_digest}/CONTEXT.md"
-    target = version_path(compiled.parsed.root, dependency) / "CONTEXT.md"
+    if token is not None and token != "legacy":
+        carrier = compiled.parsed.repo_root / ".context/versions" / token
+    else:
+        carrier = version_path(compiled.parsed.root, dependency)
+    target = carrier / "CONTEXT.md"
     return markdown_link_target(os.path.relpath(target, compiled.parsed.root).replace(os.sep, "/"))
 
 

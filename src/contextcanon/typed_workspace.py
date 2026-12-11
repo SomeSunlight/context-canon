@@ -353,7 +353,7 @@ class TypedWorkspace:
                 if len(matches) != 1:
                     raise TypedNodeError(f"Ambiguous or missing observed binding: {rel}/{binding.node_id}")
                 canonical, _ = resolve_package(self.store, revision, binding)
-                presentation = seal_presentation(self.store, canonical, matches[0])
+                presentation = seal_presentation(self.store, canonical, matches[0], consumer=self._node(rel))
                 packages.append(PackageReceipt(rel, binding, revision, presentation))
             receipt = ConversionReceipt(tuple(entries), tuple(packages))
             if len({e.node_id for e in entries}) != len(entries):
