@@ -34,7 +34,7 @@ class OnboardingRelationshipTests(unittest.TestCase):
         self.assertEqual(result, 0 if success else 2, output.getvalue())
         return output.getvalue()
 
-    def make_case(self, *, subtree=False):
+    def make_case(self, *, subtree=False, operator_init=False):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         base = Path(temporary.name)
@@ -47,6 +47,8 @@ class OnboardingRelationshipTests(unittest.TestCase):
             project = repo / "Project"
             project.mkdir()
         (project / "README.md").write_text("# Project\nProject with a Child.\n", encoding="utf-8")
+        if operator_init:
+            self.command(["onboard", "init", str(project)])
         prepared = prepare_onboarding_evidence(project)
         workspace = open_onboarding_workspace(prepared.snapshot_root, create=True)
         evidence = [{"path": "README.md", "sha256": prepared.included[0].sha256,

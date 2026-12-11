@@ -53,6 +53,9 @@ jobs:
       - run: python -m pip install -e ".[gui]" httpx==0.28.1
       - run: python -m unittest tests.test_gui_server tests.test_library -v
   browser:
+    permissions:
+      contents: read
+      issues: read
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -85,6 +88,14 @@ jobs:
         run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus" --capture-only
       - name: Prepare actual isolated typed workspaces
         run: python -m scripts.mvr_gui_fixture "$RUNNER_TEMP/mvr-corpus" "$RUNNER_TEMP/mvr-gui"
+      - name: Read linked public GitHub Issue through the authenticated product CLI
+        if: github.repository == 'SomeSunlight/context-canon' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth status --active --hostname github.com > /dev/null
+          python -m contextcanon work --manifest "$RUNNER_TEMP/mvr-gui/loaded.json" --scope context-canon external-read GH156 --fetch > "$RUNNER_TEMP/public-issue-read.json"
+          jq -e '.freshness == "observed-by-explicit-fetch" and .recorded == false and .observation.provider.host == "github.com" and .observation.provider.repository == "SomeSunlight/context-canon" and .observation.provider.number == 156 and .observation.evidence.size > 0' "$RUNNER_TEMP/public-issue-read.json"
       - name: Measure actual corpus observation and complete paged queries
         run: python -m scripts.mvr_gui_measure "$RUNNER_TEMP/mvr-gui/loaded.json" "$RUNNER_TEMP/gui-measure.json"
       - name: Launch actual GUI and exercise Chromium

@@ -118,3 +118,5 @@ identities requires its own reviewed remapping scope under #106.
 The managed Git attributes cover manifest-bound package directories and
 typed authoring/legacy projection files. Give project-owned authored Resources
 that require exact bytes their own Git attributes before the first commit.
+
+After STEP 13, explicit reset supersedes the matching provisional closure receipt. The receipt remains under the project-owned closed records. Interrupted closure must complete first. A later closure requires a fresh preview.

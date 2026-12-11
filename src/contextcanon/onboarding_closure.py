@@ -191,6 +191,52 @@ def _tasks(repository, project, evidence, workspace, prior):
     return choices, files, roots
 
 
+def reset_closure_records(snapshot, project, workspace):
+    """Preflight the selected run before reset; finish exact cleanup after journal reversal."""
+    from .onboarding_handoff import _sha256
+
+    repo = find_repo_root(project)
+    locator = snapshot.relative_to(repo).as_posix()
+    base = _directory(repo / ".context" / "closed")
+    full = _directory(base / _sha256(locator.encode())[:20]) / "closure.json"
+    if _kind(full) and _record(full).get("phase") != "complete":
+        raise ContextCanonError("Finish the pending full closure before resetting onboarding")
+    receipt = snapshot / "closure-13.json"
+    old = _read(receipt)
+    if old is None:
+        return None
+    record = _record(receipt)
+    plan = record.get("plan")
+    if (record.get("phase") != "complete" or not isinstance(plan, dict)
+            or plan.get("schema") != "contextcanon/onboarding-closure/v1" or plan.get("step") != 13
+            or plan.get("project") != project.relative_to(repo).as_posix()
+            or plan.get("workspace") != workspace.relative_to(repo).as_posix()
+            or plan.get("evidence") != load_evidence_snapshot(snapshot).evidence_digest
+            or record.get("revision") != _sha256(_canonical(plan))):
+        raise ContextCanonError("Finish or recover provisional closure before resetting onboarding")
+    archive = _directory(base / "superseded") / (record["revision"] + ".json")
+    archived = _read(archive)
+    if archived not in (None, old):
+        raise ContextCanonError("Conflicting superseded closure receipt")
+    copies = {}
+    for step in handoff.semantic_handoff_steps():
+        path = snapshot / f"validated-step-{step:02d}.json"
+        data = _read(path)
+        if data is None and archived == old:
+            continue
+        if data is None or _sha256(data) != plan["retained"].get(handoff.handoff_spec(step).proposal_name):
+            raise ContextCanonError(f"Changed validated result before reset: {path}")
+        copies[path] = data
+
+    def finish():
+        archive.parent.mkdir(parents=True, exist_ok=True)
+        _write(archive, archived, old)
+        for path, data in copies.items():
+            _remove(path, data)
+        _remove(receipt, old)
+    return finish
+
+
 def provisional_close(snapshot, *, workspace=None, catalog=(), apply=False, expected=None):
     snapshot = _directory(Path(snapshot))
     project = project_root_from_snapshot(snapshot)

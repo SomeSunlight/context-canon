@@ -68,6 +68,28 @@ class OnboardingClosureTests(unittest.TestCase):
             self.assertFalse(task.zip_path.exists())
         self.assertEqual(before, [p.read_bytes() for p in keep])
 
+    def test_explicit_reset_after_provisional_closure_can_reclose(self):
+        from contextcanon.onboarding_reset import reset_onboarding
+        repo, snapshot, work, catalog, _ = self.completed()
+        preview = provisional_close(snapshot, catalog=[catalog])
+        provisional_close(snapshot, catalog=[catalog], apply=True, expected=preview["revision"])
+        receipt = (snapshot / "closure-13.json").read_bytes()
+        copy = snapshot / "validated-step-08.json"
+        original = copy.read_bytes()
+        copy.write_bytes(original + b" ")
+        with self.assertRaisesRegex(ContextCanonError, "Changed validated result"):
+            reset_onboarding(snapshot, from_step=12)
+        self.assertEqual((snapshot / "closure-13.json").read_bytes(), receipt)
+        copy.write_bytes(original)
+        reset_onboarding(snapshot, from_step=12)
+        self.assertEqual((repo / ".context/closed/superseded" / (preview["revision"] + ".json")).read_bytes(), receipt)
+        self.assertFalse(copy.exists())
+        self.assertFalse((snapshot / "closure-13.json").exists())
+        fresh = provisional_close(snapshot, catalog=[catalog])
+        self.assertEqual(fresh["phase"], "preview")
+        self.assertEqual(provisional_close(snapshot, catalog=[catalog], apply=True,
+                                          expected=fresh["revision"])["phase"], "complete")
+
     def test_unique_result_unowned_file_and_changed_publication_refuse(self):
         _, snapshot, _, catalog, tasks = self.completed()
         task = tasks[0]
@@ -181,7 +203,7 @@ class OnboardingClosureTests(unittest.TestCase):
 
         fixture = test_onboarding_relationships.OnboardingRelationshipTests()
         self.addCleanup(fixture.doCleanups)
-        case = fixture.make_case()
+        case = fixture.make_case(operator_init=True)
         repo, project, prepared, work, _, provider = case
         fixture.accept_imports(case, [("Project (.)", "Workflow", "parent"), ("Project (.)", "Knowledge", "reference")])
         fixture.placement(case)
