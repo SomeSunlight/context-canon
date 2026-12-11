@@ -99,7 +99,7 @@ def _workspace_rel(repo, workspace):
         _kind(workspace, directory=True)
         raw = _read(workspace / "README.md")
         if raw is None or WORKSPACE_MARKER.encode() not in raw:
-            raise ContextCanonError("Refusing Git policy for unowned onboarding workspace: " + str(workspace))
+            raise ContextCanonError("Refusing to take over existing directory without ContextCanon onboarding marker: " + str(workspace))
     if not workspace.is_relative_to(repo):
         return None
     path = workspace.relative_to(repo).as_posix()

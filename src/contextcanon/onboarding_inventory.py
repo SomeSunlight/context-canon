@@ -242,8 +242,8 @@ def _default_classification(path: str, custom_rules: tuple[InventoryRule, ...]) 
     if suffix in _TEXT_SUFFIXES and stem_tokens.intersection(_RAW_RECORD_TOKENS):
         return "raw-record", "interpret", "raw-record-name", ""
 
-    if lower_name == ".gitignore":
-        return "configuration", "ignore", "gitignore", ""
+    if lower_name in {".gitignore", ".gitattributes"}:
+        return "configuration", "ignore", lower_name[1:], ""
 
     reason = _default_reason(path)
     if reason in {"root-document", "documentation", "agent-instruction"}:

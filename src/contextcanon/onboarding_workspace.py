@@ -1163,7 +1163,8 @@ def open_onboarding_workspace(
             raise ContextCanonError(
                 f"Refusing to take over existing directory without ContextCanon onboarding marker: {root}"
             )
-        ensure_onboarding_gitignore(project_root_from_snapshot(snapshot_root), root)
+        if create:
+            ensure_onboarding_gitignore(project_root_from_snapshot(snapshot_root), root)
         _refresh_framework_owned_surfaces(workspace, snapshot_root)
         return workspace
 
