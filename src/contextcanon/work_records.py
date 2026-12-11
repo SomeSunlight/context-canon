@@ -348,8 +348,9 @@ def apply(w, command, *, expected, actor, rationale, evidence=None, write_throug
     text(actor, limit=1000)
     text(rationale)
     from .durable_transaction import durable_mutation
-    if write_through and (not isinstance(command, dict) or command.get("op") in {"observe-external", "link-external"} or evidence is not None):
-        raise TypedNodeError("Write-through is not yet qualified for external evidence or linking")
+    # Explicit project-owned callers may retain external links and exact evidence.
+    # Provider normalization, evidence digest and ledger checks below remain mandatory.
+    require(isinstance(command, dict), "Invalid work command")
     with w._locked(), (durable_mutation(w) if write_through else nullcontext()):
         receipt = w._receipt()
         raw, value, issues, decisions = _load(w, receipt)

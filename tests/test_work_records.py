@@ -109,12 +109,12 @@ class WorkRecordTests(unittest.TestCase):
         authority={"kind":"github-local","host":"github.local","repository":"team/project","number":156}
         command.write_text(json.dumps({"op":"link-external","spec":self.spec("Local156"),"provider":authority}),encoding="utf-8")
         out=io.StringIO()
+        checkpoint(self.w)
         errors=io.StringIO()
         with contextlib.redirect_stdout(out),contextlib.redirect_stderr(errors):
-            code=main(base+["apply","--project-owned","--command",str(command),"--actor","fixture","--rationale","Link"])
+            code=main(base+["apply","--project-owned","--write-through","--command",str(command),"--actor","fixture","--rationale","Link"])
         self.assertEqual(0,code,errors.getvalue())
         current=json.loads(out.getvalue())
-        checkpoint(self.w)
         proof=b'{"number":156,"state":"open","title":"Actual provider response shape","updated_at":"2026-12-10T12:00:00Z","html_url":"http://github.local/team/project/issues/156"}'
         response=self.root/"issue.json"
         response.write_bytes(proof)
@@ -136,10 +136,16 @@ class WorkRecordTests(unittest.TestCase):
             self.assertEqual(2,main(base+["external-read","Local156","--response",str(response),"--write-through"]))
         self.assertEqual(current,work.observe(self.w))
         rev=current["ledger_revision"]
-        with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(0,main(base+["external-read","Local156","--response",str(response),"--record",
+        with self.assertRaisesRegex(TypedNodeError, "Exact external observation evidence"):
+            self.apply({"op":"observe-external","id":"Local156","observation":obs},
+                       evidence=b"wrong",write_through=True)
+        self.assertEqual(current,work.observe(self.w))
+        errors=io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()),contextlib.redirect_stderr(errors):
+            code=main(base+["external-read","Local156","--response",str(response),"--record",
                 "--project-owned","--write-through","--actor","fixture","--rationale","Observed response",
-                "--expected-sha256",rev["sha256"],"--expected-size",str(rev["size"])]))
+                "--expected-sha256",rev["sha256"],"--expected-size",str(rev["size"])])
+        self.assertEqual(0,code,errors.getvalue())
         self.assertEqual(obs,work.observe(self.w)["issues"][0]["observation"])
         fresh=restore_checkpoint(self.w.repo,self.root/"retained-provider")
         restored=TypedWorkspace(self.w.repo,Path(fresh["control"]),LocalObjectStore(Path(fresh["store"])),

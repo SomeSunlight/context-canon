@@ -2,6 +2,8 @@
 
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 
+I6.2d Linux focused CI 48749900153 failed only the external observation CLI regression (84 tests, one failure); the explicit I6.2b refusal in work_records.apply still blocked the newly authorized operation. Remove that obsolete restriction while retaining exact evidence/provider normalization and no external writes. Exercise both durable external linking and observation, wrong-evidence refusal and restore, and surface CLI stderr on failure. Fresh exact-head qualification required.
+
 I6.2d implementation candidate: explicit write-through review roots reuse the typed evidence closure; unaccepted review retention never accepts a pin or moves a Resource. Historical rename remains separately gated. External Issue observation `--record --project-owned --write-through` retains the exact response, not provider authority. Added isolated restore/apply, scratch exclusion, idempotence and provider observation regressions. Exact-head qualification pending.
 
 I6.2c qualified at `c303aca25c895a8fa5ecd5e4d0cece11638532f8`: [tests 48748833052](https://github.com/SomeSunlight/context-canon/actions/runs/48748833052), [corpus 48748833075](https://github.com/SomeSunlight/context-canon/actions/runs/48748833075), [GUI 48748833085](https://github.com/SomeSunlight/context-canon/actions/runs/48748833085) all green. I6.2d next: explicit Git-retained unaccepted reviews and external observation write-through; then external rename reconciliation and readable native record source boundary.
