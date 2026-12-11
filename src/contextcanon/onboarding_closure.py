@@ -173,11 +173,21 @@ def _tasks(repository, project, evidence, workspace, prior):
                     raise ContextCanonError(f"Unreviewed handoff appeared: {root}")
                 continue
             selection = _selection(root, spec) if prior is None else prior[key]
-            if (not isinstance(selection, dict) or set(selection) != {"evidence", "zip", "result"}
+            if (not isinstance(selection, dict) or set(selection) not in ({"evidence", "zip", "result"}, {"evidence", "zip", "result", "compact"})
+                    or ("compact" in selection and selection["compact"] is not True)
                     or not isinstance(selection["evidence"], list)
                     or type(selection["zip"]) is not bool or type(selection["result"]) is not bool):
                 raise ContextCanonError("Invalid handoff selection in closure receipt")
             wanted = _task_files(root, spec, evidence, workspace, selection)
+            manifest = root / handoff.HANDOFF_CONTROL_DIR / handoff.HANDOFF_MANIFEST_NAME
+            compact = {manifest}
+            if selection["result"]:
+                compact.add(root / handoff.HANDOFF_CONTROL_DIR / handoff.HANDOFF_RESULT_NAME)
+            if (prior is None and not selection["zip"] and present == compact
+                    and handoff._committed_manifest(project, manifest, wanted[manifest])):
+                selection["compact"] = True
+            if selection.get("compact"):
+                wanted = {p: wanted[p] for p in compact}
             if present - wanted.keys() or (prior is None and present != wanted.keys()):
                 raise ContextCanonError(f"Unexpected or missing files in reviewed handoff: {root}")
             for path in present:

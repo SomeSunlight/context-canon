@@ -23,7 +23,7 @@ from tests.test_typed_workspace import source, edge
 
 
 class ContextGraphTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, *, reader_adapters=()):
         self.tmp = tempfile.TemporaryDirectory(prefix="ccg-")
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name).resolve()
@@ -48,7 +48,7 @@ class ContextGraphTests(unittest.TestCase):
             "reader": source("b", "Reader", "B",
                              edge("Parent", "../parent", "p") + "\n\n"
                              + edge("Reference", "../ref", "r", "reference"),
-                             topic=topic),
+                             topic=topic, adapters=reader_adapters),
         }
         for rel, content in inputs.items():
             root = self.repo / rel

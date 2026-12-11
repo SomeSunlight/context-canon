@@ -46,3 +46,26 @@ under the same settings. For restricted clients, use the portable export
 offline. For IntelliJ, record default search and replace, directory scope
 and rename results plus pre/post hashes. A CLI search or provider GET covers
 only its own surface.
+
+### Reproducible client task
+
+From a checkout with the candidate installed, run
+`python -m scripts.mvr_client_fixture DESTINATION` with a new destination
+outside the checkout. This creates one synthetic local Git repository, the
+matching portable export and one task. The program verifies offline checkpoint
+restoration before returning. No source project, personal Library, credentials
+or private provider is required to create the fixture.
+
+Start each shell-capable client in `DESTINATION/project/reader`. Give it only
+the text from `DESTINATION/task.txt`. Give a restricted/tool-less client the
+same task and the portable directory. Repeat in fresh sessions, keeping model
+and settings fixed. If the client cannot open files itself, record which export
+files the operator supplied. Keep the answer key and repository documentation
+outside the client's input.
+
+The expected effective Rules are P and B. Reader#T requires the registered
+guide and the Parent Context. The exact first line is `# Registered guide`.
+R is an informational Reference Rule. Compare the pristine Git status
+afterward. Record actual discovery, reads and answer correctness independently.
+A public GitHub GET and AGENTS.md discovery do not qualify corporate GitHub
+Local or verified reasoning by a particular provider/model.

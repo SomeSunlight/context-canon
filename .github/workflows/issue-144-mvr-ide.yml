@@ -32,12 +32,18 @@ jobs:
           echo "8a287528d830e6cdec2ded13c974c39a35b7555243c22d8b83113c96c26630aa  $RUNNER_TEMP/idea.tar.gz" | sha256sum --check
           mkdir "$RUNNER_TEMP/idea"
           tar -xzf "$RUNNER_TEMP/idea.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/idea"
-      - name: Exercise the actual project Replace in Files dialog
+      - name: Observe the disposable IDE session
+        id: desktop
         run: |
           xvfb-run -a -s '-screen 0 1440x1000x24' bash -c 'openbox > "$RUNNER_TEMP/openbox.log" 2>&1 & python -m scripts.mvr_idea_trial "$RUNNER_TEMP/idea/bin/idea.sh" "$RUNNER_TEMP/idea-evidence"'
+      - name: Confirm actual IntelliJ replacement qualification
+        if: steps.desktop.outputs.qualified == 'true'
+        run: jq -e '.qualified == true' "$RUNNER_TEMP/idea-evidence/outcome.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: disposable-intellij-desktop
-          path: ${{ runner.temp }}/idea-evidence/*.png
+          path: |
+            ${{ runner.temp }}/idea-evidence/*.png
+            ${{ runner.temp }}/idea-evidence/outcome.json
           retention-days: 7

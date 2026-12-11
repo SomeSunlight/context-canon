@@ -29,6 +29,9 @@ SHARED_RULES = (
     "**/contextcanon-onboarding-*/handoffs/",
 )
 ATTR_RULES = (
+    "**/.context/handoffs/*/.owner.json",
+    "**/.context/handoffs/*/.contextcanon-handoff/manifest.json",
+    "**/.context/handoffs/*/.contextcanon-handoff/RESULT.json",
     "**/.context/onboarding/**",
     "**/.context/onboarding-migrations/**",
     "**/.context/closed/**",
@@ -126,6 +129,22 @@ def _custom_rules(raw, start, end):
     return result
 
 
+def _handoff_rules(roots):
+    # Git cannot reinclude a file below an excluded directory. Traverse only
+    # the task root and its control directory; copied Evidence and ZIPs stay out.
+    for root in sorted(roots):
+        yield root
+        yield "!" + root
+        yield root + "**"
+        yield "!" + root + "*/"
+        if root == "**/.context/handoffs/":
+            yield "!" + root + "*/.owner.json"
+        control = "!" + root + "*/.contextcanon-handoff/"
+        yield control
+        yield control + "manifest.json"
+        yield control + "RESULT.json"
+
+
 def _attr_pattern(path):
     return json.dumps("/" + path + "/**", ensure_ascii=False)
 
@@ -151,7 +170,7 @@ def plan(project, workspace):
         raw = before[path] or b""
         if path.parent == repo:
             raw = replace_block(raw, CANDIDATE_START, CANDIDATE_END, TRANSIENT_STORE_RULES)
-            raw = replace_block(raw, SHARED_START, SHARED_END, SHARED_RULES)
+            raw = replace_block(raw, SHARED_START, SHARED_END, _handoff_rules(SHARED_RULES))
         if path.parent == project or _bounds(raw, LOCAL_START, LOCAL_END) is not None:
             custom = _custom_rules(raw, LOCAL_START, LOCAL_END)
             if workspace_rel is not None and Path(workspace).absolute().is_relative_to(path.parent):
@@ -159,7 +178,7 @@ def plan(project, workspace):
                 custom.add("/" + relative + "/handoffs/")
             raw = replace_block(raw, LOCAL_START, LOCAL_END,
                                 ("# Active onboarding records are Git-visible; only task copies are scratch.",
-                                 *sorted(custom)))
+                                 *_handoff_rules(custom)))
         # The root also needs a custom legacy task-copy exclusion when a
         # subtree uses a custom workspace outside that subtree.
         if path.parent == repo and workspace_rel is not None and project != repo:
@@ -167,7 +186,7 @@ def plan(project, workspace):
             local.add("/" + workspace_rel + "/handoffs/")
             raw = replace_block(raw, LOCAL_START, LOCAL_END,
                                 ("# Active onboarding records are Git-visible; only task copies are scratch.",
-                                 *sorted(local)))
+                                 *_handoff_rules(local)))
         desired[path] = raw
     attrs = repo / ".gitattributes"
     raw = before[attrs] or b""
@@ -202,7 +221,7 @@ def plan(project, workspace):
               "limits": ["Git visibility does not commit or restore missing historical files.",
                          "Review Evidence and human records before staging; do not commit private data.",
                          "User and nested Git ignore/attribute overrides may still exclude or transform bytes.",
-                         "Retain unique unimported RESULT.json separately before discarding task copies."]}
+                         "Review Git-visible raw handoff results before committing; validation and acceptance remain explicit."]}
     report["revision"] = ObjectRef.of(json.dumps(report, sort_keys=True, ensure_ascii=False).encode()).sha256
     return report, before, desired
 

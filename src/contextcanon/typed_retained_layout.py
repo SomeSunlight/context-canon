@@ -1,8 +1,8 @@
 """Reviewed physical layout of exact historical packages in a wholly typed disposable checkout."""
 from dataclasses import asdict
 import json
-import subprocess
 import re
+import subprocess
 
 from .compiler import discover_nodes
 from .durable_workspace import (
@@ -21,9 +21,8 @@ SCHEMA = "contextcanon/retained-layout/v1"
 ATTRIBUTES = b"objects/** -text -diff -filter -ident -working-tree-encoding\nindex.json text eol=lf\n"
 
 
-def _stores(w):
-    nodes = {w._node(p) for p in w.paths}
-    declared = {p for p in discover_nodes(w.repo)}
+def _require_exclusive_scope(w, nodes):
+    declared = set(discover_nodes(w.repo))
     # discover_nodes uses legacy inputs. A previously compacted typed sibling
     # also owns this repository's shared version library.
     for path in w.repo.rglob("CONTEXT.node.yaml"):
@@ -42,23 +41,29 @@ def _stores(w):
                     active = bool(_files(directory))
                 if active:
                     raise TypedNodeError("Active onboarding needs the expanded version library")
-    return {w.repo / ".context/versions", *(p / ".context/sources" for p in nodes)}
 
 
-def _entries(w, stores):
+def _entries(w, stores, *, selected=None):
     entries = {}
+    total = 0
+    count = 0
     for store in sorted(stores):
         _parents(w.repo, store)
         if not _kind(store, directory=True):
             continue
         for carrier in sorted(store.iterdir()):
+            if selected is not None and carrier.relative_to(w.repo).as_posix() not in selected:
+                continue
             if carrier.is_file() and _kind(carrier):
                 continue  # Library-level documentation stays with its owner.
             if not _kind(carrier, directory=True) or not re.fullmatch(r"[0-9a-f]{16,64}", carrier.name):
                 raise TypedNodeError(f"Unrecognized retained package locator: {carrier}")
             files = _files(carrier)
-            if any(p.stat().st_size > MAX_OBJECT for p in files):
-                raise TypedNodeError("Excessive retained package file")
+            sizes = [p.stat().st_size for p in files]
+            total += sum(sizes)
+            count += len(sizes)
+            if any(size > MAX_OBJECT for size in sizes) or total > MAX_TOTAL or count > MAX_COUNT:
+                raise TypedNodeError("Excessive retained package inventory")
             if files:
                 entries[carrier.relative_to(w.repo).as_posix()] = {
                     p.relative_to(carrier).as_posix(): _read(p) for p in sorted(files)}
@@ -99,17 +104,22 @@ def retained_layout(w, mode, *, expected=None):
         index, state, controls, _, _ = _load_checkpoint(w.repo)
         if _observe_locked(w) != state["observed"] or _controls(w) != controls:
             raise TypedNodeError("A matching durable checkpoint is required")
-        stores = _stores(w)
-        live = _entries(w, stores)
+        nodes = {w._node(p) for p in w.paths}
+        if mode == "compact":
+            _require_exclusive_scope(w, nodes)
+        stores = {w.repo / ".context/versions", *(p / ".context/sources" for p in nodes)}
         directory = w.repo / ".context/retained"
         _parents(w.repo, directory)
         exists = _kind(directory, directory=True)
         attrs = _read(directory / ".gitattributes")
-        saved = _read(directory / "index.json")
+        saved_path = directory / "index.json"
+        if _kind(saved_path) and saved_path.stat().st_size > 32 * 1024 * 1024:
+            raise TypedNodeError("Excessive retained archive index")
+        saved = _read(saved_path)
         children = {p.name for p in directory.iterdir()} if exists else set()
         if children and (attrs != ATTRIBUTES or children - {".gitattributes", "index.json", "objects"}):
             raise TypedNodeError("Unowned retained archive destination")
-        packages = live
+        packages = {}
         if saved is not None:
             try:
                 record = json.loads(saved)
@@ -123,6 +133,9 @@ def retained_layout(w, mode, *, expected=None):
                             for key, rows in record["packages"].items()}
             except (KeyError, TypeError, AttributeError, ValueError) as exc:
                 raise TypedNodeError("Invalid retained archive") from exc
+        live = _entries(w, stores, selected=packages if mode == "expanded" else None)
+        if mode == "compact":
+            packages.update({key: files for key, files in live.items() if key not in packages})
         _verify(w, stores, packages)
         rows = {k: {r: asdict(ObjectRef.of(data)) for r, data in files.items()} for k, files in packages.items()}
         manifest = _canonical({"schema": SCHEMA, "nodes": list(w.paths), "packages": rows})
@@ -156,13 +169,13 @@ def retained_layout(w, mode, *, expected=None):
             return result
         if expected != revision:
             raise TypedNodeError("Retained layout requires the exact reviewed revision")
-        if changes and saved is None:
+        if mode == "compact" and changes and saved != manifest:
             _directory(directory)
             _write(directory / ".gitattributes", attrs, ATTRIBUTES)
             for files in packages.values():
                 for content in files.values():
                     _put_object(directory, ObjectRef.of(content), content)
-            _write(directory / "index.json", None, manifest)
+            _write(directory / "index.json", saved, manifest)
         for name, content in changes:
             path = w.repo / name
             _parents(w.repo, path, create=mode == "expanded")

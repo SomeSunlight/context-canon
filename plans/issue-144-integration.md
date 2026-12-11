@@ -155,3 +155,25 @@ The first I6.6 exposure trial finds the same rule in eight files after compatibi
 I6.6 candidate: reviewed, reversible on-demand layout and compact retained package history in a disposable checkout. An independent AI Workstation trial exposed Official Context drift after detaching an old Node-local carrier. Seal its verified presentation locator at conversion/review; earlier records remain readable. Four accepted projects now pass source-only Git clone, complete package equality, expansion and pristine legacy rollback locally. The unpublished #158 candidate retains its five known divergent outputs and refuses their retirement. See [layout and final qualification](../docs/mvr-source-layout.md). Actual IDE and client task qualification remain open.
 
 At 63a0d916 the real Codex CLI 0.172.0-alpha.2 prompt-input trial passed in CI, as did the Chromium and public provider workflow. The frozen independent oracle detected an extra field on the serialized package record even when no spelling was supplied. Keep the package dataclass identical to the accepted format. A consumer-scoped rendering map now carries the path spelling separately. The oracle, fixtures, expected digests and comparisons are unchanged. A separate pinned IntelliJ Community desktop trial exercises the actual Linux project replacement dialog on a disposable source-only checkout; only a completed positive result qualifies that operation.
+
+### Governing the implementation (#131)
+
+Files under `src/contextcanon/` implement the ContextCanon project. The proposed
+governing Context for project development is **ContextCanon Framework
+Development**. In the actual accepted graph it inherits 13 Foundation Rules
+and 17 Development Workflow Rules, and adds 13 local Rules. The project would
+therefore apply Foundation to its implementation while both library Nodes keep
+their independent ownership. The repository Gateway has no local or inherited
+Rules. Its Required development Topic directs developers to that same effective
+Context. A Topic link and a normative Parent edge have distinct semantics.
+
+The isolated #131 regression compiles a disposable scoped child against the
+real Framework Development package and checks all 43 normative identities.
+That child demonstrates the rule set. It does not require adding a permanent
+Node at every source directory. The current repository still lacks an explicit
+machine-readable assignment of its compiler directory to the project
+development Node. A change to the live self-hosted topology is outside this PR.
+
+At `abfa7f0eaebde602dcfef624c90a200bce63c704` [Linux and native Windows](https://github.com/SomeSunlight/context-canon/actions/runs/48788258303), the [immutable corpus](https://github.com/SomeSunlight/context-canon/actions/runs/48788258444) and [GUI/public provider](https://github.com/SomeSunlight/context-canon/actions/runs/48788258258) passed. Real Codex CLI prompt inclusion passed; the 211-package independent legacy oracle is unchanged. Four accepted real projects restore in the source-only layout; the unpublished #158 case refuses drift. The [actual IntelliJ startup evidence](https://github.com/SomeSunlight/context-canon/actions/runs/48788258374) shows the Community Edition agreement before opening the fixture. No acceptance was provided. The desktop qualification is unverified. The trial now reports that prerequisite and skips the positive qualification step. No corporate GitHub Local or private model trial took place.
+
+Final client fixture: a synthetic Git project with configured bootstrap and a matching tool-less export and task. Expanded package recovery remains possible for a newly active neighboring run; later independently verified package identities can join the compact archive. I6.5 follow-up: exact pending returned handoff input, owner and manifest now survive Git commit/clone before validation; immutable Evidence reconstructs the ignored copies/ZIP, including the handoff's selected subset. An unvalidated result never acquires authority from Git. Requalification required for this extension.

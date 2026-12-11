@@ -16,8 +16,9 @@ from contextcanon.typed_workspace import (
 from contextcanon import typed_workspace
 
 
-def source(identity, name, rule, imports="", topic=""):
-    return (f'# {name}\n<!-- ctx:node id="{identity}" name="{name}" version="1" -->\n\n'
+def source(identity, name, rule, imports="", topic="", *, adapters=()):
+    configured = ' adapters="' + ",".join(adapters) + '"' if adapters else ""
+    return (f'# {name}\n<!-- ctx:node id="{identity}" name="{name}" version="1"{configured} -->\n\n'
             + ("## Context Imports\n\n" + imports + "\n\n" if imports else "")
             + f'## Local Rules\n\n- **{rule}:** Apply {rule}.\n'
               f'  Why: Regression fixture.\n  <!-- ctx:rule id="{rule}" -->\n'

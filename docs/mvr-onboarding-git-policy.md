@@ -33,7 +33,7 @@ Custom in-repository workspace paths are registered explicitly.
 | Authored Context, selected Resources, exact accepted packages | Durable, retain |
 | Active onboarding Evidence, human review, decisions, PLAN, recovery and migration records | Durable while required |
 | Prepared task copies and ZIPs, unaccepted candidate scratch | Ignored; reconstructible inputs |
-| Unique returned RESULT.json | Import and validate; preserve before deleting scratch |
+| Handoff owner, manifest and unique returned RESULT.json | Git-visible at the task control path, including before validation. Review private content before committing. |
 | Personal IDE settings or credentials | Not project knowledge; review carefully, keep private |
 
 A Git-visible file is not necessarily staged, tracked, committed or safe to
@@ -120,3 +120,5 @@ typed authoring/legacy projection files. Give project-owned authored Resources
 that require exact bytes their own Git attributes before the first commit.
 
 After STEP 13, explicit reset supersedes the matching provisional closure receipt. The receipt remains under the project-owned closed records. Interrupted closure must complete first. A later closure requires a fresh preview.
+
+A clone can retain the exact raw returned result and manifest without any task input copies. Opening that handoff reconstructs missing input copies from its committed exact manifest and frozen Evidence. Existing altered inputs still refuse. Neither Git restoration nor input regeneration imports or accepts a result.

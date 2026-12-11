@@ -1,6 +1,7 @@
 """Drive IntelliJ IDEA's actual Linux Replace in Files dialog in a disposable project."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
@@ -62,6 +63,11 @@ def main(launcher, evidence):
             while time.monotonic() < deadline:
                 time.sleep(3)
                 text = screen("startup").lower()
+                if "terms" in text and "user agreement" in text and "accept" in text:
+                    print(json.dumps({"status": "unverified", "reason": "interactive vendor agreement",
+                                      "observed": "IntelliJ Community Edition startup", "qualified": False}),
+                          flush=True)
+                    return False
                 if "trust" in text and "project" in text:
                     click_words("trust", ["trust", "project"])
                 if "project" in text and ("context.node.yaml" in text or "search everywhere" in text
@@ -101,6 +107,7 @@ def main(launcher, evidence):
             print(json.dumps({"product": "IntelliJ IDEA Community 2024.3.5", "os": "Ubuntu/X11",
                               "operation": "Replace in Files / Replace All", "changed_sources": 1,
                               "unchanged_historical_objects": len(sealed)}))
+            return True
         finally:
             process.terminate()
             log.close()
@@ -113,4 +120,17 @@ if __name__ == "__main__":
     parser.add_argument("launcher", type=Path)
     parser.add_argument("evidence", type=Path)
     args = parser.parse_args()
-    main(args.launcher, args.evidence)
+    qualified = main(args.launcher, args.evidence)
+    (args.evidence / "outcome.json").write_text(json.dumps({"qualified": qualified,
+        "result": "exact replacement and unchanged history" if qualified else "interactive vendor agreement"}),
+        encoding="utf-8")
+    output = os.environ.get("GITHUB_OUTPUT")
+    if output:
+        with open(output, "a", encoding="utf-8") as record:
+            record.write(f"qualified={str(qualified).lower()}\n")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as report:
+            report.write("Actual Linux IntelliJ Replace in Files: " +
+                         ("qualified on the disposable checkout.\n" if qualified else
+                          "**unverified**. The installed IDE displayed its interactive user agreement.\n"))

@@ -90,6 +90,39 @@ class OnboardingClosureTests(unittest.TestCase):
         self.assertEqual(provisional_close(snapshot, catalog=[catalog], apply=True,
                                           expected=fresh["revision"])["phase"], "complete")
 
+    def test_unimported_result_survives_clone_without_task_inputs_or_acceptance(self):
+        from tests.test_onboarding_git_policy import git
+        repo, snapshot, work, catalog, tasks = self.completed()
+        selected = [json.loads(tasks[0].manifest_path.read_bytes())["evidence"][0]["path"]]
+        tasks[0] = build_semantic_handoff(snapshot, work.root, step=4, evidence_paths=selected, refresh=True)
+        raw = b'{\r\n "unreviewed": true\n}\r\n'
+        tasks[0].result_path.write_bytes(raw)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", "Interrupted semantic review")
+        with tempfile.TemporaryDirectory() as temp:
+            clone = Path(temp).resolve() / "clone"
+            git(repo, "clone", "-q", "--no-local", "-c", "core.autocrlf=true", str(repo), str(clone))
+            def cloned(path):
+                return clone / path.resolve().relative_to(repo)
+            run = cloned(snapshot)
+            tree = cloned(tasks[0].root)
+            self.assertEqual(cloned(tasks[0].result_path).read_bytes(), raw)
+            self.assertFalse(cloned(tasks[0].zip_path).exists())
+            self.assertTrue(all(p.name in {".owner.json", "manifest.json", "RESULT.json"}
+                                for p in tree.rglob("*") if p.is_file()))
+            # The workflow state still owns the previous validated proposal.
+            with self.assertRaisesRegex(ContextCanonError, "validated result"):
+                provisional_close(run, catalog=[cloned(catalog)])
+            self.assertNotEqual(cloned(work.structure_proposal_path).read_bytes(), raw)
+            rebuilt = build_semantic_handoff(run, cloned(work.root), step=4)
+            self.assertEqual(rebuilt.result_path.read_bytes(), raw)
+            self.assertTrue(rebuilt.zip_path.is_file())
+            self.assertEqual(rebuilt.zip_path.read_bytes(), tasks[0].zip_path.read_bytes())
+            rebuilt.result_path.write_bytes(cloned(work.structure_proposal_path).read_bytes())
+            preview = provisional_close(run, catalog=[cloned(catalog)])
+            self.assertTrue(any(v.get("compact") for v in preview["plan"]["tasks"].values()))
+            provisional_close(run, catalog=[cloned(catalog)], expected=preview["revision"], apply=True)
+
     def test_unique_result_unowned_file_and_changed_publication_refuse(self):
         _, snapshot, _, catalog, tasks = self.completed()
         task = tasks[0]

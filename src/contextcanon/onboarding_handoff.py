@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import subprocess
 import shutil
 import zipfile
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ from .onboarding_proposal import EvidenceSnapshot, SnapshotEvidence, load_eviden
 from .package import artifact_files
 from .onboarding_workspace import write_utf8
 from .path_budget import preflight_paths
-from .parser import ContextCanonError
+from .parser import ContextCanonError, find_repo_root
 
 
 HANDOFF_SCHEMA = "contextcanon/semantic-handoff/v1"
@@ -314,18 +315,36 @@ def _expected_inputs(
     return expected
 
 
-def _verify_existing_inputs(expected: dict[Path, bytes], root: Path) -> None:
+def _committed_manifest(project, path, expected):
+    repo = find_repo_root(project)
+    if not path.is_relative_to(repo):
+        return False
+    git = subprocess.run(["git", "-C", str(repo), "cat-file", "blob", "HEAD:" + path.relative_to(repo).as_posix()],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return git.returncode == 0 and git.stdout == expected
+
+
+def _verify_existing_inputs(expected: dict[Path, bytes], root: Path, project: Path) -> None:
+    from .typed_workspace import _kind, _write
+    missing = []
     for path, file_bytes in expected.items():
-        if not path.is_file():
-            raise ContextCanonError(
-                f"Semantic handoff input is missing: {path.relative_to(root).as_posix()}. "
-                "Use --refresh to rebuild this disposable handoff."
-            )
-        if path.read_bytes() != file_bytes:
+        for parent in reversed(path.relative_to(root).parents):
+            _kind(root / parent, directory=True)
+        if not _kind(path):
+            missing.append(path)
+        elif path.read_bytes() != file_bytes:
             raise ContextCanonError(
                 f"Semantic handoff input was modified: {path.relative_to(root).as_posix()}. "
                 "Use --refresh to rebuild this disposable handoff."
             )
+    if missing:
+        manifest = root / HANDOFF_CONTROL_DIR / HANDOFF_MANIFEST_NAME
+        if not _committed_manifest(project, manifest, expected[manifest]):
+            raise ContextCanonError(f"Semantic handoff input is missing: {missing[0].relative_to(root)}. "
+                                    "Use --refresh to rebuild this disposable handoff.")
+        for path in missing:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            _write(path, None, expected[path])
 
 
 def _write_inputs(expected: dict[Path, bytes]) -> None:
@@ -404,6 +423,17 @@ def build_semantic_handoff(
     project = project_root_from_snapshot(snapshot_root)
     root, zip_path = handoff_locations(project, snapshot.evidence_digest, workspace, step)
     central = root.parent.name == "handoffs" and root.parent.parent.name == ".context"
+    # On a compact Git restore the committed task selection may be narrower
+    # than the full frozen snapshot. Recreate that selection by default.
+    manifest_path = root / HANDOFF_CONTROL_DIR / HANDOFF_MANIFEST_NAME
+    if (evidence_paths is None and not refresh and manifest_path.is_file()
+            and not (root / HANDOFF_CONTROL_DIR / HANDOFF_INSTRUCTION_NAME).exists()
+            and _committed_manifest(project, manifest_path, manifest_path.read_bytes())):
+        saved = _read_owned_manifest(manifest_path).get("evidence")
+        if not isinstance(saved, list) or any(not isinstance(row, dict) or not isinstance(row.get("path"), str)
+                                              for row in saved):
+            raise ContextCanonError("Invalid committed semantic handoff Evidence selection")
+        evidence_paths = [row["path"] for row in saved]
     entries = _selected_evidence(snapshot, evidence_paths)
     manifest_value = _manifest(spec, snapshot, entries, instruction_bytes, parent_context)
     manifest_bytes = (
@@ -425,7 +455,7 @@ def build_semantic_handoff(
             shutil.rmtree(root)
             created = True
         elif same:
-            _verify_existing_inputs(expected, root)
+            _verify_existing_inputs(expected, root, project)
             created = False
         else:
             if result_path.is_file():
