@@ -965,6 +965,14 @@ def main(argv: list[str] | None = None) -> int:
     onboard_migrate.add_argument("--apply", action="store_true", help="copy and verify frozen state, activate short root storage, then retire only verified old files")
     _add_workspace(onboard_migrate)
 
+    close = onboard_sub.add_parser("close", help="preview reviewed closure of a published onboarding run")
+    close.add_argument("snapshot", help="selected frozen Evidence snapshot")
+    close.add_argument("--step", type=int, choices=(13,), required=True)
+    _add_workspace(close)
+    close.add_argument("--catalog-package", action="append", default=[], help="retained exact legacy catalog package")
+    close.add_argument("--apply", action="store_true")
+    close.add_argument("--expected", help="exact revision from preview")
+
     policy = onboard_sub.add_parser("git-policy", help="preview in-place durable onboarding Git policy; no staging")
     policy.add_argument("project", nargs="?", default=".")
     _add_workspace(policy)
@@ -1486,6 +1494,15 @@ def main(argv: list[str] | None = None) -> int:
                     print("Preview only. Rerun with --apply to migrate these verified inputs.")
                 elif result.get("workspace"):
                     print(f"Continue with {result['workspace']}/PLAN.md; reviews and frozen inputs are unchanged.")
+                return 0
+
+            if args.onboard_command == "close":
+                import json
+                from .onboarding_closure import provisional_close
+                result = provisional_close(snapshot, workspace=_workspace_path(args.workspace),
+                                           catalog=tuple(Path(p) for p in args.catalog_package),
+                                           apply=args.apply, expected=args.expected)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
                 return 0
 
             if args.onboard_command == "git-policy":

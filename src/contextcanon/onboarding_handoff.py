@@ -334,6 +334,28 @@ def _write_inputs(expected: dict[Path, bytes]) -> None:
         path.write_bytes(file_bytes)
 
 
+def _encode_zip(destination, root: Path, expected: dict[Path, bytes], directory_name: str) -> None:
+    with zipfile.ZipFile(
+        destination,
+        mode="w",
+        compression=zipfile.ZIP_DEFLATED,
+        compresslevel=9,
+    ) as archive:
+        for path in sorted(expected):
+            rel = path.relative_to(root).as_posix()
+            arcname = f"{directory_name}/{rel}"
+            info = zipfile.ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            archive.writestr(
+                info,
+                expected[path],
+                compress_type=zipfile.ZIP_DEFLATED,
+                compresslevel=9,
+            )
+
+
 def _write_deterministic_zip(
     root: Path,
     zip_path: Path,
@@ -342,27 +364,8 @@ def _write_deterministic_zip(
 ) -> None:
     temporary = zip_path.with_suffix(zip_path.suffix + ".tmp")
     temporary.unlink(missing_ok=True)
-    files = sorted(expected)
     try:
-        with zipfile.ZipFile(
-            temporary,
-            mode="w",
-            compression=zipfile.ZIP_DEFLATED,
-            compresslevel=9,
-        ) as archive:
-            for path in files:
-                rel = path.relative_to(root).as_posix()
-                arcname = f"{directory_name}/{rel}"
-                info = zipfile.ZipInfo(arcname, date_time=(1980, 1, 1, 0, 0, 0))
-                info.compress_type = zipfile.ZIP_DEFLATED
-                info.create_system = 3
-                info.external_attr = 0o100644 << 16
-                archive.writestr(
-                    info,
-                    path.read_bytes(),
-                    compress_type=zipfile.ZIP_DEFLATED,
-                    compresslevel=9,
-                )
+        _encode_zip(temporary, root, expected, directory_name)
         zip_path.parent.mkdir(parents=True, exist_ok=True)
         temporary.replace(zip_path)
     finally:
