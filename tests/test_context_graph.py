@@ -154,6 +154,64 @@ class ContextGraphTests(unittest.TestCase):
             self.assertFalse((self.repo/name/"CONTEXT.md").exists())
             self.assertFalse((self.repo/name/LEGACY).exists())
 
+    def test_static_export_exact_preview_packages_and_navigation(self):
+        from contextcanon.static_export import export_files, publish_export, MANIFEST
+        from contextcanon.cli import main
+        from urllib.parse import unquote
+        from unittest.mock import patch
+        import re
+        files, report = export_files(self.app, self.reader.address)
+        selected = self.app.current_context(self.reader.address)
+        self.assertEqual(self.app.context_preview_bytes(selected, self.reader.address),
+                         files["effective-context.md"])
+        self.assertEqual("exported", report["status"])
+        self.assertEqual(2, len(report["contexts"]))
+        self.assertNotIn("Apply R.", files["effective-context.md"].decode())
+        self.assertIn("Informational Reference", files["README.md"].decode())
+        self.assertIn("Required:", files["README.md"].decode())
+        self.assertEqual((files, report), export_files(self.app, self.reader.address))
+        expected = self.app.document_bytes(selected, self.reader.address)
+        self.assertIn(expected, files.values())
+        self.assertIn(b"# Registered guide\n", files.values())
+        self.assertIn(b"# Informational reference\n", files.values())
+        for name, raw in files.items():
+            if name.endswith("README.md"):
+                for link in re.findall(r"\]\(([^)]+)\)", raw.decode()):
+                    import posixpath
+                    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(link)))
+                    self.assertIn(resolved, files)
+        out = self.base / "portable"
+        publish_export(self.workspace, out, files)
+        self.assertEqual(files, {p.relative_to(out).as_posix(): p.read_bytes()
+                                 for p in out.rglob("*") if p.is_file()})
+        self.assertEqual(report, json.loads((out / MANIFEST).read_bytes()))
+        with self.assertRaises(FileExistsError):
+            publish_export(self.workspace, out, files)
+        internal = self.repo / "portable"
+        with self.assertRaisesRegex(GraphError, "requires --in-project-export"):
+            publish_export(self.workspace, internal, files)
+        self.assertFalse(internal.exists())
+        publish_export(self.workspace, internal, files, in_project=True)
+        self.assertEqual(files["effective-context.md"], (internal / "effective-context.md").read_bytes())
+        with self.assertRaisesRegex(GraphError, "private runtime"):
+            publish_export(self.workspace, self.control / "export", files)
+        with self.assertRaisesRegex(GraphError, "control or generated"):
+            publish_export(self.workspace, self.repo / ".git" / "export", files, in_project=True)
+        # CLI uses the same shared projection after removal of generated entries.
+        from contextcanon.durable_workspace import checkpoint
+        for name in self.paths:
+            (self.repo / name / "CONTEXT.md").unlink()
+            (self.repo / name / LEGACY).unlink()
+        checkpoint(self.workspace)
+        offline = self.base / "offline-export"
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.chdir(self.repo / "reader"), patch("sys.stdout", stdout), contextlib.redirect_stderr(stderr):
+            code = main(["context", "--repo", str(self.repo), "--export", str(offline)])
+        self.assertEqual(0, code, stderr.getvalue())
+        self.assertEqual(report, json.loads(stdout.getvalue()))
+        self.assertEqual(files, {p.relative_to(offline).as_posix(): p.read_bytes()
+                                 for p in offline.rglob("*") if p.is_file()})
+
     def test_resources_and_navigation_separate_from_parent_edges(self):
         app = self.app
         current = app.current_context(self.reader.address)

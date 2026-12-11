@@ -32,6 +32,9 @@ def add_consumption_parser(sub):
     choice.add_argument("--topic", help="inspect one effective or informational Topic by exact ID, alias or occurrence")
     choice.add_argument("--explanation", help="inspect a separate non-normative Rule Explanation by exact ID, alias or occurrence")
     choice.add_argument("--read", help="read exact observed document bytes by occurrence address in this workspace")
+    choice.add_argument("--export", type=Path, help="create a portable read-only snapshot in a new directory")
+    parser.add_argument("--in-project-export", action="store_true",
+                        help="explicitly authorize a new in-project compatibility export directory")
 
 
 def select_node(workspaces, *, scope=None, node=None, cwd: Path):
@@ -72,6 +75,10 @@ def _write_text(text):
 
 def handle_consumption_args(args):
     try:
+        if args.in_project_export and args.export is None:
+            raise GraphError("--in-project-export requires --export")
+        if args.export is not None and args.format != "markdown":
+            raise GraphError("--export is a complete portable snapshot, not a --format selection")
         if args.read and args.format != "markdown":
             raise GraphError("--read returns exact bytes; do not combine with --format")
         if (args.topic or args.explanation) and args.format == "official":
@@ -87,18 +94,18 @@ def handle_consumption_args(args):
             with temporary_checkpoint_workspace(args.repo) as (workspace, revision):
                 _, _, path = select_node({name: workspace}, scope=name, node=args.node, cwd=Path.cwd())
                 app = ApplicationObservation((checkpoint_projection(workspace, revision, name),))
-                return _consume(args, app, path)
+                return _consume(args, app, path, workspace)
         workspaces, _, aliases = load_workspaces(args.manifest)
         name, workspace, path = select_node(workspaces, scope=args.scope, node=args.node, cwd=Path.cwd())
         app = ApplicationObservation.load({name: workspace},
                                           aliases=tuple(a for a in aliases if a[0] == name))
-        return _consume(args, app, path)
+        return _consume(args, app, path, workspace)
     except (OSError, ValueError, ContextCanonError) as exc:
         print(f"contextcanon context: error: {exc}", file=sys.stderr, flush=True)
         return 2
 
 
-def _consume(args, app, path):
+def _consume(args, app, path, workspace):
     all_loaded = app.all_loaded()
     matches = [n for n in app.contexts(all_loaded)["nodes"] if n["locator"] == path]
     if len(matches) != 1:
@@ -107,6 +114,12 @@ def _consume(args, app, path):
     if args.expect_revision is not None and current["revision"] != args.expect_revision:
         raise GraphError("Current Context revision changed; observe again explicitly")
     selected = app.current_context(current["address"])
+    if args.export is not None:
+        from .static_export import export_files, publish_export
+        files, report = export_files(app, current["address"])
+        publish_export(workspace, args.export, files, in_project=args.in_project_export)
+        _write_text(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n")
+        return 0
     if args.read:
         # Explicit exact address within the selected authorized repository,
         # including another Context reached by an observed Topic link.

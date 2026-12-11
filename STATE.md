@@ -2,6 +2,8 @@
 
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 
+I6.3a candidate: shared exact observed package-file API and create-only `context --export DIRECTORY` with explicit `--in-project-export`; unchanged default preview bytes, separate offline Topic navigation, exact current/accepted package closure, only reached authorized Contexts, unresolved targets explicit, deterministic bounded manifest and visibly incomplete interruption marker. Added external/in-project/offline checkpoint parity, exact bytes and ownership tests. Qualification pending.
+
 **I6.2f and I6.2 exit qualified** at `93524f5817822c0b162e03197901d322b6df5d64`: [tests 48758593878](https://github.com/SomeSunlight/context-canon/actions/runs/48758593878), [immutable corpus 48758593910](https://github.com/SomeSunlight/context-canon/actions/runs/48758593910), [GUI 48758593936](https://github.com/SomeSunlight/context-canon/actions/runs/48758593936) all green. I6.3 active: optional portable static consumption and safe harness bootstrap.
 
 I6.2f candidate: v2 checkpoint stable pretty-JSON native record sources, exact canonical event identity and sealed evidence retained, v1 read/explicit upgrade, exact prior/postimage recovery and fail-closed missing/tampered/unknown sources, native Git diffs and offline clone regression. No event history edited or external authority changed; no second writable source. Exact-head CI pending.

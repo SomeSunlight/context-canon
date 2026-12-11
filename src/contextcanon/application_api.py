@@ -295,6 +295,22 @@ class ApplicationObservation:
                                       "name": name, "text": preview,
                                       "format": "markdown" if name.lower().endswith(".md") else "text"}}
 
+    def observed_package_files(self, scope: QueryScope, carrier_address: str):
+        """Exact observed package documents, including relative link closure.
+
+        An unavailable carrier stays unavailable. No live source reads or
+        synthetic package reconstruction. Selection bounds are checked for
+        both carrier and every physical file occurrence.
+        """
+        result = self.detail(scope, carrier_address)
+        if result["node"]["kind"] != "context":
+            raise GraphError("Package files require an exact Context carrier")
+        carrier = OccurrenceId.parse(carrier_address)
+        return {path: self.document_bytes(scope, occurrence.address)
+                for (owner, path), occurrence in sorted(
+                    self._package_documents.items(), key=lambda item: item[0][1])
+                if owner == carrier}
+
     def resolve_document_link(self, scope: QueryScope, address: str, href: str):
         """Resolve one URI only inside the exact observed source package.
 
