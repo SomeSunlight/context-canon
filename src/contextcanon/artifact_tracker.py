@@ -271,10 +271,10 @@ def observe(w):
         return _view(raw,state,_observe(w,receipt,state))
 
 
-def register(w, spec, *, expected):
+def register(w, spec, *, expected,write_through=False):
     """Explicit stable ID, no inferred ownership, baseline or write outside this ledger."""
     _spec(spec)
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt = w._receipt()
         raw,state = _read_ledger(w,receipt)
         _expected(raw,expected)
@@ -287,9 +287,9 @@ def register(w, spec, *, expected):
         return _save(w,raw,state,observed,receipt)
 
 
-def refresh(w, *, expected):
+def refresh(w, *, expected,write_through=False):
     """Persist potential findings only, never alter dispositions or confirmed vectors."""
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt = w._receipt()
         raw,state = _read_ledger(w,receipt)
         _expected(raw,expected)
@@ -302,12 +302,12 @@ def refresh(w, *, expected):
         return _save(w,raw,state,observed,receipt)
 
 
-def assess(w, identity, *, expected, finding, disposition, actor, rationale, evidence_path, evidence_revision):
+def assess(w, identity, *, expected, finding, disposition, actor, rationale, evidence_path, evidence_revision,write_through=False):
     """Explicit assessment of exactly two current revisions and inspected evidence."""
     _require(disposition in DISPOSITIONS and _text(actor) and _text(rationale),
              "Explicit disposition, actor and rationale required")
     _file(evidence_path)
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt = w._receipt()
         raw,state = _read_ledger(w,receipt)
         _expected(raw,expected)

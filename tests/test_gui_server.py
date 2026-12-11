@@ -737,3 +737,61 @@ class GuiServerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def _enable_durable_gui(self):
+        from contextcanon.graph_cli import load_workspaces
+        from contextcanon.durable_workspace import checkpoint
+        from contextcanon.dependency_core import GraphError
+        workspaces,_,_=load_workspaces(self.manifest)
+        w=workspaces["first"]
+        checkpoint(w)
+        with self.assertRaisesRegex(GraphError,"separate existing edit scope"):
+            create_app(self.manifest,host=self.host,token=self.token,durable_edit_scopes=("first",))
+        with self.assertRaisesRegex(GraphError,"separate existing edit scope"):
+            create_app(self.manifest,host=self.host,token=self.token,durable_work_scopes=("first",))
+        self.client=TestClient(create_app(self.manifest,host=self.host,token=self.token,edit_scopes=("first",),
+            processing_manifest=self.manifest,work_edit_scopes=("first",),
+            durable_edit_scopes=("first",),durable_work_scopes=("first",)),base_url="http://"+self.host)
+        self.library=self.client.get("/api/v1/library",headers=self.headers).json()
+        self.assertEqual(["first"],self.library["durable_edit_scopes"])
+        self.assertEqual(["first"],self.library["durable_work_scopes"])
+        return w
+
+    def test_durable_gui_rule_and_task_lifecycle_restore(self):
+        from contextcanon.durable_workspace import restore_checkpoint, DIRECTORY
+        from contextcanon import work_records,task_records
+        w=self._enable_durable_gui()
+        self.test_rule_editor_revision_scope_and_accepted_consumer_isolation_durable()
+        self.test_task_actions_use_exact_shared_authority()
+        runtime=restore_checkpoint(w.repo,self.root/"restored")
+        restored=TypedWorkspace(w.repo,Path(runtime["control"]),LocalObjectStore(Path(runtime["store"])),node_paths=w.paths)
+        self.assertEqual(work_records.observe(w),work_records.observe(restored))
+        self.assertEqual(task_records.observe(w),task_records.observe(restored))
+        self.assertEqual("closed",work_records.observe(restored)["issues"][0]["status"])
+        self.assertFalse((self.root/"second"/"r"/DIRECTORY).exists())
+
+    def test_rule_editor_revision_scope_and_accepted_consumer_isolation_durable(self):
+        from contextcanon.durable_workspace import restore_checkpoint, DIRECTORY
+        from contextcanon.snapshot_engine import ObjectRef
+        # This helper is also a standalone durable regression.
+        if not self.library.get("durable_edit_scopes"):
+            w=self._enable_durable_gui()
+        else:
+            from contextcanon.graph_cli import load_workspaces
+            w=load_workspaces(self.manifest)[0]["first"]
+        parent=next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        local=next(n for n in self.query("nodes",current=parent["address"],kinds=["rule"]).json()["nodes"] if n["role"]=="local")
+        detail=self.query("detail",address=local["address"]).json()["detail"]
+        fields={k:detail[k] for k in ("title","statement","why","group")}
+        fields["statement"]+=" Durable edit."
+        payload={"observation":self.library["observation"],"loaded":["first","second"],"address":local["address"],**fields}
+        response=self.client.post("/api/v1/edit-rule",headers=self.headers,json=payload)
+        self.assertEqual(200,response.status_code,response.text)
+        self.library=response.json()["library"]
+        result=restore_checkpoint(w.repo,self.root/"rule-restored")
+        restored=TypedWorkspace(w.repo,Path(result["control"]),LocalObjectStore(Path(result["store"])),node_paths=w.paths)
+        from contextcanon.package import artifact_files
+        self.assertEqual({p:artifact_files(c) for p,c in w.build().items()},
+                         {p:artifact_files(c) for p,c in restored.build().items()})
+        self.assertFalse((self.root/"second"/"r"/DIRECTORY).exists())

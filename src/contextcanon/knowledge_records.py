@@ -271,11 +271,11 @@ def _append(w,receipt,raw,value,state,command,actor,rationale):
     return _view(w,payload,value,state)
 
 
-def apply(w,command,*,expected,actor,rationale):
+def apply(w,command,*,expected,actor,rationale,write_through=False):
     work.text(actor)
     work.text(rationale)
     work.require(isinstance(command,dict),"Invalid knowledge command")
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value,state=_load(w,receipt)
         _expected(raw,expected)
@@ -306,14 +306,14 @@ def apply(w,command,*,expected,actor,rationale):
         return _append(w,receipt,raw,value,state,command,actor,rationale)
 
 
-def prepare_promotion(w,identity,*,expected,authority,rule_id,actor,rationale):
+def prepare_promotion(w,identity,*,expected,authority,rule_id,actor,rationale,write_through=False):
     from .typed_nodes import NODE_FILE, NodeAuthority
     from .model import Rule
     from dataclasses import replace
     work.text(actor)
     work.text(rationale)
     work.identity(rule_id)
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value,state=_load(w,receipt)
         _expected(raw,expected)

@@ -249,7 +249,7 @@ def _check_work_locked(w,receipt,brief):
     work.require((None if raw is None else _ref(raw))==brief["work_ledger"],"Work ledger changed during task operation")
 
 
-def prepare(workspaces,scope,identity,issue,*,inputs,expected,actor,rationale,unavailable=(),routes=(),expected_brief=None):
+def prepare(workspaces,scope,identity,issue,*,inputs,expected,actor,rationale,unavailable=(),routes=(),expected_brief=None,write_through=False):
     work.identity(identity)
     work.text(actor)
     work.text(rationale)
@@ -259,7 +259,7 @@ def prepare(workspaces,scope,identity,issue,*,inputs,expected,actor,rationale,un
     work.require(expected_brief is None or brief["revision"]==expected_brief,"Stale previewed task brief")
     payload=_canonical(brief)
     _brief(payload)
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value=_load(w,receipt)
         _expected(raw,expected)
@@ -294,7 +294,7 @@ def _validate_current_material(w,result,brief,current):
         _bytes(w,i["path"],i["revision"])
 
 
-def submit(workspaces,scope,identity,result,*,expected,actor,rationale,unavailable=(),routes=()):
+def submit(workspaces,scope,identity,result,*,expected,actor,rationale,unavailable=(),routes=(),write_through=False):
     work.text(actor)
     work.text(rationale)
     _result(result)
@@ -303,7 +303,7 @@ def submit(workspaces,scope,identity,result,*,expected,actor,rationale,unavailab
     _expected(old,expected)
     _check_result_against_brief(result,brief)
     current=_current(workspaces,scope,brief,{"unavailable":unavailable,"routes":routes})
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value=_load(w,receipt)
         _expected(raw,expected)
@@ -324,7 +324,7 @@ def submit(workspaces,scope,identity,result,*,expected,actor,rationale,unavailab
         return _save(w,raw,value)
 
 
-def review(workspaces,scope,identity,*,expected,actor,rationale,disposition,criteria,unavailable=(),routes=()):
+def review(workspaces,scope,identity,*,expected,actor,rationale,disposition,criteria,unavailable=(),routes=(),write_through=False):
     work.text(actor)
     work.text(rationale)
     work.require(disposition in ("accepted","rejected"),"Explicit task review disposition required")
@@ -338,7 +338,7 @@ def review(workspaces,scope,identity,*,expected,actor,rationale,disposition,crit
         work.require(all(c=="met" for c in criteria) and not result["unresolved_questions"],
                      "Cannot accept unmet criteria or unresolved questions")
     current=_current(workspaces,scope,brief,{"unavailable":unavailable,"routes":routes})
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value=_load(w,receipt)
         _expected(raw,expected)

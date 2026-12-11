@@ -42,6 +42,7 @@ def add_work_parser(sub):
     closure=commands.add_parser("close-reviewed",help="explicit native Issue closure with exact evidence")
     closure.add_argument("id")
     closure.add_argument("--project-owned",action="store_true",required=True)
+    closure.add_argument("--write-through",action="store_true")
     closure.add_argument("--expected-sha256",required=True)
     closure.add_argument("--expected-size",type=int,required=True)
     closure.add_argument("--actor",required=True)
@@ -53,6 +54,7 @@ def add_work_parser(sub):
         task = commands.add_parser(name)
         task.add_argument("id")
         task.add_argument("--project-owned",action="store_true",required=True)
+        task.add_argument("--write-through",action="store_true")
         task.add_argument("--expected-sha256")
         task.add_argument("--expected-size",type=int)
         task.add_argument("--actor",required=True)
@@ -113,7 +115,7 @@ def handle_work_args(args):
             proof=json.loads(args.proof.read_text(encoding="utf-8"),object_pairs_hook=_mapping)
             work_records.fields(proof,"criteria evidence task")
             result=work_closure.close(workspaces,args.scope,args.id,expected=ObjectRef(args.expected_sha256,args.expected_size),
-                actor=args.actor,rationale=args.rationale,unavailable=unavailable,routes=work_status.load_routes(args.routes),**proof)
+                actor=args.actor,rationale=args.rationale,unavailable=unavailable,routes=work_status.load_routes(args.routes),write_through=args.write_through,**proof)
         elif args.work_command == "tasks" or args.work_command.startswith("task-"):
             from . import task_records, work_status
             if args.work_command=="tasks":
@@ -123,7 +125,7 @@ def handle_work_args(args):
                     raise TypedNodeError("Supply both prior task revision fields")
                 expected=None if args.expected_sha256 is None else ObjectRef(args.expected_sha256,args.expected_size)
                 options={"expected":expected,"actor":args.actor,"rationale":args.rationale,
-                         "unavailable":unavailable,"routes":work_status.load_routes(args.routes)}
+                         "unavailable":unavailable,"routes":work_status.load_routes(args.routes),"write_through":args.write_through}
                 if args.work_command=="task-prepare":
                     result=task_records.prepare(workspaces,args.scope,args.id,args.issue,inputs=args.input,**options)
                 elif args.work_command=="task-submit":

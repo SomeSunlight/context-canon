@@ -60,7 +60,7 @@ def _expected(view, key, expected):
         raise TypedNodeError("Stale " + key + " ledger revision; inspect current work status")
 
 
-def record(workspaces, scope, *, expected_imports, expected_artifacts, unavailable=(), routes=()):
+def record(workspaces, scope, *, expected_imports, expected_artifacts, unavailable=(), routes=(), write_through=False):
     """Record two independently revision-bound local ledgers, never fake atomicity.
 
     A failed second step can leave the first ledger recorded. Both operations
@@ -73,9 +73,9 @@ def record(workspaces, scope, *, expected_imports, expected_artifacts, unavailab
     _expected(before, "imports", expected_imports)
     _expected(before, "artifacts", expected_artifacts)
     imports = import_findings.refresh(workspaces, scope, expected=expected_imports,
-                                      unavailable=unavailable, routes=routes)
+                                      unavailable=unavailable, routes=routes, write_through=write_through)
     try:
-        artifacts = artifact_tracker.refresh(workspaces[scope], expected=expected_artifacts)
+        artifacts = artifact_tracker.refresh(workspaces[scope], expected=expected_artifacts, write_through=write_through)
         after = observe(workspaces, scope, unavailable=unavailable, routes=routes)
         if (after["imports"] != imports or after["artifacts"] != artifacts or
                 after["imports"]["stale"]):

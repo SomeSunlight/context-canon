@@ -85,7 +85,7 @@ def _group(status,issue):
 
 
 def close(workspaces,scope,identity,*,expected,actor,rationale,criteria,evidence,task=None,
-          unavailable=(),routes=()):
+          unavailable=(),routes=(),write_through=False):
     work.text(actor)
     work.text(rationale)
     w=workspaces[scope]
@@ -115,7 +115,7 @@ def close(workspaces,scope,identity,*,expected,actor,rationale,criteria,evidence
     else:
         work.require(bool(evidence),"Manual evidence required without optional task attempt")
     work.require(work_status.observe(workspaces,scope,**options)==status,"Closure observation changed; retry")
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value,issues,decisions=work._load(w,receipt)
         work.require(ObjectRef.of(raw)==expected,"Stale work ledger revision")

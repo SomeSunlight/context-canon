@@ -38,11 +38,13 @@ def durable_mutation(w):
     """Caller holds the workspace lock; no return until checkpoint is durable."""
     with durable._project_lock(w.repo) as root:
         durable._pending_guard(w.repo, w.control)
-        data, _, controls, _, _ = durable._load_checkpoint(w.repo)
+        data, value, controls, _, _ = durable._load_checkpoint(w.repo)
         base = ObjectRef.of(data)
         before = _state(w)
         if before[1] != controls:
             raise TypedNodeError("Runtime differs from current durable control records; restore or explicitly checkpoint first")
+        if before[0] != value["observed"]:
+            raise TypedNodeError("Checkout differs from durable authority or Resources; explicitly validate and checkpoint direct edits first")
         marker = _marker(base)
         local = w.control / durable.LOCAL_PENDING
         _write(local, None, marker)

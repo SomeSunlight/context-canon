@@ -322,3 +322,21 @@ class DurableTests(unittest.TestCase):
             self.w.edit("parent", expected=ObjectRef.of(changed), content=changed, project_owned=True)
         self.assertFalse((self.repo / DIRECTORY / durable.PENDING).exists())
         self.assertFalse((self.control / durable.LOCAL_PENDING).exists())
+
+
+    def test_write_through_refuses_uncheckpointed_resource_or_yaml(self):
+        from contextcanon import work_records as work
+        first=checkpoint(self.w)
+        guide=self.repo/"parent"/"guide.md"
+        guide.write_bytes(guide.read_bytes()+b"Uncheckpointed direct edit.")
+        spec={"id":"I","owner":"reader","title":"Review","goal":"Verify",
+              "criteria":["Evidence"],"priority":10,"paths":["reader"],"prerequisites":[],"links":[]}
+        with self.assertRaisesRegex(TypedNodeError,"explicitly validate and checkpoint direct edits"):
+            work.apply(self.w,{"op":"create","spec":spec},expected=None,
+                       actor="fixture",rationale="Project event",write_through=True)
+        self.assertEqual(first["revision"]["sha256"],ObjectRef.of(self.index.read_bytes()).sha256)
+        self.assertFalse((self.control/work.FILE).exists())
+        checkpoint(self.w,expected=ObjectRef(**first["revision"]))
+        result=work.apply(self.w,{"op":"create","spec":spec},expected=None,
+                          actor="fixture",rationale="Project event",write_through=True)
+        self.assertEqual(result,work.observe(self.reopen(self.repo,self.base/"direct-recovered")))

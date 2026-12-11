@@ -25,6 +25,7 @@ def add_reconciliation_parser(sub):
     p.add_argument("--work", action="store_true", help="combined current import and artifact status")
     p.add_argument("--publish", action="store_true", help="optional fixed .context/work-status.md")
     p.add_argument("--project-owned", action="store_true", help="explicit project-owned write authorization")
+    p.add_argument("--write-through", action="store_true", help="persist each authorized ledger mutation before success")
     for prefix in ("expected", "expected-artifact", "expected-output"):
         p.add_argument("--" + prefix + "-sha256")
         p.add_argument("--" + prefix + "-size", type=int)
@@ -49,6 +50,8 @@ def handle_reconciliation_args(args):
         routes = work_status.load_routes(args.routes)
         options = {"unavailable": unavailable, "routes": routes}
         combined = args.work or args.cycle or args.publish or args.check
+        if args.write_through and not (args.project_owned and (args.record or args.decide or args.cycle)):
+            raise GraphError("Write-through requires explicit project-owned ledger mutation")
         if args.check and (args.publish or args.project_owned):
             raise GraphError("Work check is read-only; no publication or write grant")
         if (args.record or args.decide or args.cycle or args.publish) and (not args.owner or not args.project_owned):
@@ -67,7 +70,7 @@ def handle_reconciliation_args(args):
             if combined:
                 if args.cycle:
                     result = work_status.record(workspaces, args.owner, expected_imports=expected,
-                                                expected_artifacts=artifact_expected, **options)
+                                                expected_artifacts=artifact_expected, write_through=args.write_through, **options)
                 else:
                     result = work_status.observe(workspaces, args.owner, **options)
                 if args.publish:
@@ -80,11 +83,11 @@ def handle_reconciliation_args(args):
                     renderer = work_status.render
             else:
                 if args.record:
-                    result = import_findings.refresh(workspaces, args.owner, expected=expected, **options)
+                    result = import_findings.refresh(workspaces, args.owner, expected=expected, write_through=args.write_through, **options)
                 elif args.decide:
                     result = import_findings.decide(workspaces, args.owner, args.decide, expected=expected,
                         observation=args.observation, disposition=args.disposition, actor=args.actor,
-                        rationale=args.rationale, group=args.group, **options)
+                        rationale=args.rationale, group=args.group, write_through=args.write_through, **options)
                 else:
                     result = import_findings.status(w, reconcile(workspaces, **options), args.owner)
                 renderer = import_findings.render

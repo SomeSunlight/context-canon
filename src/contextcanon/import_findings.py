@@ -240,9 +240,9 @@ def _save(w,raw,value,coverage,rows):
     return _view(payload,value,coverage,rows)
 
 
-def refresh(workspaces,scope,*,expected,unavailable=(),routes=()):
+def refresh(workspaces,scope,*,expected,unavailable=(),routes=(),write_through=False):
     w,coverage,rows=_prepare(workspaces,scope,tuple(unavailable),tuple(routes))
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value=_load(w,receipt)
         _require((ObjectRef.of(raw) if raw is not None else None)==expected,"Stale import ledger revision")
@@ -255,12 +255,12 @@ def refresh(workspaces,scope,*,expected,unavailable=(),routes=()):
 
 
 def decide(workspaces,scope,finding,*,expected,observation,disposition,actor,rationale,group=None,
-           unavailable=(),routes=()):
+           unavailable=(),routes=(),write_through=False):
     _require(disposition in DISPOSITIONS and _text(actor) and _text(rationale)
              and (group is None or isinstance(group,str) and GROUP.fullmatch(group)),
              "Explicit disposition, actor, rationale and valid optional group required")
     w,coverage,rows=_prepare(workspaces,scope,tuple(unavailable),tuple(routes))
-    with w._locked():
+    with w._locked(write_through=write_through):
         receipt=w._receipt()
         raw,value=_load(w,receipt)
         _require((ObjectRef.of(raw) if raw is not None else None)==expected,"Stale import ledger revision")

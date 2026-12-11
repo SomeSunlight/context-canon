@@ -196,7 +196,8 @@ class GuidanceRequest(BaseModel):
 
 class Session:
     """One observed snapshot, personal selections supplied per query."""
-    def __init__(self, manifest, *, edit_scopes=(), processing_manifest=None, processing_routes=None, work_edit_scopes=()):
+    def __init__(self, manifest, *, edit_scopes=(), processing_manifest=None, processing_routes=None, work_edit_scopes=(),
+                 durable_edit_scopes=(), durable_work_scopes=()):
         self.workspaces, self.unavailable, self.aliases = load_workspaces(manifest)
         self.registry_key = hashlib.sha256(str(Path(manifest).resolve(strict=True)).encode('utf-8')).hexdigest()
         def source_key(value):
@@ -216,6 +217,10 @@ class Session:
         self.work_edit_scopes=frozenset(work_edit_scopes)
         if not self.work_edit_scopes <= self.processing.keys():
             raise GraphError("Work edit scope requires explicit local processing workspace")
+        self.durable_edit_scopes=frozenset(durable_edit_scopes)
+        self.durable_work_scopes=frozenset(durable_work_scopes)
+        if not self.durable_edit_scopes <= self.edit_scopes or not self.durable_work_scopes <= self.work_edit_scopes:
+            raise GraphError("Durable write-through requires separate existing edit scope grants")
         self.lock = RLock()
         self.app = None
         self.identity = None
@@ -244,6 +249,7 @@ class Session:
                 raise HTTPException(409, "Observation invalidated; refresh explicitly.")
             return {"observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
                     "processing_scopes":sorted(self.processing), "work_edit_scopes":sorted(self.work_edit_scopes),
+                    "durable_edit_scopes":sorted(self.durable_edit_scopes),"durable_work_scopes":sorted(self.durable_work_scopes),
                     "processing_nodes":{scope:list(w.paths) for scope,w in self.processing.items()},
                     "registry_key": self.registry_key, "registration_keys": self.registration_keys,
                     **self.app.contexts(self.app.all_loaded())}
@@ -255,23 +261,24 @@ class Session:
             if operation!="status" and data.owner not in self.work_edit_scopes:
                 raise HTTPException(403,"Workspace is not enabled for project-owned work records")
             options={"unavailable":self.processing_unavailable,"routes":self.processing_routes}
+            write_through=data.owner in self.durable_work_scopes
             try:
                 if operation=="record":
                     result=work_status.record(self.processing,data.owner,
                         expected_imports=data.imports.ref() if data.imports else None,
-                        expected_artifacts=data.artifacts.ref() if data.artifacts else None,**options)
+                        expected_artifacts=data.artifacts.ref() if data.artifacts else None,write_through=write_through,**options)
                 else:
                     if operation=="decide":
                         import_findings.decide(self.processing,data.owner,data.finding,expected=data.imports.ref(),
                             observation=data.observation,disposition=data.disposition,actor=data.actor,
-                            rationale=data.rationale,group=data.group,**options)
+                            rationale=data.rationale,group=data.group,write_through=write_through,**options)
                     elif operation=="register-artifact":
                         artifact_tracker.register(self.processing[data.owner],data.spec,
-                            expected=data.artifacts.ref() if data.artifacts else None)
+                            expected=data.artifacts.ref() if data.artifacts else None,write_through=write_through)
                     elif operation=="assess-artifact":
                         artifact_tracker.assess(self.processing[data.owner],data.identity,expected=data.artifacts.ref(),
                             finding=data.finding,disposition=data.disposition,actor=data.actor,
-                            rationale=data.rationale,evidence_path=data.evidence_path,evidence_revision=data.evidence.ref())
+                            rationale=data.rationale,evidence_path=data.evidence_path,evidence_revision=data.evidence.ref(),write_through=write_through)
                     result=work_status.observe(self.processing,data.owner,**options)
                 return {"work":result,"markdown":work_status.render(result)}
             except (ContextCanonError,OSError,ValueError,TypeError,KeyError) as exc:
@@ -311,7 +318,7 @@ class Session:
                     if data.command.get("op")=="observe-external":
                         raise GraphError("Use explicit provider read CLI for exact evidence")
                     work_records.apply(w,data.command,expected=data.expected.ref() if data.expected else None,
-                        actor=data.actor,rationale=data.rationale)
+                        actor=data.actor,rationale=data.rationale,write_through=data.scope in self.durable_work_scopes)
                 value=work_records.observe(w)
                 tasks=task_records.observe(w)
                 candidate=self.processing.get(data.scope)
@@ -340,7 +347,7 @@ class Session:
                 cmd=data.command
                 op=cmd.get("op")
                 opts={**options,"expected":data.expected.ref() if data.expected else None,
-                      "actor":data.actor,"rationale":data.rationale}
+                      "actor":data.actor,"rationale":data.rationale,"write_through":data.scope in self.durable_work_scopes}
                 if op=="prepare":
                     work_records.fields(cmd,"op id issue inputs brief_revision")
                     task_records.prepare(self.processing,data.scope,cmd["id"],cmd["issue"],inputs=cmd["inputs"],
@@ -399,7 +406,8 @@ class Session:
                     raise GraphError("Unknown knowledge preview")
                 if write:
                     cmd=data.command
-                    options={"expected":data.expected.ref() if data.expected else None,"actor":data.actor,"rationale":data.rationale}
+                    write_through=data.scope in self.durable_work_scopes
+                    options={"expected":data.expected.ref() if data.expected else None,"actor":data.actor,"rationale":data.rationale,"write_through":write_through}
                     if cmd.get("op") in ("prepare-promotion","apply-promotion"):
                         if not authoring:
                             raise HTTPException(403,"Promotion requires separate Context authoring grant")
@@ -407,6 +415,9 @@ class Session:
                             work_records.fields(cmd,"op id authority rule_id")
                             knowledge.prepare_promotion(w,cmd["id"],authority=ObjectRef(**cmd["authority"]),rule_id=cmd["rule_id"],**options)
                         else:
+                            if write_through or data.scope in self.durable_edit_scopes:
+                                raise GraphError("Durable promotion application is not yet qualified; no non-durable fallback")
+                            options.pop("write_through")
                             work_records.fields(cmd,"op id")
                             # Invalidate cached normative observation before attempting
                             # the write; even an interrupted outcome may have changed it.
@@ -443,7 +454,7 @@ class Session:
                 raise GraphError("Only an exact authored local " + kind.title() + " can be edited")
             scope = self.app.current_context(n["owner_occurrence"])
             owner = self.app.detail(scope, n["owner_occurrence"])
-        return selected, owner, DomainCommands(self.workspaces[n["scope"]]), ObjectRef(**owner["detail"]["authority_revision"])
+        return selected, owner, DomainCommands(self.workspaces[n["scope"]],project_owned=n["scope"] in self.durable_edit_scopes), ObjectRef(**owner["detail"]["authority_revision"])
 
     @staticmethod
     def _authoring_error(exc):
@@ -613,14 +624,15 @@ class Session:
 
 
 def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = None, edit_scopes=(),
-               processing_manifest=None, processing_routes=None, work_edit_scopes=()):
+               processing_manifest=None, processing_routes=None, work_edit_scopes=(), durable_edit_scopes=(), durable_work_scopes=()):
     if not token or len(token) < 32:
         raise ValueError("A strong per-process GUI session token is required")
     if not host.startswith("127.0.0.1:") or not host.split(":")[-1].isdigit():
         raise ValueError("Only explicit IPv4 loopback binding is supported")
     origin = "http://" + host
     session = Session(manifest, edit_scopes=edit_scopes, processing_manifest=processing_manifest,
-                      processing_routes=processing_routes,work_edit_scopes=work_edit_scopes)
+                      processing_routes=processing_routes,work_edit_scopes=work_edit_scopes,
+                      durable_edit_scopes=durable_edit_scopes,durable_work_scopes=durable_work_scopes)
     app = FastAPI(title="ContextCanon local Application API", version="1",
                   docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -775,7 +787,7 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     return app
 
 
-def launch(manifest, *, port=8765, assets=None, edit_scopes=(), processing_manifest=None, processing_routes=None,work_edit_scopes=()):
+def launch(manifest, *, port=8765, assets=None, edit_scopes=(), processing_manifest=None, processing_routes=None,work_edit_scopes=(),durable_edit_scopes=(),durable_work_scopes=()):
     import sys
     import uvicorn
     host = f"127.0.0.1:{port}"
@@ -784,7 +796,8 @@ def launch(manifest, *, port=8765, assets=None, edit_scopes=(), processing_manif
         assets = Path(__file__).parent / "data" / "gui"
     print("Loading explicitly authorized Context observations...", file=sys.stderr, flush=True)
     app = create_app(manifest, host=host, token=token, assets=assets, edit_scopes=edit_scopes,
-                     processing_manifest=processing_manifest,processing_routes=processing_routes,work_edit_scopes=work_edit_scopes)
+                     processing_manifest=processing_manifest,processing_routes=processing_routes,work_edit_scopes=work_edit_scopes,
+                     durable_edit_scopes=durable_edit_scopes,durable_work_scopes=durable_work_scopes)
     # Fragment never enters HTTP request logs. Browser exchanges it for a
     # per-tab sessionStorage bearer and removes it from the visible route.
     print(f"Open ContextCanon in your browser: http://{host}/#session={token}", flush=True)

@@ -13,6 +13,8 @@ def add_gui_parser(sub):
     parser.add_argument("--processing-manifest", type=Path, help="explicit independent Change Management processing scope")
     parser.add_argument("--processing-routes", type=Path, help="explicit candidate routes for processing scope")
     parser.add_argument("--work-edit-scope", action="append", default=[], help="explicitly authorize project-owned work record writes; repeatable")
+    parser.add_argument("--durable-edit-scope", action="append", default=[], help="explicitly persist Context edits in project checkpoint; subset of --edit-scope")
+    parser.add_argument("--durable-work-scope", action="append", default=[], help="explicitly persist project-owned Work evidence; subset of --work-edit-scope")
     parser.add_argument("--assets", type=Path, help="explicit trusted built frontend directory for development")
 
 
@@ -25,7 +27,8 @@ def handle_gui_args(args):
         return 2
     try:
         launch(args.manifest, port=args.port, assets=args.assets, edit_scopes=args.edit_scope,
-               processing_manifest=args.processing_manifest,processing_routes=args.processing_routes,work_edit_scopes=args.work_edit_scope)
+               processing_manifest=args.processing_manifest,processing_routes=args.processing_routes,work_edit_scopes=args.work_edit_scope,
+               durable_edit_scopes=args.durable_edit_scope,durable_work_scopes=args.durable_work_scope)
         return 0
     except (ContextCanonError, OSError, ValueError) as exc:
         print(f"contextcanon gui: error: {exc}", file=sys.stderr)

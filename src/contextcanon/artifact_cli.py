@@ -21,6 +21,7 @@ def add_artifact_parser(sub):
         cmd = commands.add_parser(name)
         cmd.add_argument("--project-owned", action="store_true", required=True,
                          help="authorize local project-owned record and retained evidence writes")
+        cmd.add_argument("--write-through",action="store_true")
         cmd.add_argument("--expected-sha256")
         cmd.add_argument("--expected-size", type=int)
         if name == "register":
@@ -47,13 +48,13 @@ def handle_artifact_args(args):
             expected = None if args.expected_sha256 is None else ObjectRef(args.expected_sha256,args.expected_size)
             if args.artifact_command == "register":
                 result = tracker.register(w,json.loads(args.spec.read_text(encoding="utf-8"),object_pairs_hook=_mapping),
-                                          expected=expected)
+                                          expected=expected,write_through=args.write_through)
             elif args.artifact_command == "refresh":
-                result = tracker.refresh(w,expected=expected)
+                result = tracker.refresh(w,expected=expected,write_through=args.write_through)
             else:
                 result = tracker.assess(w,args.id,expected=expected,finding=args.finding,
                     disposition=args.disposition,actor=args.actor,rationale=args.rationale,
-                    evidence_path=args.evidence_path,evidence_revision=ObjectRef(args.evidence_sha256,args.evidence_size))
+                    evidence_path=args.evidence_path,evidence_revision=ObjectRef(args.evidence_sha256,args.evidence_size),write_through=args.write_through)
         output = json.dumps(result,ensure_ascii=False,sort_keys=True,indent=2)+"\n" if args.format=="json" else tracker.render(result)
         if hasattr(sys.stdout,"buffer"):
             sys.stdout.buffer.write(output.encode("utf-8"))
