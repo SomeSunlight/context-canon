@@ -17,7 +17,14 @@ from tests import test_onboarding_placement_publish as publication
 
 class OnboardingClosureTests(unittest.TestCase):
     def completed(self):
-        repo, prepared, work, source, *_ = publication.PlacementPublicationTests().make_case()
+        def initialize(repo):
+            # This fixture used the low-level prepare API. Enter via the normal
+            # operator init so exact managed files are protected before Git add.
+            # The project chooses the byte policy for its authored Resource.
+            (repo / ".gitattributes").write_bytes(b"* text=auto eol=lf\n/docs/architecture.md -text\n")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["onboard", "init", str(repo)]), 0)
+        repo, prepared, work, source, *_ = publication.PlacementPublicationTests().make_case(initialize=initialize)
         snapshot = prepared.snapshot_root
         tasks = []
         for step, instruction, result in (

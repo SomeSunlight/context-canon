@@ -89,3 +89,32 @@ work and neighboring runs. The selected inventory acceptance and matching
 completed migration receipt can retire. Shared immutable packages remain.
 STEP 14 is the end of run-local reset history. A user commit made before closure
 can restore that earlier state. Neither closure step changes Git history.
+
+## Recovering a single damaged retained artifact
+
+Issue #133 was already repaired in main by #132. At the affected version, the
+stored file had a second terminal newline. The available Git history identifies
+the byte difference, without establishing what wrote it. The immutable package
+manifest and the exact donor remained intact. For a disposable copy or a
+separately authorized recovery, select the retained version directory, the
+artifact's manifest-relative path and an independently available donor file.
+
+```sh
+contextcanon versions recover-file VERSION_DIRECTORY ARTIFACT --donor DONOR
+contextcanon versions recover-file VERSION_DIRECTORY ARTIFACT --donor DONOR --apply --expected REVISION
+```
+
+Preview verifies the entire proposed package in memory, including the manifest,
+file set, each length and SHA-256, both package digests and the version-library
+locator. Apply replaces the reviewed preimage of that one file. The donor name
+has no authority. Ordinary build/check still refuse corrupt packages.
+
+For a same-identity rebuild, retain authored Nodes, their Resources, the exact
+accepted packages and the durable checkpoint. Restore into a fresh external
+runtime and compile offline. Rollback of a pristine typed activation restores
+the exact pre-conversion authoring. An independent copy that needs new Node
+identities requires its own reviewed remapping scope under #106.
+
+The managed Git attributes cover manifest-bound package directories and
+typed authoring/legacy projection files. Give project-owned authored Resources
+that require exact bytes their own Git attributes before the first commit.

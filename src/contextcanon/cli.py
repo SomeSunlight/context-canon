@@ -1339,6 +1339,13 @@ def main(argv: list[str] | None = None) -> int:
     versions_migrate.add_argument("path", nargs="?", default=".")
     versions_migrate.add_argument("--apply", action="store_true", help="verify, share and relocate legacy accepted packages")
 
+    repair = versions_sub.add_parser("recover-file", help="verify a retained package with one explicit donor")
+    repair.add_argument("path", type=Path, help="retained version directory")
+    repair.add_argument("artifact", help="exact manifest-relative artifact path")
+    repair.add_argument("--donor", required=True, type=Path)
+    repair.add_argument("--apply", action="store_true")
+    repair.add_argument("--expected", help="exact revision from preview")
+
     parent_parser = sub.add_parser("parent", help="review and explicitly accept a newer semantic Parent snapshot")
     parent_sub = parent_parser.add_subparsers(dest="parent_command", required=True)
     parent_review = parent_sub.add_parser("review", help="compile one live Parent explicitly and review its immutable candidate snapshot")
@@ -2658,6 +2665,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "versions":
+            if args.versions_command == "recover-file":
+                import json
+                from .package_recovery import recover_file
+                print(json.dumps(recover_file(args.path, args.artifact, args.donor,
+                                              apply=args.apply, expected=args.expected), indent=2))
+                return 0
             repo = find_repo_root(Path(args.path).resolve())
             if args.versions_command == "list":
                 print(render_inventory(repo))
