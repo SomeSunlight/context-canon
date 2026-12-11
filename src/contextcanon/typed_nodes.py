@@ -7,7 +7,7 @@ is performed here.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, fields, is_dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import json
 from hashlib import sha256
@@ -116,6 +116,41 @@ class RuleExplanation:
 
 
 @dataclass(frozen=True)
+class DiscoveryLocation:
+    source_id: str
+    kind: Literal["local", "git"]
+    location: str
+    node_path: str
+    discovery_ref: str | None = None
+
+    def policy(self):
+        return {"kind": self.kind, "location": self.location, "node_path": self.node_path,
+                "discovery_ref": self.discovery_ref}
+
+    def validate(self):
+        from urllib.parse import urlsplit
+        fields = (self.location, self.node_path) + ((self.discovery_ref,) if self.discovery_ref is not None else ())
+        if any(not isinstance(v, str) or not v.strip() or v.startswith("-")
+               or any(ord(c) < 32 for c in v) for v in fields):
+            raise TypedNodeError("Invalid discovery location, Node path or ref")
+        path = PurePosixPath(self.node_path)
+        if (self.kind not in {"local", "git"} or path.is_absolute() or ".." in path.parts
+                or ":" in self.node_path or "\\" in self.node_path or path.as_posix() != self.node_path
+                or (self.kind == "local" and self.discovery_ref is not None)):
+            raise TypedNodeError("Discovery needs a repository-relative Node path and Git-only ref")
+        if self.kind == "git":
+            if "::" in self.location:
+                raise TypedNodeError("Unsupported Git discovery repository")
+            url = urlsplit(self.location)
+            if (url.scheme and url.scheme not in {"https", "ssh", "file"}
+                    and not PureWindowsPath(self.location).drive
+                    and not re.match(r"^[\w.-]+@[\w.-]+:", self.location)):
+                raise TypedNodeError("Unsupported Git discovery repository")
+            if url.password or url.query or url.fragment or (url.scheme == "https" and url.username):
+                raise TypedNodeError("Keep credentials outside authored Git discovery locations")
+
+
+@dataclass(frozen=True)
 class NodeAuthority:
     metadata: NodeMetadata
     sources: tuple[SourceRef, ...]
@@ -130,6 +165,7 @@ class NodeAuthority:
     # Separate from authored locator/relationship and from current provider.
     accepted_local: tuple[PackageDependency, ...]
     explanations: tuple[RuleExplanation, ...] = ()
+    discovery: tuple[DiscoveryLocation, ...] | None = None
 
     def parsed(self, node_root: Path, repo_root: Path) -> ParsedNode:
         self.validate()
@@ -164,6 +200,12 @@ class NodeAuthority:
         require(set(m.adapters) <= {"agents", "goose"}, "Unsupported adapter")
         imports = (*self.parents, *self.sources)
         unique((ref.id for ref in imports), "import identity")
+        if self.discovery is not None:
+            unique((row.source_id for row in self.discovery), "typed discovery source")
+            pinned = {ref.id for ref in imports if ref.is_pinned}
+            for row in self.discovery:
+                require(row.source_id in pinned, "Discovery requires an existing exact direct pin")
+                row.validate()
         for ref in imports:
             require(nonempty(ref.id, ref.name, ref.version, ref.locator)
                     and ref.id != m.id, "Invalid import identity or self import")
@@ -232,6 +274,8 @@ class NodeAuthority:
     def encode(self) -> bytes:
         self.validate()
         payload = _plain(asdict(self))
+        if self.discovery is None:
+            del payload["discovery"]  # Pre-migration authority retains exact original bytes.
         if not self.explanations:
             del payload["explanations"]  # Preserve existing empty-schema authority bytes.
         return yaml.dump({"schema": SCHEMA, **payload},
@@ -245,6 +289,7 @@ class NodeAuthority:
             if type(raw) is not dict or raw.pop("schema", None) != SCHEMA:
                 raise TypedNodeError("Unsupported Node authority schema")
             raw.setdefault("explanations", [])
+            raw.setdefault("discovery", None)
             result = _decode(cls, raw, "node")
             result.validate()
             return result

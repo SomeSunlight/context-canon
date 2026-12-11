@@ -190,6 +190,48 @@ class TypedExternalCandidateTests(unittest.TestCase):
             api.review_discovered(".", self.source_id, expected=self.rev(), discovery_ref="main")
         self.assertEqual(self.review(api), api.review_discovered(".", self.source_id, expected=self.rev()))
 
+    def test_typed_discovery_import_conflict_and_independent_transport_edits(self):
+        from contextcanon.typed_nodes import DiscoveryLocation
+        self.origin = self.provider.as_posix()
+        api = self.setup_consumer(configured=True)
+        authority = self.consumer / NODE_FILE
+        original = authority.read_bytes()
+        before = artifact_files(self.open().build()[self.consumer])
+        preview = api.import_discovery(".", expected=self.rev())
+        self.assertEqual(original, authority.read_bytes())
+        upsert_local_mapping(self.consumer, self.source_id, self.provider, self.node_path)
+        with self.assertRaisesRegex(TypedNodeError, "Conflicting inline"):
+            api.import_discovery(".", expected=self.rev(), revision=preview["revision"])
+        self.assertEqual(original, authority.read_bytes())
+        upsert_git_source(self.consumer, self.source_id, self.origin, "main", self.node_path)
+        api.import_discovery(".", expected=self.rev(), revision=preview["revision"])
+        authored = NodeAuthority.decode(authority.read_bytes())
+        self.assertEqual(authored.discovery[0].discovery_ref, "main")
+        self.assertEqual(authored.sources[0].transport_ref, self.first_commit)
+        # Malformed legacy config proves the typed reader never consults it.
+        (self.consumer / "contextcanon.yaml").write_bytes(b"invalid: [")
+        git_review = api.review_discovered(".", self.source_id, expected=self.rev())
+        self.assertEqual(git_review["provider"]["commit"], self.second_commit)
+        local = replace(authored, discovery=(DiscoveryLocation(self.source_id, "local", str(self.provider),
+                                                               self.node_path),))
+        authority.write_bytes(local.encode())
+        self.assertEqual(artifact_files(self.open().build()[self.consumer]), before)
+        with self.assertRaisesRegex(TypedNodeError, "Stale"):
+            self.accept(api, git_review)
+        local_review = api.review_discovered(".", self.source_id, expected=self.rev())
+        self.assertIsNone(local_review["provider"]["commit"])
+        authority.write_bytes(authored.encode())
+        self.assertEqual(artifact_files(self.open().build()[self.consumer]), before)
+        authority.write_bytes(local.encode())
+        self.provider.rename(self.base / "offline-provider")
+        self.accept(api, local_review)
+        accepted = NodeAuthority.decode(authority.read_bytes())
+        self.assertEqual(accepted.sources[0].package_digest, self.second.package_digest)
+        self.assertIsNone(accepted.sources[0].transport_ref)
+        self.assertEqual(accepted.discovery, local.discovery)
+        self.assertEqual(self.open().build()[self.consumer].source_packages[0].package_digest,
+                         self.second.package_digest)
+
     def test_mixed_local_and_external_vector(self):
         api = self.setup_consumer(mixed=True)
         local = self.consumer / "local" / NODE_FILE

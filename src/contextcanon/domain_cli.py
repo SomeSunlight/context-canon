@@ -40,6 +40,8 @@ def add_domain_parser(sub):
         _expected(cmd)
         return cmd
 
+    discovery = node_command("import-discovery", "preview explicit import of legacy discovery into typed YAML")
+    discovery.add_argument("--apply-revision", help="import the exact reviewed discovery plan")
     rule = node_command("rule", "create or edit one local Rule with exact revision")
     rule.add_argument("id")
     rule.add_argument("--create", action="store_true")
@@ -139,7 +141,7 @@ def handle_domain_args(args):
             raise TypedNodeError("Operation scope is not an explicitly authorized loaded workspace")
         workspace = workspaces[args.scope]
         op = args.typed_command
-        if args.project_owned_write_through and op not in {"rule", "topic", "version", "exception", "clear-exception", "register-resources", "checkpoint-resources", "accept", "apply-resource-move", "review", "review-external", "review-discovered", "review-group", "review-resource-move"}:
+        if args.project_owned_write_through and op not in {"import-discovery", "rule", "topic", "version", "exception", "clear-exception", "register-resources", "checkpoint-resources", "accept", "apply-resource-move", "review", "review-external", "review-discovered", "review-group", "review-resource-move"}:
             raise TypedNodeError("Write-through is not yet qualified for this typed operation")
         api = DomainCommands(workspace, project_owned=args.project_owned_write_through)
         if op == "prepare":
@@ -172,7 +174,9 @@ def handle_domain_args(args):
             result = api.cancel()
         else:
             expected = ObjectRef(args.expected_sha256, args.expected_size)
-            if op == "rule":
+            if op == "import-discovery":
+                result = api.import_discovery(args.node, expected=expected, revision=args.apply_revision)
+            elif op == "rule":
                 result = api.put_rule(args.node, expected=expected, rule_id=args.id,
                                       title=args.title, statement=args.statement,
                                       why=args.why, group=args.group, create=args.create)

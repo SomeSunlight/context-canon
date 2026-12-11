@@ -169,3 +169,54 @@ class OnboardingClosureTests(unittest.TestCase):
                 helper.command(["build", "--all", str(repo)])
                 helper.command(["check", "--all", str(repo)])
                 helper.command(["propagate", "--status", "--all", str(repo)])
+
+    def test_fresh_onboarding_to_typed_git_restore_with_independent_legacy_oracle(self):
+        from tests import test_onboarding_relationships
+        from contextcanon.compiler import Compiler
+        from contextcanon.durable_workspace import checkpoint, restore_checkpoint
+        from contextcanon.package import artifact_files
+        from contextcanon.snapshot_engine import LocalObjectStore
+        from contextcanon.typed_workspace import TypedWorkspace
+        from tests.test_onboarding_git_policy import git
+
+        fixture = test_onboarding_relationships.OnboardingRelationshipTests()
+        self.addCleanup(fixture.doCleanups)
+        case = fixture.make_case()
+        repo, project, prepared, work, _, provider = case
+        fixture.accept_imports(case, [("Project (.)", "Workflow", "parent"), ("Project (.)", "Knowledge", "reference")])
+        fixture.placement(case)
+        fixture.publish(case)
+        for operation in (provisional_close, full_close):
+            review = operation(prepared.snapshot_root)
+            self.assertEqual(operation(prepared.snapshot_root, expected=review["revision"],
+                                       apply=True)["phase"], "complete")
+        repo = repo.resolve()
+        paths = (".", "child")
+        oracle = {p: artifact_files(Compiler(repo).compile(repo / p)) for p in paths}
+        original = {p: (repo / p / "CONTEXT.src.md").read_bytes() for p in paths}
+        with tempfile.TemporaryDirectory(prefix="ccf-") as temp:
+            base = Path(temp).resolve()
+            control, store = base / "c", base / "s"
+            control.mkdir()
+            store.mkdir()
+            typed = TypedWorkspace(repo, control, LocalObjectStore(store), node_paths=paths)
+            typed.prepare()
+            typed.activate()
+            checkpoint(typed)
+            git(repo, "add", "-A")
+            git(repo, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "typed")
+            clone = base / "clone"
+            git(repo, "clone", "--no-local", str(repo), str(clone))
+            provider.rename(provider.with_name("offline-catalog"))
+            repo.rename(repo.with_name("offline-project"))
+            control.rename(base / "offline-control")
+            store.rename(base / "offline-store")
+            restored = restore_checkpoint(clone, base / "restored")
+            fresh = TypedWorkspace(clone, Path(restored["control"]), LocalObjectStore(Path(restored["store"])),
+                                   node_paths=paths)
+            for root, result in fresh.build().items():
+                self.assertEqual(artifact_files(result), oracle[root.relative_to(clone).as_posix()])
+            fresh.rollback_activation()
+            for p in paths:
+                self.assertEqual((clone / p / "CONTEXT.src.md").read_bytes(), original[p])
+                self.assertEqual(artifact_files(Compiler(clone).compile(clone / p)), oracle[p])

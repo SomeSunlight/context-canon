@@ -131,7 +131,15 @@ def _change_binding(node, package, *, consumer_version, provenance=None):
     if kind == "parent":
         parents[i] = replace(ref, **fields, **pins)
     else:
-        if ref.has_transport:
+        if node.discovery is not None and provenance is not None:
+            commit = validate_provenance(node, package, provenance)
+            route = provenance["policy"]
+            if route["kind"] == "git":
+                pins.update(locator=route["location"], transport="git", node_path=route["node_path"],
+                            transport_ref=commit)
+            elif route["kind"] == "local":
+                pins.update(locator=NODE_FILE, transport=None, node_path=None, transport_ref=None)
+        elif ref.has_transport:
             if provenance is None:
                 raise TypedNodeError("Git transport acceptance requires verified transport provenance; local review is insufficient")
             commit = validate_provenance(node, package, provenance)

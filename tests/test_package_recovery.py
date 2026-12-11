@@ -1,10 +1,8 @@
 import hashlib
-import io
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-import zipfile
 
 from contextcanon.package import load_package
 from contextcanon.package_recovery import recover_file
@@ -18,13 +16,18 @@ class PackageRecoveryTests(unittest.TestCase):
         target = store / "3a9bfcf032abfdfa"
         artifact = "CONTEXT/references/nd268d581199b5a7/nodes/internal/framework-development/docs/state.md"
         donor = store / "256b84b6c6c9d3b0" / artifact
-        archive = subprocess.check_output(["git", "-C", str(source), "archive", "--format=zip", "HEAD",
+        listing = subprocess.check_output(["git", "-C", str(source), "ls-tree", "-rz", "HEAD", "--",
                                            target.as_posix(), donor.as_posix()])
         with tempfile.TemporaryDirectory() as temp:
             repo = Path(temp).resolve()
             (repo / ".git").mkdir()
-            with zipfile.ZipFile(io.BytesIO(archive)) as frozen:
-                frozen.extractall(repo)
+            for entry in listing.split(b"\0"):
+                if entry:
+                    metadata, name = entry.split(b"\t", 1)
+                    blob = metadata.split()[2].decode("ascii")
+                    path = repo / name.decode("utf-8")
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_bytes(subprocess.check_output(["git", "-C", str(source), "cat-file", "blob", blob]))
             root = repo / target
             file = root / artifact
             accepted = load_package(root)
@@ -109,7 +112,7 @@ class PackageRecoveryTests(unittest.TestCase):
                 clone = base / "clone"
                 git(repo, "clone", "--no-local", "-c", "core.autocrlf=" + opposite, str(repo), str(clone))
                 location = stored.relative_to(repo)
-                shutil.rmtree(repo)
+                repo.rename(base / "offline-project")
                 shutil.rmtree(control)
                 shutil.rmtree(objects)
                 self.assertEqual(load_package(clone / location), package)

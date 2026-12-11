@@ -12,12 +12,12 @@ from pathlib import Path, PurePosixPath
 import subprocess
 import tempfile
 
-from .config import configured_source
+from .config import configured_source, load_project_config
 from .git_transport import (resolve_git_package_provenance, _clone_location,
                             _configured_candidate_node_root, _GIT_SHA_RE)
 from .package import PACKAGE_MANIFEST_PATH, load_package_files
 from .snapshot_engine import ObjectRef
-from .typed_nodes import TypedNodeError
+from .typed_nodes import DiscoveryLocation, TypedNodeError
 from .typed_workspace import _kind
 
 
@@ -115,12 +115,51 @@ def _git_context_paths(repository, commit, node_path):
     return paths
 
 
+def import_locations(repo, node):
+    """Read the legacy mappings only at an explicit, offline conversion boundary."""
+    config = load_project_config(repo)
+    rows = []
+    for ref in (*node.parents, *node.sources):
+        if not ref.is_pinned:
+            continue
+        configured = config.sources.get(ref.id)
+        inline = None
+        if getattr(ref, "has_transport", False):
+            moving_ref = None if _GIT_SHA_RE.fullmatch(ref.transport_ref) else ref.transport_ref
+            inline = DiscoveryLocation(ref.id, "git", ref.locator, ref.node_path, moving_ref)
+        if configured is not None:
+            repository = config.repositories[configured.repository]
+            row = DiscoveryLocation(ref.id, repository.kind, repository.location, configured.node_path, repository.ref)
+            if inline and ((row.kind, row.location, row.node_path) !=
+                           (inline.kind, inline.location, inline.node_path)
+                           or (inline.discovery_ref and row.discovery_ref and inline.discovery_ref != row.discovery_ref)):
+                raise TypedNodeError(f"Conflicting inline and contextcanon.yaml discovery for {ref.id}; "
+                                     "review and explicitly author the intended location in CONTEXT.node.yaml")
+            if inline and row.discovery_ref is None:
+                row = inline
+        else:
+            row = inline
+        if row:
+            row.validate()
+            rows.append(row)
+    return tuple(sorted(rows, key=lambda row: row.source_id))
+
+
+def authored_policy(node, ref):
+    row = next((row for row in node.discovery if row.source_id == ref.id), None)
+    if row:
+        return row.policy()
+    return {"kind": "package", "location": ref.locator, "node_path": None, "discovery_ref": None}
+
+
 def candidate_policy(repo, node, source_id):
     """Existing typed direct pin + existing central transport configuration."""
     refs = [r for r in (*node.parents, *node.sources) if r.id == source_id]
     if len(refs) != 1 or not refs[0].is_pinned:
         raise TypedNodeError("External candidate requires an existing exact direct pin")
     ref = refs[0]
+    if node.discovery is not None:
+        return authored_policy(node, ref)
     configured = configured_source(repo, source_id)
     if configured is not None:
         source, repository = configured
@@ -150,12 +189,15 @@ def validate_provenance(node, package, evidence):
     if len(refs) != 1 or not refs[0].is_pinned:
         raise TypedNodeError("External candidate does not match an exact direct pin")
     ref = refs[0]
+    if node.discovery is not None and policy != authored_policy(node, ref):
+        raise TypedNodeError("Candidate differs from authored discovery policy")
     commit = evidence["commit"]
     if policy["kind"] == "git":
         if (not isinstance(commit, str) or len(commit) != 40
                 or any(c not in "0123456789abcdef" for c in commit)):
             raise TypedNodeError("Missing exact Git commit evidence")
-    elif commit is not None or getattr(ref, "has_transport", False):
+    elif commit is not None or (getattr(ref, "has_transport", False) and
+                                (node.discovery is None or policy["kind"] == "package")):
         raise TypedNodeError("Git transport requires verified Git candidate evidence")
     return commit
 
@@ -233,7 +275,7 @@ def discover_external_candidate(repo, node, source_id, discovery_ref=None):
     if ref is None:
         ref = policy["discovery_ref"]
         # Legacy exact accepted SHA is not the default discovery branch.
-        if configured_source(repo, source_id) is None and ref and _GIT_SHA_RE.fullmatch(ref):
+        if node.discovery is None and configured_source(repo, source_id) is None and ref and _GIT_SHA_RE.fullmatch(ref):
             ref = None
     if not policy["location"] or policy["location"].startswith("-") or (ref and ref.startswith("-")):
         raise TypedNodeError("Invalid Git discovery location or ref")

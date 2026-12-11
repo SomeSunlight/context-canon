@@ -33,6 +33,21 @@ class DomainCommands:
     def _write(self, path, expected, node):
         return asdict(self.workspace.edit(path, expected=expected, content=node.encode(), project_owned=self.project_owned))
 
+    def import_discovery(self, path, *, expected, revision=None):
+        from .typed_candidates import import_locations
+        from .snapshot_engine import ObjectRef
+        node = self._node(path, expected)
+        if node.discovery is not None:
+            return {"status": "already-authored", "discovery": [asdict(row) for row in node.discovery]}
+        rows = import_locations(self.workspace.repo, node)
+        replacement = replace(node, discovery=rows)
+        digest = ObjectRef.of(replacement.encode()).sha256
+        if revision is None:
+            return {"status": "preview", "discovery": [asdict(row) for row in rows], "revision": digest}
+        if revision != digest:
+            raise TypedNodeError("Legacy discovery changed since preview")
+        return self._write(path, expected, replacement)
+
     def put_rule(self, path, *, expected, rule_id, title, statement, why, group,
                  create=False):
         node = self._node(path, expected)
