@@ -80,6 +80,8 @@ class KnowledgeTests(unittest.TestCase):
             reopened=TypedWorkspace(w.repo,Path(partial["control"]),LocalObjectStore(Path(partial["store"])),node_paths=w.paths)
             self.assertEqual("prepared",k.observe(reopened)["lessons"][0]["promotion"]["state"])
             self.assertNotEqual(before,node_path.read_bytes())
+            # Resume from a reconstructed runtime, not from the original cache.
+            w=reopened
         else:
             # Simulate interruption after domain write but before recording outcome.
             from contextcanon.domain_commands import DomainCommands

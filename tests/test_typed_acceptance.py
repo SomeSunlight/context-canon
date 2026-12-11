@@ -390,6 +390,14 @@ class TypedAcceptanceTests(unittest.TestCase):
                 self.open().build()
             with self.assertRaisesRegex(TypedNodeError,"pending"):
                 DomainCommands(w).recover()
+            # Unknown current bytes must remain untouched by both recovery modes.
+            target=self.repo/"reader"/NODE_FILE
+            postimage=target.read_bytes()
+            target.write_bytes(b"unrecognized external edit")
+            with self.assertRaisesRegex(TypedNodeError,"unknown consumer bytes"):
+                recover_write(w,cancel=cancel)
+            self.assertEqual(b"unrecognized external edit",target.read_bytes())
+            target.write_bytes(postimage)
             result=recover_write(w,cancel=cancel)
             self.assertEqual("cancelled" if cancel else "accepted",result["transition"]["status"])
             if cancel:

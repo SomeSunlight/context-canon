@@ -194,7 +194,10 @@ def prove(corpus,root):
     candidate_repo=export_fixture(root,candidate)
     for name,(provider_id,path) in targets.items():
         w=workspaces[name]
-        cmd=DomainCommands(w)
+        durable_scope=name==SUPPLEMENT["id"]
+        if durable_scope:
+            checkpoint(w)
+        cmd=DomainCommands(w,project_owned=durable_scope)
         review=cmd.review_external(".",provider_id,candidate_repo/path,expected=authority(w,"."))
         assert review["status"]=="reviewed-not-accepted"
         assert packages(w)==original[name]
@@ -202,7 +205,7 @@ def prove(corpus,root):
         assert any(r.id==RULE for r in w.build()[w.repo].inherited_rules),name
         assert all(r["status"]=="not-assessed" and r["confirmed"] is None for r in tracker.observe(w)["tracks"])
         # Explicit record of the changed observed pin; prior group remains.
-        after=findings.refresh(workspaces,name,expected=ObjectRef(**planned[name]["ledger_revision"]),routes=routes)
+        after=findings.refresh(workspaces,name,expected=ObjectRef(**planned[name]["ledger_revision"]),routes=routes,write_through=durable_scope)
         history=next(r for r in after["findings"] if r["group"]=="CCW-018-"+name)
         assert history["state"]=="accepted-exact" and history["implementation"]=="not-assessed"
         # A local child must still retain its independently accepted parent.
@@ -233,9 +236,8 @@ def prove(corpus,root):
     scope=SUPPLEMENT["id"]
     group_id="CCW-018-"+scope
     task_id="CCW018-LINUX-REVIEW"
-    # Explicit project-owned boundary after reviewed acceptance; subsequent
+    # Linux acceptance and finding refresh already persisted; subsequent
     # operational writes must survive Git restore without a final manual save.
-    checkpoint(linux)
     continuation=task_brief.brief(workspaces,scope,group_id,inputs=["bin/aiw-open-webui.py",test_path],routes=routes)
     assert continuation["ready_for_preparation"],continuation["current_imports"]
     prepared=tasks.prepare(workspaces,scope,task_id,group_id,inputs=["bin/aiw-open-webui.py",test_path],
