@@ -965,6 +965,12 @@ def main(argv: list[str] | None = None) -> int:
     onboard_migrate.add_argument("--apply", action="store_true", help="copy and verify frozen state, activate short root storage, then retire only verified old files")
     _add_workspace(onboard_migrate)
 
+    policy = onboard_sub.add_parser("git-policy", help="preview in-place durable onboarding Git policy; no staging")
+    policy.add_argument("project", nargs="?", default=".")
+    _add_workspace(policy)
+    policy.add_argument("--apply", action="store_true")
+    policy.add_argument("--expected", help="exact revision from the read-only policy preview")
+
     onboard_inventory = onboard_sub.add_parser(
         "inventory",
         help="create or refresh the human-reviewed onboarding file inventory CSV",
@@ -1482,11 +1488,21 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"Continue with {result['workspace']}/PLAN.md; reviews and frozen inputs are unchanged.")
                 return 0
 
+            if args.onboard_command == "git-policy":
+                import json
+                from .onboarding_git_policy import update_policy
+                from .onboarding_storage import default_workspace
+                project = Path(args.project).resolve()
+                result = update_policy(project, _workspace_path(args.workspace) or default_workspace(project),
+                                       apply=args.apply, expected=args.expected)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
+
             if args.onboard_command == "init":
                 project = Path(args.project).resolve()
                 workspace = open_inventory_workspace(project, _workspace_path(args.workspace))
                 print(f"ContextCanon onboarding workspace ready: {workspace.root}")
-                print("Git policy: transient onboarding workspace/snapshots are ignored; accepted inventory state remains Git-visible.")
+                print("Git policy: active onboarding Evidence and human records are Git-visible; only reproducible handoff/candidate scratch is ignored. Review and commit explicitly.")
                 print(f"Open {workspace.plan_path} and continue from STEP 01.")
                 return 0
 
@@ -1544,6 +1560,9 @@ def main(argv: list[str] | None = None) -> int:
                         inventory_counts[row.handling] = inventory_counts.get(row.handling, 0) + 1
                 else:
                     prepared = prepare_onboarding_evidence(Path(args.project), explicit_paths=args.include)
+                    from .onboarding_git_policy import ensure_policy
+                    from .onboarding_storage import default_workspace
+                    ensure_policy(prepared.project_root, _workspace_path(args.workspace) or default_workspace(prepared.project_root))
                     inventory_counts = {}
                 label = str(prepared.snapshot_root)
                 print(f"prepared onboarding evidence {prepared.evidence_digest}")
