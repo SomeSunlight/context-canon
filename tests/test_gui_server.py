@@ -112,6 +112,11 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(before,(w.repo/"reader"/NODE_FILE).read_bytes())
         value=response.json()["knowledge"]
         response=call("knowledge-apply",**base,expected=value["ledger_revision"],command={"op":"apply-promotion","id":"L"},**actor)
+        if "first" in self.library.get("durable_work_scopes",[]):
+            self.assertEqual(422,response.status_code,response.text)
+            self.assertIn("no non-durable fallback",response.text)
+            self.assertEqual(before,(w.repo/"reader"/NODE_FILE).read_bytes())
+            return
         self.assertEqual(200,response.status_code,response.text)
         self.assertEqual("applied",response.json()["knowledge"]["lessons"][0]["promotion"]["state"])
         self.assertNotEqual(before,(w.repo/"reader"/NODE_FILE).read_bytes())
@@ -209,7 +214,8 @@ class GuiServerTests(unittest.TestCase):
         n=NodeAuthority.decode(raw)
         changed=replace(n,metadata=replace(n.metadata,version="2"),
                         rules=(replace(n.rules[0],statement="New source requirement."),))
-        w.edit("parent",expected=ObjectRef.of(raw),content=changed.encode())
+        w.edit("parent",expected=ObjectRef.of(raw),content=changed.encode(),
+               project_owned="first" in self.library.get("durable_edit_scopes",[]))
         def call(path,**fields):
             return self.client.post("/api/v1/"+path,headers=self.headers,json=fields)
         self.assertEqual(["first","second"],self.library["processing_scopes"])
@@ -735,10 +741,6 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(409,self.query("nodes").status_code)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def _enable_durable_gui(self):
         from contextcanon.graph_cli import load_workspaces
         from contextcanon.durable_workspace import checkpoint
@@ -762,7 +764,7 @@ if __name__ == "__main__":
         from contextcanon.durable_workspace import restore_checkpoint, DIRECTORY
         from contextcanon import work_records,task_records
         w=self._enable_durable_gui()
-        self.test_rule_editor_revision_scope_and_accepted_consumer_isolation_durable()
+        self._exercise_durable_rule_edit(w)
         self.test_task_actions_use_exact_shared_authority()
         runtime=restore_checkpoint(w.repo,self.root/"restored")
         restored=TypedWorkspace(w.repo,Path(runtime["control"]),LocalObjectStore(Path(runtime["store"])),node_paths=w.paths)
@@ -771,15 +773,8 @@ if __name__ == "__main__":
         self.assertEqual("closed",work_records.observe(restored)["issues"][0]["status"])
         self.assertFalse((self.root/"second"/"r"/DIRECTORY).exists())
 
-    def test_rule_editor_revision_scope_and_accepted_consumer_isolation_durable(self):
+    def _exercise_durable_rule_edit(self,w):
         from contextcanon.durable_workspace import restore_checkpoint, DIRECTORY
-        from contextcanon.snapshot_engine import ObjectRef
-        # This helper is also a standalone durable regression.
-        if not self.library.get("durable_edit_scopes"):
-            w=self._enable_durable_gui()
-        else:
-            from contextcanon.graph_cli import load_workspaces
-            w=load_workspaces(self.manifest)[0]["first"]
         parent=next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
         local=next(n for n in self.query("nodes",current=parent["address"],kinds=["rule"]).json()["nodes"] if n["role"]=="local")
         detail=self.query("detail",address=local["address"]).json()["detail"]
@@ -795,3 +790,24 @@ if __name__ == "__main__":
         self.assertEqual({p:artifact_files(c) for p,c in w.build().items()},
                          {p:artifact_files(c) for p,c in restored.build().items()})
         self.assertFalse((self.root/"second"/"r"/DIRECTORY).exists())
+
+
+    def test_durable_gui_reconciliation_and_knowledge_restore(self):
+        from contextcanon.durable_workspace import restore_checkpoint, DIRECTORY
+        from contextcanon import import_findings, artifact_tracker, knowledge_records
+        w=self._enable_durable_gui()
+        self.test_work_scope_and_shared_projection()
+        self.test_knowledge_actions_exact_source_and_promotion_grants()
+        runtime=restore_checkpoint(w.repo,self.root/"restored-ledgers")
+        restored=TypedWorkspace(w.repo,Path(runtime["control"]),LocalObjectStore(Path(runtime["store"])),node_paths=w.paths)
+        self.assertEqual(artifact_tracker.observe(w),artifact_tracker.observe(restored))
+        self.assertEqual(knowledge_records.observe(w),knowledge_records.observe(restored))
+        self.assertEqual("prepared",knowledge_records.observe(restored)["lessons"][0]["promotion"]["state"])
+        with w._locked(),restored._locked():
+            self.assertEqual(import_findings._load(w,w._receipt()),import_findings._load(restored,restored._receipt()))
+        self.assertFalse((self.root/"second"/"r"/DIRECTORY).exists())
+
+
+
+if __name__ == "__main__":
+    unittest.main()
