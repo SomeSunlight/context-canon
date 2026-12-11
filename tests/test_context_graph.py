@@ -238,6 +238,11 @@ class ContextGraphTests(unittest.TestCase):
                                  expected=ObjectRef.of((self.repo / "reader" / NODE_FILE).read_bytes()),
                                  consumer_version="2")
         commands.accept(ObjectRef(**review["review"]), actor="fixture", rationale="Explicit test adoption")
+        # The consumer keeps its accepted v2 Topic. The current provider no
+        # longer has that navigation; exporting the current parent must not
+        # silently resolve the inherited historical target against latest.
+        latest = replace(changed, metadata=replace(changed.metadata, version="3"), topics=())
+        self.workspace.edit("parent", expected=ObjectRef.of(changed.encode()), content=latest.encode())
         app = ApplicationObservation.load({"project": self.workspace})
         current = next(n for n in app.contexts(app.all_loaded())["nodes"] if n["locator"] == "reader")
         files, report = export_files(app, current["address"])
