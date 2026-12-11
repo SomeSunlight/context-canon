@@ -1640,6 +1640,9 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"contextcanon onboarding structure instruction digest: {instruction.instruction_digest}", file=sys.stderr)
                     return 0
                 workspace = open_onboarding_workspace(snapshot, _workspace_path(args.workspace), create=True)
+                from .onboarding_git_policy import ensure_policy
+                from .onboarding import project_root_from_snapshot
+                ensure_policy(project_root_from_snapshot(snapshot), workspace.root)
                 write_utf8(workspace.structure_instruction_path, instruction.text)
                 handoff = build_semantic_handoff(
                     snapshot,

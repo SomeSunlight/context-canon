@@ -9,7 +9,6 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .gitignore import ensure_candidate_gitignore
 from .onboarding_storage import default_workspace
 from .onboarding import project_root_from_snapshot, resolve_onboarding_scope
 from .path_budget import preflight_paths
@@ -1163,8 +1162,6 @@ def open_onboarding_workspace(
             raise ContextCanonError(
                 f"Refusing to take over existing directory without ContextCanon onboarding marker: {root}"
             )
-        if create:
-            ensure_onboarding_gitignore(project_root_from_snapshot(snapshot_root), root)
         _refresh_framework_owned_surfaces(workspace, snapshot_root)
         return workspace
 
@@ -1174,7 +1171,6 @@ def open_onboarding_workspace(
             "or pass explicit proposal/structure paths"
         )
 
-    ensure_onboarding_gitignore(project_root_from_snapshot(snapshot_root), root)
     root.mkdir(parents=True)
     write_utf8(workspace.readme_path, _workspace_readme())
     write_utf8(workspace.plan_path, _workspace_plan())
