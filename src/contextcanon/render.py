@@ -9,7 +9,7 @@ import re
 from .links import markdown_link_target
 from .model import CompiledNode, CompiledPackage, PackageDependency, Rule, SourceRef
 from .parser import ContextCanonError, parse_node
-from .version_store import version_path
+from .version_store import package_key, version_path
 from .resource_layout import ORIGINS_PATH, resource_namespace
 
 
@@ -153,7 +153,7 @@ def _accepted_package_link(compiled: CompiledNode, package: CompiledPackage) -> 
     dependency = PackageDependency(package.metadata.id, package.metadata.name, package.metadata.version,
                                    package.normalized_digest, package.package_digest)
     legacy = compiled.parsed.root / ".context/sources" / package.package_digest
-    token = package.carrier_token
+    token = compiled.carrier_tokens.get(package_key(package))
     if compiled.legacy_carriers is True or (compiled.legacy_carriers is None and
             (token == "legacy" or (token is None and legacy.is_dir()))):
         return f".context/sources/{package.package_digest}/CONTEXT.md"

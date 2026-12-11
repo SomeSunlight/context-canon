@@ -68,6 +68,7 @@ class Compiler:
         legacy_carriers: bool | None = None,
         node_authorities: Mapping[Path, NodeAuthority] | None = None,
         package_resolver: Callable | None = None,
+        carrier_tokens: Mapping[Path, dict[str, str]] | None = None,
         source_overrides: dict[Path, str] | None = None,
         file_overrides: dict[Path, bytes | None] | None = None,
         package_overrides: dict[tuple[Path, str], tuple[CompiledPackage, dict[str, bytes]]] | None = None,
@@ -77,6 +78,7 @@ class Compiler:
         if package_resolver is not None and (node_authorities is None or package_overrides):
             raise ContextCanonError("Sealed resolution requires typed input and no package overrides")
         self._package_resolver = package_resolver
+        self._carrier_tokens = {} if carrier_tokens is None else carrier_tokens
         # Explicit closed input mode. An empty typed map is not legacy mode.
         self._node_authorities = None if node_authorities is None else {
             path.resolve(): node for path, node in node_authorities.items()
@@ -262,6 +264,7 @@ class Compiler:
                 compiled.resources[ORIGINS_PATH] = render_origins(compiled.resource_origins)
             compiled.resources = dict(sorted(compiled.resources.items()))
             compiled.normalized_digest = semantic_digest_for_node(compiled)
+            compiled.carrier_tokens = self._carrier_tokens.get(node_root, {}).copy()
             compiled.official_markdown = render_official(
                 compiled, self.repo_root,
                 node_loader=self._parse_input if self._node_authorities is not None else parse_node,

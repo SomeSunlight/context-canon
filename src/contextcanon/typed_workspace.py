@@ -297,8 +297,9 @@ class TypedWorkspace:
         })
 
     def _compile(self, authorities, receipt, *, file_overrides=None):
-        compiler = Compiler(self.repo, node_authorities=authorities,
-                            package_resolver=self._resolver(receipt), file_overrides=file_overrides)
+        resolver = self._resolver(receipt)
+        compiler = Compiler(self.repo, node_authorities=authorities, package_resolver=resolver,
+                            carrier_tokens=resolver.carrier_tokens, file_overrides=file_overrides)
         return {p: compiler.compile(p) for p in authorities}
 
     def prepare(self) -> ConversionReceipt:

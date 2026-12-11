@@ -158,9 +158,6 @@ class CompiledPackage:
     parents: tuple[PackageDependency, ...] = ()
     resource_origins: tuple[ResourceOrigin, ...] = ()
 
-    # Consumer-scoped legacy link spelling, outside the immutable package identity.
-    carrier_token: str | None = field(default=None, compare=False, repr=False)
-
     @property
     def parent(self) -> PackageDependency | None:
         if len(self.parents) > 1:
@@ -223,6 +220,8 @@ class CompiledNode:
     package_manifest: str = ""
     machine_yaml: str = ""
     adapters: dict[str, str] = field(default_factory=dict)
+    # Historical link spelling belongs to the consumer rendering this view.
+    carrier_tokens: dict[str, str] = field(default_factory=dict)
 
     @property
     def semantic_parent_packages(self) -> list[CompiledPackage]:

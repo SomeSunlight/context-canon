@@ -100,7 +100,11 @@ def seal_presentation(store: LocalObjectStore, package: CompiledPackage,
 
 def resolve_presentation(store: LocalObjectStore, revision: ObjectRef,
                          package: CompiledPackage) -> CompiledPackage:
-    """Interpret only exact, complete Topic target permutations of verified bytes."""
+    return _presentation(store, revision, package)[0]
+
+
+def _presentation(store, revision, package):
+    """Validate view data separately from the immutable package record."""
     content = store.read(revision)
     binding = PackageBinding.of(package)
     try:
@@ -120,7 +124,7 @@ def resolve_presentation(store: LocalObjectStore, revision: ObjectRef,
                     or sorted(indices) != list(range(len(topic.targets)))):
                 raise ValueError("target order is not an exact permutation")
             topics.append(replace(topic, targets=tuple(topic.targets[i] for i in indices)))
-        return replace(package, topics=tuple(topics), carrier_token=token)
+        return replace(package, topics=tuple(topics)), token
     except (TypeError, ValueError, KeyError, UnicodeError) as exc:
         raise SnapshotError(f"Invalid sealed package presentation: {exc}") from exc
 
@@ -132,6 +136,7 @@ class SnapshotPackageResolver:
                  revisions: Mapping[tuple[Path, PackageBinding], ObjectRef], *,
                  presentations: Mapping[tuple[Path, PackageBinding], ObjectRef] | None = None):
         self.store = store
+        self.carrier_tokens: dict[Path, dict[str, str]] = {}
         self._revisions = {(path.resolve(), binding): revision
                            for (path, binding), revision in revisions.items()}
         if len(self._revisions) != len(revisions):
@@ -153,7 +158,10 @@ class SnapshotPackageResolver:
         package, files = resolve_package(self.store, revision, binding)
         presentation = self._presentations.get((consumer.resolve(), binding))
         if presentation is not None:
-            package = resolve_presentation(self.store, presentation, package)
+            package, token = _presentation(self.store, presentation, package)
+            if token is not None:
+                from .version_store import package_key
+                self.carrier_tokens.setdefault(consumer.resolve(), {})[package_key(package)] = token
         return package, files
 
 
