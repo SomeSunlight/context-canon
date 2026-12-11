@@ -324,6 +324,111 @@ class DurableTests(unittest.TestCase):
         self.assertFalse((self.control / durable.LOCAL_PENDING).exists())
 
 
+    def test_readable_native_sources_exact_git_restore_and_refusal(self):
+        from contextcanon import durable_workspace as durable, work_records as work
+        checkpoint(self.w)
+        spec = {"id":"I","owner":"reader","title":"Readable native authority","goal":"Verify",
+                "criteria":["Evidence"],"priority":10,"paths":["reader"],
+                "prerequisites":[],"links":[]}
+        result = work.apply(self.w, {"op":"create","spec":spec}, expected=None,
+                            actor="fixture", rationale="Project event", write_through=True)
+        root = self.repo / DIRECTORY
+        path = root / durable.NATIVE_DIRECTORY / work.FILE
+        raw = path.read_bytes()
+        self.assertIn(b'\n  "events": [', raw)
+        self.assertEqual((self.control / work.FILE).read_bytes(),
+                         durable._canonical(json.loads(raw)))
+        first = self.commit("native readable record")
+        self.assertIn(b"Readable native authority",
+                      git(self.repo, "grep", "Readable native authority", "--", str(path.relative_to(self.repo))))
+        self.assertEqual(result, work.observe(self.reopen(self.repo, self.base / "native")))
+        # Missing, modified and unknown native source files are not repaired
+        # or substituted silently from sealed evidence.
+        path.unlink()
+        with self.assertRaisesRegex(TypedNodeError, "Native record sources differ"):
+            self.reopen(self.repo, self.base / "missing")
+        path.write_bytes(raw + b" ")
+        with self.assertRaisesRegex(TypedNodeError, "Native record sources differ"):
+            self.reopen(self.repo, self.base / "modified")
+        with self.assertRaisesRegex(TypedNodeError, "unknown bytes"):
+            checkpoint(self.w, expected=ObjectRef.of(self.index.read_bytes()))
+        self.assertEqual(raw + b" ", path.read_bytes())
+        path.write_bytes(raw)
+        unknown = path.parent / "unmanaged.json"
+        unknown.write_bytes(b"{}")
+        with self.assertRaisesRegex(TypedNodeError, "Unknown native"):
+            self.reopen(self.repo, self.base / "unknown")
+        self.assertEqual(b"{}", unknown.read_bytes())
+        unknown.unlink()
+        updated = work.apply(self.w, {"op":"create","spec":{**spec, "id":"J","title":"Second native issue"}},
+                             expected=ObjectRef.of((self.control / work.FILE).read_bytes()),
+                             actor="fixture", rationale="Second event", write_through=True)
+        second = self.commit("second native record revision")
+        diff = git(self.repo, "diff", first, second, "--", str(path.relative_to(self.repo)))
+        self.assertIn(b"+", diff)
+        self.assertIn(b"Second native issue", diff)
+        clone = self.base / "native-clone"
+        git(self.base, "clone", "--no-local", "--no-hardlinks", "--no-recurse-submodules",
+            "-c", "core.autocrlf=true", self.repo.as_uri(), str(clone))
+        git(clone, "remote", "remove", "origin")
+        self.repo.rename(self.base / "repo-offline-native")
+        self.control.rename(self.base / "control-offline-native")
+        self.store.rename(self.base / "store-offline-native")
+        self.assertEqual(updated, work.observe(self.reopen(clone, self.base / "native-clone-runtime")))
+        self.assertEqual(b"", git(clone, "status", "--porcelain", "--untracked-files=all"))
+        git(clone, "checkout", "--detach", first)
+        self.assertEqual(result, work.observe(self.reopen(clone, self.base / "native-clone-first")))
+
+    def test_native_source_legacy_upgrade_and_interrupted_publication(self):
+        from contextcanon import durable_workspace as durable, work_records as work
+        from contextcanon.durable_transaction import recover_write
+        checkpoint(self.w)
+        spec = {"id":"I","owner":"reader","title":"Legacy native","goal":"Verify",
+                "criteria":["Evidence"],"priority":10,"paths":["reader"],
+                "prerequisites":[],"links":[]}
+        result = work.apply(self.w, {"op":"create","spec":spec}, expected=None,
+                            actor="fixture", rationale="Project event", write_through=True)
+        path = self.repo / DIRECTORY / durable.NATIVE_DIRECTORY / work.FILE
+        raw = path.read_bytes()
+        # Exact v1 transport has the same sealed object closure, no source file.
+        value = json.loads(self.index.read_bytes())
+        value["schema"] = durable.LEGACY_SCHEMA
+        self.index.write_bytes(durable._canonical(value))
+        path.unlink()
+        path.parent.rmdir()
+        (self.repo / DIRECTORY / ".gitattributes").write_bytes(durable.LEGACY_ATTRIBUTES)
+        self.assertEqual(result, work.observe(self.reopen(self.repo, self.base / "legacy")))
+        self.assertFalse(path.exists())
+        checkpoint(self.w, expected=ObjectRef.of(self.index.read_bytes()))
+        self.assertEqual(raw, path.read_bytes())
+        self.assertEqual(durable.SCHEMA, json.loads(self.index.read_bytes())["schema"])
+        before = self.index.read_bytes()
+        real_write = durable._write
+
+        def fail_index(target, expected, content):
+            if target == self.index:
+                raise OSError("injected index failure after native source publication")
+            return real_write(target, expected, content)
+
+        with patch("contextcanon.durable_workspace._write", side_effect=fail_index):
+            with self.assertRaisesRegex(TypedNodeError, "Project write interrupted"):
+                work.apply(self.w, {"op":"create","spec":{**spec,"id":"J"}},
+                           expected=ObjectRef.of((self.control / work.FILE).read_bytes()),
+                           actor="fixture", rationale="Second event", write_through=True)
+        self.assertEqual(before, self.index.read_bytes())
+        staged = path.read_bytes()
+        self.assertNotEqual(raw, staged)
+        with self.assertRaisesRegex(TypedNodeError, "pending"):
+            self.reopen(self.repo, self.base / "interrupted")
+        path.write_bytes(b"unknown bytes")
+        with self.assertRaisesRegex(TypedNodeError, "unknown bytes"):
+            recover_write(self.w)
+        self.assertEqual(b"unknown bytes", path.read_bytes())
+        self.assertEqual(before, self.index.read_bytes())
+        path.write_bytes(staged)
+        self.assertEqual("recovered", recover_write(self.w)["status"])
+        self.assertEqual(work.observe(self.w), work.observe(self.reopen(self.repo, self.base / "recovered-native")))
+
     def test_write_through_refuses_uncheckpointed_resource_or_yaml(self):
         from contextcanon import work_records as work
         first=checkpoint(self.w)

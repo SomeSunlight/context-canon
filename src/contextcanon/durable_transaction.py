@@ -144,6 +144,8 @@ def durable_mutation(w, *, transition=None):
                 current = (_reconcile_before(w, transition[1], value["observed"])
                            if reconcile else _state(w))
                 unchanged = current == before and _read(root / durable.INDEX) == data
+                if unchanged:
+                    durable._verify_native(root, durable._native_expected(value, controls))
             except Exception:
                 unchanged = False
             if unchanged:
@@ -198,7 +200,17 @@ def recover_write(w, *, cancel=False):
                     or transition["operation"] not in ("acceptance", "resource-move", "resource-reconcile")):
                 raise TypedNodeError("Invalid durable transition marker")
             durable._ref(transition["review"])
-        data, value, base_controls, _, _ = durable._load_checkpoint(w.repo)
+        data, value, base_controls, _, _ = durable._load_checkpoint(w.repo, verify_native=False)
+        prior_native = durable._native_expected(value, base_controls)
+        if pending is not None and ObjectRef.of(data) == base:
+            staged_native = {}
+            for name in durable.NATIVE:
+                content = _read(w.control / name)
+                if content is not None:
+                    staged_native[name] = content
+            durable._native_preflight(root, prior_native, durable._native_sources(staged_native))
+        else:
+            durable._verify_native(root, prior_native)
         outcome = None
         required_observed = None
         reconcile = transition is not None and transition["operation"] == "resource-reconcile"
@@ -228,6 +240,7 @@ def recover_write(w, *, cancel=False):
             _remove(w.control / durable.LOCAL_PENDING, local)
             return {"status": "recovered", "revision": asdict(ObjectRef.of(data))}
         if data == desired:
+            durable._verify_native(root, durable._native_sources(controls))
             result = {"status": "recovered", "revision": asdict(ObjectRef.of(data))}
         elif ObjectRef.of(data) == base:
             if required_observed is None:

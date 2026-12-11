@@ -25,14 +25,19 @@ from .typed_acceptance import STATE, _fingerprint
 from .typed_resource_history import POINTER, _baseline
 from .snapshot_packages import PackageBinding, resolve_package
 
-SCHEMA = "contextcanon/durable-workspace/v1"
+LEGACY_SCHEMA = "contextcanon/durable-workspace/v1"
+SCHEMA = "contextcanon/durable-workspace/v2"
 DIRECTORY = ".context/durable"
 INDEX = "checkpoint.json"
 PROJECT_LOCK = "checkpoint.lock"
 PENDING = "checkpoint.pending.json"
 LOCAL_PENDING = "durable-write.pending.json"
 MAGIC = b"CCO1\0"
-ATTRIBUTES = b"objects/** -text -diff\ncheckpoint.json text eol=lf\n"
+LEGACY_ATTRIBUTES = b"objects/** -text -diff\ncheckpoint.json text eol=lf\n"
+ATTRIBUTES = LEGACY_ATTRIBUTES + b"records/*.json text eol=lf\n"
+NATIVE = frozenset({"work-records.json", "task-records.json", "knowledge-records.json",
+                    "artifact-state.json", "import-findings.json"})
+NATIVE_DIRECTORY = "records"
 RECORDS = re.compile(r"(edit|acceptance-abort|resource-move|review|move-review)-([0-9a-f]{64})\.json")
 # Deliberately explicit and bounded for the MVR. No inspection of arbitrary
 # file content for apparent references, and no copy of unreferenced cache bytes.
@@ -360,6 +365,60 @@ def _project_lock(repo):
             raise TypedNodeError("Project checkpoint lock not released; inspect tool-owned lock")
 
 
+def _native_sources(controls):
+    """Stable, readable Git source encoding; sealed event bytes stay exact."""
+    return {name: (json.dumps(_json(content), ensure_ascii=False, sort_keys=True,
+                             indent=2) + "\n").encode("utf-8")
+            for name, content in controls.items() if name in NATIVE}
+
+
+def _native_files(root):
+    folder = root / NATIVE_DIRECTORY
+    if not _kind(folder, directory=True):
+        return {}
+    actual = {}
+    for path in sorted(folder.iterdir()):
+        if path.name not in NATIVE:
+            raise TypedNodeError("Unknown native record source: " + path.name)
+        if not _kind(path) or path.stat().st_size > MAX_OBJECT:
+            raise TypedNodeError("Missing or excessive native record source")
+        actual[path.name] = _read(path)
+        if actual[path.name] is None:
+            raise TypedNodeError("Native record source disappeared")
+    return actual
+
+
+def _native_expected(value, controls):
+    return _native_sources(controls) if value is not None and value["schema"] == SCHEMA else {}
+
+
+def _verify_native(root, expected):
+    actual = _native_files(root)
+    if actual != expected:
+        raise TypedNodeError("Native record sources differ from the exact durable checkpoint")
+    return {name: _canonical(json.loads(raw)) for name, raw in actual.items()}
+
+
+def _native_preflight(root, prior, desired):
+    """Allow only exact base or staged postimages; never adopt arbitrary files."""
+    actual = _native_files(root)
+    if not set(prior) <= set(desired):
+        raise TypedNodeError("Native record history cannot disappear from a checkpoint")
+    for name in set(actual) | set(prior) | set(desired):
+        if actual.get(name) not in (prior.get(name), desired.get(name)):
+            raise TypedNodeError("Native record source has unknown bytes: " + name)
+    return actual
+
+
+def _publish_native(root, prior, desired):
+    actual = _native_preflight(root, prior, desired)
+    if desired:
+        folder = _directory(root / NATIVE_DIRECTORY)
+        for name, raw in sorted(desired.items()):
+            _write(folder / name, actual.get(name), raw)
+    _verify_native(root, desired)
+
+
 def _payload(observed, controls, objects):
     return _canonical({"schema": SCHEMA, "observed": observed,
                        "controls": {n: asdict(ObjectRef.of(b)) for n, b in controls.items()},
@@ -386,19 +445,29 @@ def _checkpoint_locked(w, root, *, expected, required_observed=None):
     before = _read(index)
     if (ObjectRef.of(before) if before is not None else None) != expected:
         raise TypedNodeError("Stale durable checkpoint; inspect exact index before replacing")
+    previous_value, previous_controls = None, {}
+    if before is not None:
+        loaded, previous_value, previous_controls, _, _ = _load_checkpoint(w.repo, verify_native=False)
+        if loaded != before:
+            raise TypedNodeError("Durable checkpoint changed before publication")
+    previous_native = _native_expected(previous_value, previous_controls)
+    desired_native = _native_sources(controls)
+    _native_preflight(root, previous_native, desired_native)
     attrs = _read(root / ".gitattributes")
-    if attrs not in (None, ATTRIBUTES):
+    if attrs not in (None, LEGACY_ATTRIBUTES, ATTRIBUTES):
         raise TypedNodeError("Unmanaged durable Git attributes; inspect explicitly")
-    if before is None and any(p.name not in {".gitattributes", "objects", PROJECT_LOCK} for p in root.iterdir()):
+    if before is None and any(p.name not in {".gitattributes", "objects", NATIVE_DIRECTORY, PROJECT_LOCK} for p in root.iterdir()):
         raise TypedNodeError("Unmanaged files in durable checkpoint directory")
     _write(root / ".gitattributes", attrs, ATTRIBUTES)
     for ref, content in sorted(objects.items(), key=lambda item: item[0].sha256):
         _put_object(root, ref, content)
+    _publish_native(root, previous_native, desired_native)
     payload = _payload(observed, controls, objects)
     # Check inputs again before committing the index. External editors do
     # not participate in this advisory lock; no multi-file atomicity claim.
     if _observe_locked(w) != observed or _controls(w) != controls:
         raise TypedNodeError("Workspace changed before durable checkpoint publication")
+    _verify_native(root, desired_native)
     _write(index, before, payload)
     return {"status": "checkpointed", "path": DIRECTORY + "/" + INDEX,
             "revision": asdict(ObjectRef.of(payload)), "objects": len(objects),
@@ -406,7 +475,7 @@ def _checkpoint_locked(w, root, *, expected, required_observed=None):
             "envelope_bytes": sum(_object_path(root, r).stat().st_size for r in objects)}
 
 
-def _load_checkpoint(repo):
+def _load_checkpoint(repo, *, verify_native=True):
     root = _root_dir(repo)
     index = root / INDEX
     if not _kind(index) or index.stat().st_size > 32 * 1024 * 1024:
@@ -416,7 +485,7 @@ def _load_checkpoint(repo):
         raise TypedNodeError("Missing or excessive durable index")
     value = _json(data)
     if (not isinstance(value, dict) or set(value) != {"schema", "observed", "controls", "objects"}
-            or value["schema"] != SCHEMA or not isinstance(value["observed"], dict)
+            or value["schema"] not in (LEGACY_SCHEMA, SCHEMA) or not isinstance(value["observed"], dict)
             or not isinstance(value["controls"], dict) or not isinstance(value["objects"], list)):
         raise TypedNodeError("Unsupported durable index")
     refs = [_ref(r) for r in value["objects"]]
@@ -437,6 +506,10 @@ def _load_checkpoint(repo):
         controls[name] = read(ref)
     if not {RECEIPT, ACTIVE, POINTER} <= controls.keys():
         raise TypedNodeError("Missing required durable control records")
+    if verify_native:
+        # Consume the exact readable sources, not a silent fallback to the
+        # binary recovery copy when a current source is missing or altered.
+        controls.update(_verify_native(root, _native_expected(value, controls)))
     objects = _closure(controls, read)
     if set(objects) != known:
         raise TypedNodeError("Durable checkpoint object closure differs from manifest")
@@ -494,6 +567,7 @@ def restore_checkpoint(repo, destination):
         _pending_guard(repo)
         if _read(_root_dir(repo) / INDEX) != data:
             raise TypedNodeError("Durable index changed during restore")
+        _verify_native(_root_dir(repo), _native_expected(value, controls))
         if destination.exists() or destination.is_symlink():
             raise TypedNodeError("Restore destination appeared; no overwrite")
         staged.rename(destination)
@@ -534,7 +608,12 @@ def checkpoint_projection(workspace, revision, scope):
     data = _read(index)
     if data is None or ObjectRef.of(data) != revision:
         raise TypedNodeError("Durable checkpoint changed before consumption")
-    expected = _json(data)["observed"]
+    # A native source can change without an index update; fail closed even
+    # when the selected Context itself is unaffected.
+    loaded, value, controls, _, _ = _load_checkpoint(workspace.repo)
+    if loaded != data:
+        raise TypedNodeError("Durable checkpoint changed before consumption")
+    expected = value["observed"]
     compiled, revisions, packages, authorities = workspace.observe(
         include_packages=True, include_authorities=True)
     if _fingerprint(workspace, compiled, revisions) != expected:
@@ -544,4 +623,5 @@ def checkpoint_projection(workspace, revision, scope):
     _pending_guard(workspace.repo)
     if _read(index) != data:
         raise TypedNodeError("Durable checkpoint changed during consumption")
+    _verify_native(_root_dir(workspace.repo), _native_expected(value, controls))
     return result
