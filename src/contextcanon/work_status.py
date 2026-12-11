@@ -85,6 +85,83 @@ def record(workspaces, scope, *, expected_imports, expected_artifacts, unavailab
     return after
 
 
+def _ledger_ref(view, name):
+    revision = view[name]["ledger_revision"]
+    return None if revision is None else ObjectRef(**revision)
+
+
+def record_many(workspaces, owners, *, unavailable=(), routes=(), write_through=False):
+    """Explicit selected owners, one preflight, independently committed cycles.
+
+    The caller grants writes to exactly these owners. Provider observation alone
+    never authorizes mutation. Observe optimistic ledger revisions before the
+    first write; each owner rechecks its own revisions at its normal lock seam.
+    No distributed transaction or implicit retry.
+    """
+    owners, unavailable, routes = tuple(owners), tuple(unavailable), tuple(routes)
+    if not owners or len(set(owners)) != len(owners) or not set(owners) <= workspaces.keys():
+        raise GraphError("Multi-owner cycle requires unique explicitly authorized local owners")
+    ordered = sorted(owners)
+    options = {"unavailable": unavailable, "routes": routes}
+    before = {owner: observe(workspaces, owner, **options) for owner in ordered}
+    for owner, view in before.items():
+        if view["coverage"] != "known" or view["artifacts"] is None:
+            raise TypedNodeError("Owner unavailable before multi-owner cycle: " + owner)
+    completed = []
+    for owner in ordered:
+        try:
+            record(workspaces, owner, expected_imports=_ledger_ref(before[owner], "imports"),
+                   expected_artifacts=_ledger_ref(before[owner], "artifacts"),
+                   write_through=write_through, **options)
+            completed.append(owner)
+        except (ContextCanonError, OSError, ValueError) as exc:
+            raise TypedNodeError("Incomplete multi-owner reconciliation; completed owners: "
+                                 + (", ".join(completed) or "none")
+                                 + "; failed owner: " + owner
+                                 + "; inspect current revisions and retry explicitly: " + str(exc)) from exc
+    # Return fresh observations, not cached results from earlier owners.
+    result = {"schema": "contextcanon/multi-owner-work/v1", "operation": "cycle",
+              "owners": {owner: observe(workspaces, owner, **options) for owner in ordered},
+              "coverage": reconcile(workspaces, **options)["coverage"]}
+    return {**result, "revision": _digest(result)}
+
+
+def check_many(workspaces, *, unavailable=(), routes=()):
+    """Read-only freshness gates across the declared processing configuration."""
+    options = {"unavailable": tuple(unavailable), "routes": tuple(routes)}
+    coverage = reconcile(workspaces, **options)["coverage"]
+    owners = {}
+    for row in coverage:
+        owner = row["scope"]
+        if row["availability"] == "known" and owner in workspaces:
+            owners[owner] = check(workspaces[owner], observe(workspaces, owner, **options))
+        else:
+            owners[owner] = {"owner": owner, "ok": False, "coverage_complete": False,
+                             "reason": row["reason"] or "Owner unavailable"}
+    result = {"schema": "contextcanon/multi-owner-work/v1", "operation": "check",
+              "owners": owners, "coverage": coverage,
+              "ok": bool(owners) and all(view["ok"] for view in owners.values())}
+    return {**result, "revision": _digest(result)}
+
+
+def render_many(result):
+    lines = ["# Processing scope — " + result["operation"], "",
+             "Revision: " + result["revision"], "", "## Declared coverage", ""]
+    for row in result["coverage"]:
+        lines.append(f"- {row['scope']}: {row['availability']} ({row['nodes']} Nodes)")
+    lines.append("")
+    for owner, value in result["owners"].items():
+        lines.extend(["## " + owner, ""])
+        if result["operation"] == "cycle":
+            lines.append(render(value))
+        elif "observation" in value:
+            lines.append(render_check(value))
+        else:
+            lines.append("Unavailable: " + value["reason"])
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def render(view):
     return ("# Local work status\n\n"
             "Generated operational projection; not normative Context or work authority.\n\n"

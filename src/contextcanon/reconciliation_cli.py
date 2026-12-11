@@ -13,7 +13,9 @@ from .snapshot_engine import ObjectRef
 
 def add_reconciliation_parser(sub):
     p = sub.add_parser("reconcile", help="observe explicitly declared processing scope")
-    p.add_argument("--manifest", type=Path, required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--manifest", type=Path)
+    source.add_argument("--processing-config", type=Path, help="explicit reusable processing scope and routes")
     p.add_argument("--routes", type=Path)
     p.add_argument("--format", choices=("json", "markdown"), default="markdown")
     p.add_argument("--owner", help="exact local owner scope")
@@ -22,6 +24,9 @@ def add_reconciliation_parser(sub):
     operations.add_argument("--decide", help="exact current finding ID (not pin acceptance)")
     operations.add_argument("--cycle", action="store_true", help="record both owner-local ledgers")
     operations.add_argument("--check", action="store_true", help="read-only work freshness and optional output gate")
+    operations.add_argument("--cycle-owner", action="append", metavar="SCOPE",
+                            help="explicit owner to refresh in one deterministic multi-owner cycle; repeatable")
+    operations.add_argument("--check-all", action="store_true", help="read-only check of all declared processing owners")
     p.add_argument("--work", action="store_true", help="combined current import and artifact status")
     p.add_argument("--publish", action="store_true", help="optional fixed .context/work-status.md")
     p.add_argument("--project-owned", action="store_true", help="explicit project-owned write authorization")
@@ -46,9 +51,36 @@ def _expected(args, prefix):
 def handle_reconciliation_args(args):
     try:
         print("Observing declared reconciliation scope...", file=sys.stderr, flush=True)
-        workspaces, unavailable, _ = load_workspaces(args.manifest)
-        routes = work_status.load_routes(args.routes)
+        from .processing_config import processing_paths
+        manifest, route_file = processing_paths(manifest=args.manifest, routes=args.routes,
+                                                config=args.processing_config)
+        workspaces, unavailable, _ = load_workspaces(manifest)
+        routes = work_status.load_routes(route_file)
         options = {"unavailable": unavailable, "routes": routes}
+        if args.cycle_owner or args.check_all:
+            if (args.owner or args.publish or args.work or args.observation or args.disposition
+                    or args.actor or args.rationale or args.group or any(
+                        getattr(args, prefix + "_" + field) is not None
+                        for prefix in ("expected", "expected_artifact", "expected_output")
+                        for field in ("sha256", "size"))):
+                raise GraphError("Multi-owner refresh/check uses explicit owner selection and internally observed ledger revisions")
+            if args.check_all:
+                if args.project_owned or args.write_through:
+                    raise GraphError("Multi-owner check is read-only; no write grant")
+                result = work_status.check_many(workspaces, **options)
+            else:
+                if not args.project_owned:
+                    raise GraphError("Multi-owner refresh requires explicit project-owned write authorization")
+                result = work_status.record_many(workspaces, args.cycle_owner,
+                                                 write_through=args.write_through, **options)
+            output = (json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+                      if args.format == "json" else work_status.render_many(result))
+            if hasattr(sys.stdout, "buffer"):
+                sys.stdout.buffer.write(output.encode("utf-8"))
+                sys.stdout.buffer.flush()
+            else:
+                sys.stdout.write(output)
+            return 1 if args.check_all and not result["ok"] else 0
         combined = args.work or args.cycle or args.publish or args.check
         if args.write_through and not (args.project_owned and (args.record or args.decide or args.cycle)):
             raise GraphError("Write-through requires explicit project-owned ledger mutation")

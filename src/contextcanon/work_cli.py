@@ -12,7 +12,9 @@ from .typed_nodes import TypedNodeError
 
 def add_work_parser(sub):
     p = sub.add_parser("work", help="explicit owner-local Issue and Decision records")
-    p.add_argument("--manifest", type=Path, required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--manifest", type=Path)
+    source.add_argument("--processing-config", type=Path, help="explicit processing configuration for work and handoffs")
     p.add_argument("--scope", help="exact local owner; optional only for index")
     p.add_argument("--format", choices=("json", "markdown"), default="json")
     commands = p.add_subparsers(dest="work_command", required=True)
@@ -85,7 +87,12 @@ def add_work_parser(sub):
 def handle_work_args(args):
     try:
         print("Observing explicitly authorized work records...", file=sys.stderr, flush=True)
-        workspaces, unavailable, _ = load_workspaces(args.manifest)
+        from .processing_config import processing_paths
+        from .work_status import load_routes
+        manifest, route_file = processing_paths(manifest=args.manifest, routes=getattr(args, "routes", None),
+                                                config=args.processing_config)
+        workspaces, unavailable, _ = load_workspaces(manifest)
+        routes = load_routes(route_file)
         if args.work_command=="index":
             from .work_index import index
             result=index(workspaces,loaded=args.loaded,unavailable=unavailable,owner_scope=args.scope,
@@ -116,7 +123,7 @@ def handle_work_args(args):
             proof=json.loads(args.proof.read_text(encoding="utf-8"),object_pairs_hook=_mapping)
             work_records.fields(proof,"criteria evidence task")
             result=work_closure.close(workspaces,args.scope,args.id,expected=ObjectRef(args.expected_sha256,args.expected_size),
-                actor=args.actor,rationale=args.rationale,unavailable=unavailable,routes=work_status.load_routes(args.routes),write_through=args.write_through,**proof)
+                actor=args.actor,rationale=args.rationale,unavailable=unavailable,routes=routes,write_through=args.write_through,**proof)
         elif args.work_command == "tasks" or args.work_command.startswith("task-"):
             from . import task_records, work_status
             if args.work_command=="tasks":
@@ -126,7 +133,7 @@ def handle_work_args(args):
                     raise TypedNodeError("Supply both prior task revision fields")
                 expected=None if args.expected_sha256 is None else ObjectRef(args.expected_sha256,args.expected_size)
                 options={"expected":expected,"actor":args.actor,"rationale":args.rationale,
-                         "unavailable":unavailable,"routes":work_status.load_routes(args.routes),"write_through":args.write_through}
+                         "unavailable":unavailable,"routes":routes,"write_through":args.write_through}
                 if args.work_command=="task-prepare":
                     result=task_records.prepare(workspaces,args.scope,args.id,args.issue,inputs=args.input,**options)
                 elif args.work_command=="task-submit":
@@ -141,7 +148,7 @@ def handle_work_args(args):
         elif args.work_command == "brief":
             from . import task_brief, work_status
             result = task_brief.brief(workspaces, args.scope, args.id, inputs=args.input,
-                                      unavailable=unavailable, routes=work_status.load_routes(args.routes))
+                                      unavailable=unavailable, routes=routes)
         elif args.work_command == "external-read":
             from .issue_provider import fetch, normalize, MAX_RESPONSE
             current = work_records.observe(w)

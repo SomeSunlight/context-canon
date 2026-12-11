@@ -2,6 +2,8 @@
 
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 
+I6.4a candidate: explicit shared processing config references existing authorized manifest/routes and is accepted by reconcile, work/handoff and GUI CLI independently of Library selection. `reconcile --cycle-owner SCOPE` repeatable, explicit write grant, preflight all selected owners, exact optimistic ledger revisions and independently recoverable per-owner cycles; `--check-all` read-only declared coverage gate. Tests cover config conflict, selected-owner authorization, no provider writes, deterministic partial failure/retry, idempotence and read-only check. Exact-head CI pending.
+
 **I6.3 qualified** at `83ffd0dd605a927d0a9c9a77ace2822e519a66ac`: [tests 48761174651](https://github.com/SomeSunlight/context-canon/actions/runs/48761174651), [immutable corpus 48761174596](https://github.com/SomeSunlight/context-canon/actions/runs/48761174596), [GUI 48761174740](https://github.com/SomeSunlight/context-canon/actions/runs/48761174740) all green. Actual external IDE/harness qualification remains I6.6. I6.4 active: processing scope and mutation invalidation.
 
 I6.3 CI at `e5bdc2abc99c1853ae390a60889d45156514d636`: Linux focused corpus (91 tests, two errors) and full suite (641 tests, two errors, 19 skipped) failed the same new fixtures. Legacy ownership regression incorrectly ran the legacy compiler in a converted typed workspace; historical Topic fixture authored a resolved target identity, correctly refused by NodeAuthority. Use a separate unconverted legacy repository and authored locator-only target. Existing guards, assertions and frozen inputs unchanged. Fresh exact-head qualification required.
