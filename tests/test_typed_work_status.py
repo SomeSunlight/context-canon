@@ -110,8 +110,16 @@ class WorkStatusTests(unittest.TestCase):
         self.assertFalse((self.other.control / import_findings.FILE).exists())
         self.assertFalse((self.other.control / artifact_tracker.FILE).exists())
         self.assertEqual(1, len(result["owners"]["first"]["imports"]["findings"]))
-        self.assertEqual("second", next(r for r in result["owners"]["first"]["imports"]["current"]
-                                        if r["state"] == "review-required")["candidate"]["scope"])
+        # Processing labels belong to the live report, never the native ledger.
+        from contextcanon.reconciliation import reconcile
+        live = next(r for r in reconcile(workspaces, routes=[route])["imports"]
+                    if r["consumer"]["scope"] == "first" and r["consumer"]["path"] == "reader")
+        self.assertEqual("second", live["candidate"]["scope"])
+        recorded = next(r for r in result["owners"]["first"]["imports"]["current"]
+                        if r["state"] == "review-required")
+        self.assertEqual({key: live["candidate"][key] for key in ("authority", "binding")},
+                         recorded["candidate"])
+        self.assertNotIn("scope", recorded["candidate"])
         original = work_status.record
         def fail_second(workspaces, scope, **kwargs):
             if scope == "second":
