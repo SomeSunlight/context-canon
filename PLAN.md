@@ -6,7 +6,7 @@ Separate library change, no changes to #144/#149 research branches or consumer r
 
 - [x] Record shared rule intent and real reconciliation use case in #157; link #144.
 - [x] Author concise Development Workflow Rule CCW-018 and practical Topic Resource, with stable identities; generated publication pending.
-- [ ] Refine CCW-018 and its existing Topic Resource with the owner-validated sudo prompt separation, exact implementation evidence and regression cases (2026-12-15).
+- [x] Refine CCW-018 and its existing Topic Resource with the owner-validated sudo prompt separation, exact implementation evidence and regression cases (2026-12-15).
 - [ ] Review authored rule, then generate official package and review local propagation; exact-head check/CI, owner approval before merge.
 - [ ] Retain as real change-management sample: discover actual pinned consumers; separately track normative adoption and artifact compliance/remediation with evidence. Do not blanket-accept or modify consumers; execute via new ContextCanon when ready.
 

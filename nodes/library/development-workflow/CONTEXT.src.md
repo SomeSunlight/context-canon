@@ -104,7 +104,7 @@ Details: CONTEXT-format.md
 
 ### Operator experience
 
-- **Keep operators informed during long-running operations (practical sample for new contextcanon, to be implemented everywhere):** Announce potentially slow user-facing operations before starting them and flush the message immediately. If an operation is still pending after two seconds, provide visible, meaningful status or elapsed-time feedback; repeat at reasonable intervals until completion, failure or cancellation. Prefer actual progress when measurable, never invent percentages or claim success before verification, and preserve quiet/machine-readable output and interactive prompts.
+- **Keep operators informed during long-running operations (practical sample for new contextcanon, to be implemented everywhere):** Announce potentially slow user-facing operations before starting them and flush the message immediately. If an operation is still pending after two seconds, provide visible, meaningful status or elapsed-time feedback; repeat at reasonable intervals until completion, failure or cancellation. Prefer actual progress when measurable, never invent percentages or claim success before verification, and preserve quiet/machine-readable output. Explicitly distinguish waiting for operator input from active processing: announce required interaction before starting it, keep progress output out of prompts, and resume monitored work only when interaction succeeds.
   Why: An operator must be able to distinguish normal waiting from a stalled application and understand what is happening without inspecting logs or process monitors.
   <!-- ctx:rule id="CCW-018" -->
 
@@ -177,6 +177,6 @@ When designing, implementing or reviewing a user-facing action that may block, i
 
 Required:
 - Resource: `docs/operator-progress.md`
-  Why: A reusable implementation and verification pattern for immediate stage messages, elapsed-time feedback, cancellation and output contracts.
+  Why: Reusable implementation and verification patterns for immediate stage messages, elapsed-time feedback, interactive handoff, cancellation and output contracts.
   <!-- ctx:resource id="RESOURCE-CCW-OPERATOR-PROGRESS" -->
 <!-- ctx:topic id="CCW-TOPIC-OPERATOR-PROGRESS" -->
