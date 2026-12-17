@@ -438,18 +438,19 @@ class GitIgnoreLifecycleTests(unittest.TestCase):
             self.assertEqual((repo / '.gitignore').read_bytes(), before)
             self.assertEqual(before.decode().count(GITIGNORE_START), 1)
             self.assertNotIn('\n/.context/onboarding/\n', before.decode())
-            visible = {'.gitignore'}
+            visible = {'.gitignore', '.gitattributes'}
             hidden = set()
             for local in (Path('.'), Path('P1'), Path('projects/P2')):
                 visible.update(str(local / '.context/onboarding' / name) for name in ('inventory-state.json', 'inventory-acceptance.json'))
                 visible.add(str(local / '.context/sources' / ('a' * 64) / 'CONTEXT.md'))
                 hidden.update(str(local / '.context' / store / 'candidate' / DEEP) for store in ('candidates', 'parent-candidates', 'source-reviews', 'parent-reviews'))
-                hidden.add(str(local / 'contextcanon-onboarding/PLAN.md'))
-                hidden.add(str(local / '.context/onboarding/snapshot/evidence/docs/deep.md'))
+                visible.add(str(local / 'contextcanon-onboarding/PLAN.md'))
+                visible.add(str(local / '.context/onboarding/snapshot/evidence/docs/deep.md'))
+                hidden.add(str(local / 'contextcanon-onboarding/handoffs/STEP-04/copy.md'))
             for rel in visible | hidden:
                 target = repo / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
-                if rel != '.gitignore':
+                if rel not in {'.gitignore', '.gitattributes'}:
                     target.write_text('test', encoding="utf-8")
             for rel in hidden:
                 result = subprocess.run(['git', '-C', str(repo), 'check-ignore', rel], capture_output=True)

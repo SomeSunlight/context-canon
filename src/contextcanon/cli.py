@@ -876,10 +876,65 @@ class _RuntimeVersionAction(argparse.Action):
         parser.exit()
 
 
+def _legacy_cli_guard(args) -> None:
+    """Keep all legacy command routes out of an activated typed repository.
+
+    Fail before multi-Node or onboarding operations can write any project
+    files. The typed manifest routes are separate. Prune generated packages
+    and isolated semantic handoff workspaces, which are not live authority.
+    """
+    import os
+    from .parser import require_legacy_authority
+    probe = None
+    if args.command == "onboard" and getattr(args, "snapshot", None):
+        probe = project_root_from_snapshot(Path(args.snapshot))
+    else:
+        for field in ("project", "node", "path"):
+            value = getattr(args, field, None)
+            if isinstance(value, (str, Path)) and value:
+                probe = Path(value)
+                break
+    root = find_repo_root((probe or Path.cwd()).resolve())
+    if not root.is_dir():
+        return  # preserve the existing operation's missing-path diagnostic
+    excluded = {".git", ".context", "context", ".contextcanon-handoff"}
+    def failed(exc):
+        raise ContextCanonError(f"Cannot inspect legacy command scope: {exc}") from exc
+    for directory, dirs, files in os.walk(root, followlinks=False, onerror=failed):
+        if ".contextcanon-handoff" in dirs:
+            dirs[:] = []
+            continue
+        dirs[:] = [d for d in dirs if d.casefold() not in excluded]
+        if "CONTEXT.node.yaml" in files or "CONTEXT.src.md" in files:
+            require_legacy_authority(Path(directory))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="contextcanon", description="Deterministic ContextCanon compiler")
     parser.add_argument("--version", action=_RuntimeVersionAction, nargs=0)
     sub = parser.add_subparsers(dest="command", required=True)
+    from .consumption_cli import add_consumption_parser, handle_consumption_args
+    add_consumption_parser(sub)
+    from .graph_cli import add_graph_parser, handle_graph_args
+    add_graph_parser(sub)
+    from .domain_cli import add_domain_parser, handle_domain_args
+    add_domain_parser(sub)
+    from .gui_cli import add_gui_parser, handle_gui_args
+    add_gui_parser(sub)
+    from .library_cli import add_library_parser, handle_library_args
+    add_library_parser(sub)
+    from .durable_cli import add_durable_parser, handle_durable_args
+    add_durable_parser(sub)
+    from .reconciliation_cli import add_reconciliation_parser, handle_reconciliation_args
+    add_reconciliation_parser(sub)
+    from .artifact_cli import add_artifact_parser, handle_artifact_args
+    add_artifact_parser(sub)
+    from .work_cli import add_work_parser, handle_work_args
+    add_work_parser(sub)
+    from .knowledge_cli import add_knowledge_parser, handle_knowledge_args
+    add_knowledge_parser(sub)
+    from .guidance_cli import add_guidance_parser, handle_guidance_args
+    add_guidance_parser(sub)
     version_parser = sub.add_parser("version", help="inspect the executable version and optionally check GitHub")
     version_sub = version_parser.add_subparsers(dest="version_command", required=True)
     version_check_parser = version_sub.add_parser("check", help="check installed commit against a GitHub branch (network; read-only)")
@@ -909,6 +964,20 @@ def main(argv: list[str] | None = None) -> int:
     onboard_migrate.add_argument("--snapshot", help="explicit old Evidence snapshot; required when the active run is ambiguous")
     onboard_migrate.add_argument("--apply", action="store_true", help="copy and verify frozen state, activate short root storage, then retire only verified old files")
     _add_workspace(onboard_migrate)
+
+    close = onboard_sub.add_parser("close", help="preview reviewed closure of a published onboarding run")
+    close.add_argument("snapshot", help="selected frozen Evidence snapshot")
+    close.add_argument("--step", type=int, choices=(13, 14), required=True)
+    _add_workspace(close)
+    close.add_argument("--catalog-package", action="append", default=[], help="retained exact legacy catalog package")
+    close.add_argument("--apply", action="store_true")
+    close.add_argument("--expected", help="exact revision from preview")
+
+    policy = onboard_sub.add_parser("git-policy", help="preview in-place durable onboarding Git policy; no staging")
+    policy.add_argument("project", nargs="?", default=".")
+    _add_workspace(policy)
+    policy.add_argument("--apply", action="store_true")
+    policy.add_argument("--expected", help="exact revision from the read-only policy preview")
 
     onboard_inventory = onboard_sub.add_parser(
         "inventory",
@@ -1270,6 +1339,13 @@ def main(argv: list[str] | None = None) -> int:
     versions_migrate.add_argument("path", nargs="?", default=".")
     versions_migrate.add_argument("--apply", action="store_true", help="verify, share and relocate legacy accepted packages")
 
+    repair = versions_sub.add_parser("recover-file", help="verify a retained package with one explicit donor")
+    repair.add_argument("path", type=Path, help="retained version directory")
+    repair.add_argument("artifact", help="exact manifest-relative artifact path")
+    repair.add_argument("--donor", required=True, type=Path)
+    repair.add_argument("--apply", action="store_true")
+    repair.add_argument("--expected", help="exact revision from preview")
+
     parent_parser = sub.add_parser("parent", help="review and explicitly accept a newer semantic Parent snapshot")
     parent_sub = parent_parser.add_subparsers(dest="parent_command", required=True)
     parent_review = parent_sub.add_parser("review", help="compile one live Parent explicitly and review its immutable candidate snapshot")
@@ -1374,11 +1450,36 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "guidance":
+            return handle_guidance_args(args)
+        if args.command == "knowledge":
+            return handle_knowledge_args(args)
+        if args.command == "work":
+            return handle_work_args(args)
+        if args.command == "artifact":
+            return handle_artifact_args(args)
+        if args.command == "reconcile":
+            return handle_reconciliation_args(args)
+        if args.command == "durable":
+            return handle_durable_args(args)
+        if args.command == "library":
+            return handle_library_args(args)
+        if args.command == "gui":
+            return handle_gui_args(args)
+        if args.command == "context":
+            return handle_consumption_args(args)
+        if args.command == "graph":
+            return handle_graph_args(args)
+        if args.command == "typed":
+            return handle_domain_args(args)
         if args.command == "version":
             from .version_check import check_remote_version
             result = check_remote_version(branch=args.branch)
             print(result.render(), end="")
             return result.exit_code
+
+        if args.command not in {"diff"}:
+            _legacy_cli_guard(args)
 
         if args.command == "diff":
             before = _compile_one(Path(args.before))
@@ -1402,11 +1503,32 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"Continue with {result['workspace']}/PLAN.md; reviews and frozen inputs are unchanged.")
                 return 0
 
+            if args.onboard_command == "close":
+                import json
+                from .onboarding_closure import provisional_close
+                from .onboarding_full_closure import full_close
+                close_run = provisional_close if args.step == 13 else full_close
+                result = close_run(snapshot, workspace=_workspace_path(args.workspace),
+                                           catalog=tuple(Path(p) for p in args.catalog_package),
+                                           apply=args.apply, expected=args.expected)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.onboard_command == "git-policy":
+                import json
+                from .onboarding_git_policy import update_policy
+                from .onboarding_storage import default_workspace
+                project = Path(args.project).resolve()
+                result = update_policy(project, _workspace_path(args.workspace) or default_workspace(project),
+                                       apply=args.apply, expected=args.expected)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
+
             if args.onboard_command == "init":
                 project = Path(args.project).resolve()
                 workspace = open_inventory_workspace(project, _workspace_path(args.workspace))
                 print(f"ContextCanon onboarding workspace ready: {workspace.root}")
-                print("Git policy: transient onboarding workspace/snapshots are ignored; accepted inventory state remains Git-visible.")
+                print("Git policy: active onboarding Evidence and human records are Git-visible; only reproducible handoff/candidate scratch is ignored. Review and commit explicitly.")
                 print(f"Open {workspace.plan_path} and continue from STEP 01.")
                 return 0
 
@@ -1464,6 +1586,9 @@ def main(argv: list[str] | None = None) -> int:
                         inventory_counts[row.handling] = inventory_counts.get(row.handling, 0) + 1
                 else:
                     prepared = prepare_onboarding_evidence(Path(args.project), explicit_paths=args.include)
+                    from .onboarding_git_policy import ensure_policy
+                    from .onboarding_storage import default_workspace
+                    ensure_policy(prepared.project_root, _workspace_path(args.workspace) or default_workspace(prepared.project_root))
                     inventory_counts = {}
                 label = str(prepared.snapshot_root)
                 print(f"prepared onboarding evidence {prepared.evidence_digest}")
@@ -1541,6 +1666,9 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"contextcanon onboarding structure instruction digest: {instruction.instruction_digest}", file=sys.stderr)
                     return 0
                 workspace = open_onboarding_workspace(snapshot, _workspace_path(args.workspace), create=True)
+                from .onboarding_git_policy import ensure_policy
+                from .onboarding import project_root_from_snapshot
+                ensure_policy(project_root_from_snapshot(snapshot), workspace.root)
                 write_utf8(workspace.structure_instruction_path, instruction.text)
                 handoff = build_semantic_handoff(
                     snapshot,
@@ -2537,6 +2665,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         if args.command == "versions":
+            if args.versions_command == "recover-file":
+                import json
+                from .package_recovery import recover_file
+                print(json.dumps(recover_file(args.path, args.artifact, args.donor,
+                                              apply=args.apply, expected=args.expected), indent=2))
+                return 0
             repo = find_repo_root(Path(args.path).resolve())
             if args.versions_command == "list":
                 print(render_inventory(repo))

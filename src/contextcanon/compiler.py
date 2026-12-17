@@ -7,6 +7,7 @@ import os
 import posixpath
 from pathlib import Path
 import re
+from typing import Callable, Mapping, TYPE_CHECKING
 
 from .links import local_markdown_targets, markdown_link_target
 from .model import CompiledNode, CompiledPackage, PackageDependency, ParentRef, Rule, RuleChange, RuleModification, RuleRemoval, SourceRef, Topic, TopicTarget
@@ -24,6 +25,8 @@ from .resource_layout import ORIGINS_PATH, resource_namespace, render_origins
 from .model import ResourceOrigin
 from .parser import ContextCanonError, parse_node
 from .render import render_adapters, render_machine_yaml, render_official
+if TYPE_CHECKING:
+    from .typed_nodes import NodeAuthority
 
 COMPILER_VERSION = "0.8.0"
 
@@ -63,12 +66,32 @@ class Compiler:
         repo_root: Path,
         *,
         legacy_carriers: bool | None = None,
+        node_authorities: Mapping[Path, NodeAuthority] | None = None,
+        package_resolver: Callable | None = None,
+        carrier_tokens: Mapping[Path, dict[str, str]] | None = None,
         source_overrides: dict[Path, str] | None = None,
-        file_overrides: dict[Path, bytes] | None = None,
+        file_overrides: dict[Path, bytes | None] | None = None,
         package_overrides: dict[tuple[Path, str], tuple[CompiledPackage, dict[str, bytes]]] | None = None,
     ):
         self.repo_root = repo_root.resolve()
         self._legacy_carriers = legacy_carriers
+        if package_resolver is not None and (node_authorities is None or package_overrides):
+            raise ContextCanonError("Sealed resolution requires typed input and no package overrides")
+        self._package_resolver = package_resolver
+        self._carrier_tokens = {} if carrier_tokens is None else carrier_tokens
+        # Explicit closed input mode. An empty typed map is not legacy mode.
+        self._node_authorities = None if node_authorities is None else {
+            path.resolve(): node for path, node in node_authorities.items()
+        }
+        if self._node_authorities is not None:
+            if source_overrides:
+                raise ContextCanonError("Typed authority cannot be mixed with legacy source overrides")
+            if len(self._node_authorities) != len(node_authorities):
+                raise ContextCanonError("Aliased typed Node roots")
+            for path, node in self._node_authorities.items():
+                if not path.is_relative_to(self.repo_root):
+                    raise ContextCanonError(f"Typed Node root escapes repository: {path}")
+                node.validate()
         self._cache: dict[Path, CompiledNode] = {}
         self._active: list[Path] = []
         self._node_ids: dict[str, Path] = {}
@@ -85,6 +108,19 @@ class Compiler:
             for (root, _identity), value in (package_overrides or {}).items()
         }
 
+    def _has_node(self, root: Path) -> bool:
+        if self._node_authorities is not None:
+            return root.resolve() in self._node_authorities
+        return (root / "CONTEXT.src.md").is_file()
+
+    def _parse_input(self, root: Path, repo_root: Path):
+        if self._node_authorities is not None:
+            authority = self._node_authorities.get(root.resolve())
+            if authority is None:
+                raise ContextCanonError(f"No typed Node authority for {root}")
+            return authority.parsed(root.resolve(), self.repo_root)
+        return parse_node(root, repo_root, source_text=self._source_overrides.get(root))
+
     def compile(self, node_root: Path) -> CompiledNode:
         node_root = node_root.resolve()
         if node_root in self._cache:
@@ -94,11 +130,7 @@ class Compiler:
             raise ContextCanonError(f"Source dependency cycle: {cycle}")
         self._active.append(node_root)
         try:
-            parsed = parse_node(
-                node_root,
-                self.repo_root,
-                source_text=self._source_overrides.get(node_root),
-            )
+            parsed = self._parse_input(node_root, self.repo_root)
             previous = self._node_ids.get(parsed.metadata.id)
             if previous is not None and previous != node_root:
                 raise ContextCanonError(f"Node ID {parsed.metadata.id} is used by both {previous} and {node_root}")
@@ -144,15 +176,31 @@ class Compiler:
                     imported_origins.append((package, package_resources))
                     continue
 
-                source_root = self._resolve_source_root(node_root, source.locator)
-                source_node = self.compile(source_root)
-                if source_node.metadata.id != source.id:
-                    raise ContextCanonError(
-                        f"{node_root}: Source {source.name} expects Node ID {source.id}, got {source_node.metadata.id}"
+                if self._package_resolver is not None:
+                    # The accepted snapshot is sufficient even when the live
+                    # provider is unavailable. A locator is not an acceptance.
+                    source_root = (node_root / source.locator).resolve()
+                    if source_root.name == "CONTEXT.md":
+                        source_root = source_root.parent
+                    if not self._is_within_repo(source_root):
+                        raise ContextCanonError(f"Source locator escapes repository: {source.locator}")
+                    available = self._node_authorities.get(source_root)
+                    if available is not None and available.metadata.id != source.id:
+                        raise ContextCanonError(f"{node_root}: Source locator has a different Node identity")
+                    accepted = next(b for b in self._node_authorities[node_root].accepted_local
+                                    if b.id == source.id)
+                    source_package, source_resources = self._load_pinned_dependency(
+                        node_root, accepted, relation="accepted typed local import")
+                else:
+                    source_root = self._resolve_source_root(node_root, source.locator)
+                    source_node = self.compile(source_root)
+                    if source_node.metadata.id != source.id:
+                        raise ContextCanonError(
+                            f"{node_root}: Source {source.name} expects Node ID {source.id}, got {source_node.metadata.id}"
+                        )
+                    source_package, source_resources = self._local_source_package(
+                        node_root, compiled.metadata.id, source, source_node
                     )
-                source_package, source_resources = self._local_source_package(
-                    node_root, compiled.metadata.id, source, source_node
-                )
                 compiled.source_packages.append(source_package)
                 if source.relationship == "parent":
                     composition_packages.append(source_package)
@@ -216,7 +264,11 @@ class Compiler:
                 compiled.resources[ORIGINS_PATH] = render_origins(compiled.resource_origins)
             compiled.resources = dict(sorted(compiled.resources.items()))
             compiled.normalized_digest = semantic_digest_for_node(compiled)
-            compiled.official_markdown = render_official(compiled, self.repo_root)
+            compiled.carrier_tokens = self._carrier_tokens.get(node_root, {}).copy()
+            compiled.official_markdown = render_official(
+                compiled, self.repo_root,
+                node_loader=self._parse_input if self._node_authorities is not None else parse_node,
+            )
             compiled.package_digest = package_digest(package_content_files(compiled))
             compiled.package_manifest = render_package_manifest(compiled, COMPILER_VERSION)
             compiled.adapters = render_adapters(compiled)
@@ -243,6 +295,19 @@ class Compiler:
         Source fallback and never substitutes arbitrary same-version bytes.
         """
         candidate = compiled_package(live)
+        if self._node_authorities is not None:
+            # The converted consumer owns the accepted binding, not its old
+            # generated manifest or the provider's newest available revision.
+            accepted = next(b for b in self._node_authorities[node_root].accepted_local
+                            if b.id == source.id)
+            if (candidate.metadata.version, candidate.normalized_digest,
+                    candidate.package_digest) != (accepted.version,
+                    accepted.normalized_digest, accepted.package_digest):
+                return self._load_pinned_dependency(node_root, accepted,
+                                                    relation="accepted typed local import")
+            exported = {file.path for file in exported_resource_files(candidate)}
+            return candidate, {path: content for path, content in live.resources.items()
+                               if path in exported}
         if source.relationship == "parent":
             manifest = node_root / ".context" / "package.json"
             if manifest.is_file():
@@ -302,7 +367,7 @@ class Compiler:
     def _load_pinned_dependency(
         self,
         node_root: Path,
-        dependency: SourceRef | ParentRef,
+        dependency: SourceRef | ParentRef | PackageDependency,
         *,
         relation: str,
     ) -> tuple[CompiledPackage, dict[str, bytes]]:
@@ -312,7 +377,11 @@ class Compiler:
             )
 
         override = self._package_overrides.get((node_root.resolve(), package_key(dependency)))
-        if override is not None:
+        if self._package_resolver is not None:
+            package, files = self._package_resolver(node_root, dependency)
+            exported_paths = {file.path for file in exported_resource_files(package)}
+            resources = {path: content for path, content in files.items() if path in exported_paths}
+        elif override is not None:
             package, supplied_resources = override
             exported_paths = {file.path for file in exported_resource_files(package)}
             resources = {path: content for path, content in supplied_resources.items() if path in exported_paths}
@@ -356,7 +425,7 @@ class Compiler:
             path = path.parent
         if not self._is_within_repo(path):
             raise ContextCanonError(f"Source locator escapes repository: {locator}")
-        if not (path / "CONTEXT.src.md").is_file():
+        if not self._has_node(path):
             raise ContextCanonError(f"Source locator is not a Context Node root: {locator}")
         return path
 
@@ -602,7 +671,7 @@ class Compiler:
         if source.name != "CONTEXT.md":
             return False
         node_root = source.parent.resolve()
-        return (node_root / "CONTEXT.src.md").is_file() or node_root in self._source_overrides
+        return self._has_node(node_root) or node_root in self._source_overrides
 
     @staticmethod
     def _context_bridge_bytes(published: str) -> bytes:
@@ -641,7 +710,7 @@ class Compiler:
                 # The linked generated surface is represented by a deterministic
                 # package-local bridge. Never read previous generated bytes.
                 continue
-            content = self._file_overrides.get(source, source.read_bytes())
+            content = self._resource_bytes(source)
             if source.suffix.lower() != ".md":
                 continue
             text = content.decode("utf-8")
@@ -686,7 +755,7 @@ class Compiler:
                         content = (
                             self._context_bridge_bytes(published)
                             if self._is_generated_context_target(source)
-                            else self._file_overrides.get(source, source.read_bytes())
+                            else self._resource_bytes(source)
                         )
                         previous = resources.get(published)
                         if previous is not None and previous != content:
@@ -711,15 +780,11 @@ class Compiler:
                 target_root = (compiled.parsed.root / target.locator).resolve()
                 if target_root.name == "CONTEXT.md":
                     target_root = target_root.parent
-                if not self._is_within_repo(target_root) or not (target_root / "CONTEXT.src.md").is_file():
+                if not self._is_within_repo(target_root) or not self._has_node(target_root):
                     raise ContextCanonError(
                         f"{compiled.metadata.name} Topic {topic.id}: invalid Context Node target {target.locator}"
                     )
-                target_node = parse_node(
-                    target_root,
-                    self.repo_root,
-                    source_text=self._source_overrides.get(target_root),
-                )
+                target_node = self._parse_input(target_root, self.repo_root)
                 targets.append(
                     TopicTarget(
                         kind="context-node",
@@ -751,6 +816,20 @@ class Compiler:
             resources["CONTEXT/README.md"] = CONTEXT_FOLDER_README.encode("utf-8")
         return dict(sorted(resources.items()))
 
+    def _resource_bytes(self, source: Path) -> bytes:
+        # Avoid eager filesystem reads of a virtual prospective Resource.
+        if source in self._file_overrides:
+            content = self._file_overrides[source]
+            if content is None:
+                raise ContextCanonError(f"Resource absent in prospective file view: {source}")
+            return content
+        return source.read_bytes()
+
+    def _resource_file_exists(self, source: Path) -> bool:
+        if source in self._file_overrides:
+            return self._file_overrides[source] is not None
+        return source.is_file()
+
     def _validate_resource(
         self,
         source: Path,
@@ -763,7 +842,7 @@ class Compiler:
             raise ContextCanonError(
                 f"{node_name} Topic {topic_id}: resource escapes repository: {locator}"
             )
-        if not source.is_file():
+        if not self._resource_file_exists(source):
             if resource_id is not None:
                 raise ContextCanonError(
                     f"{node_name} Topic {topic_id}: registered Resource {resource_id} is missing at {locator!r}; "

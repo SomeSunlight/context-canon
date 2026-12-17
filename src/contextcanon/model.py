@@ -220,6 +220,8 @@ class CompiledNode:
     package_manifest: str = ""
     machine_yaml: str = ""
     adapters: dict[str, str] = field(default_factory=dict)
+    # Historical link spelling belongs to the consumer rendering this view.
+    carrier_tokens: dict[str, str] = field(default_factory=dict)
 
     @property
     def semantic_parent_packages(self) -> list[CompiledPackage]:

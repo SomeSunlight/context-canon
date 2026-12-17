@@ -9,11 +9,11 @@ import re
 from .links import markdown_link_target
 from .model import CompiledNode, CompiledPackage, PackageDependency, Rule, SourceRef
 from .parser import ContextCanonError, parse_node
-from .version_store import version_path
+from .version_store import package_key, version_path
 from .resource_layout import ORIGINS_PATH, resource_namespace
 
 
-def render_official(compiled: CompiledNode, repo_root: Path) -> str:
+def render_official(compiled: CompiledNode, repo_root: Path, *, node_loader=parse_node) -> str:
     lines: list[str] = [
         f"# {compiled.metadata.name} — Official Context",
         "",
@@ -89,7 +89,7 @@ def render_official(compiled: CompiledNode, repo_root: Path) -> str:
                 lines.extend([f"Why: {ref.why}", ""])
             if package.topics:
                 lines.extend(["Informational Topics:", ""])
-                _append_topics(lines, list(package.topics), compiled, repo_root, heading_level=4)
+                _append_topics(lines, list(package.topics), compiled, repo_root, heading_level=4, node_loader=node_loader)
             else:
                 lines.extend(["This Reference publishes no Topics.", ""])
 
@@ -140,11 +140,11 @@ def render_official(compiled: CompiledNode, repo_root: Path) -> str:
         seen_topic_origins.add(topic.origin_node_id)
         topics = [candidate for candidate in compiled.inherited_topics if candidate.origin_node_id == topic.origin_node_id]
         lines.extend([f"## Topics from {topic.origin_node_name}", ""])
-        _append_topics(lines, topics, compiled, repo_root)
+        _append_topics(lines, topics, compiled, repo_root, node_loader=node_loader)
 
     if compiled.local_topics:
         lines.extend(["## Local Topics", ""])
-        _append_topics(lines, compiled.local_topics, compiled, repo_root)
+        _append_topics(lines, compiled.local_topics, compiled, repo_root, node_loader=node_loader)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -153,9 +153,15 @@ def _accepted_package_link(compiled: CompiledNode, package: CompiledPackage) -> 
     dependency = PackageDependency(package.metadata.id, package.metadata.name, package.metadata.version,
                                    package.normalized_digest, package.package_digest)
     legacy = compiled.parsed.root / ".context/sources" / package.package_digest
-    if compiled.legacy_carriers is True or (compiled.legacy_carriers is None and legacy.is_dir()):
+    token = compiled.carrier_tokens.get(package_key(package))
+    if compiled.legacy_carriers is True or (compiled.legacy_carriers is None and
+            (token == "legacy" or (token is None and legacy.is_dir()))):
         return f".context/sources/{package.package_digest}/CONTEXT.md"
-    target = version_path(compiled.parsed.root, dependency) / "CONTEXT.md"
+    if token is not None and token != "legacy":
+        carrier = compiled.parsed.repo_root / ".context/versions" / token
+    else:
+        carrier = version_path(compiled.parsed.root, dependency)
+    target = carrier / "CONTEXT.md"
     return markdown_link_target(os.path.relpath(target, compiled.parsed.root).replace(os.sep, "/"))
 
 
@@ -226,6 +232,7 @@ def _append_topics(
     repo_root: Path,
     *,
     heading_level: int = 3,
+    node_loader=parse_node,
 ) -> None:
     heading = "#" * heading_level
     for topic in topics:
@@ -236,11 +243,11 @@ def _append_topics(
                 continue
             lines.extend([f"**{intent.title()}**", ""])
             for target in targets:
-                lines.append(_render_target_line(compiled, topic, target, repo_root))
+                lines.append(_render_target_line(compiled, topic, target, repo_root, node_loader=node_loader))
             lines.append("")
 
 
-def _render_target_line(compiled: CompiledNode, topic, target, repo_root: Path) -> str:
+def _render_target_line(compiled: CompiledNode, topic, target, repo_root: Path, *, node_loader=parse_node) -> str:
     if target.kind == "resource":
         why = f"\n  Why: {target.why}" if target.why is not None else ""
         return f"- [`{target.locator}`]({markdown_link_target(target.locator)}){why}"
@@ -249,7 +256,7 @@ def _render_target_line(compiled: CompiledNode, topic, target, repo_root: Path) 
         if target_root.name == "CONTEXT.md":
             target_root = target_root.parent
         rel = os.path.relpath(target_root / "CONTEXT.md", compiled.parsed.root).replace(os.sep, "/")
-        target_node = parse_node(target_root, repo_root)
+        target_node = node_loader(target_root, repo_root)
         return f"- [{target_node.metadata.name}]({markdown_link_target(rel)})"
     name = target.target_node_name or "Context Node"
     node_id = target.target_node_id or target.locator
@@ -259,29 +266,13 @@ def _render_target_line(compiled: CompiledNode, topic, target, repo_root: Path) 
 _resource_namespace = resource_namespace
 
 def render_adapters(compiled: CompiledNode) -> dict[str, str]:
-    result: dict[str, str] = {}
-    if "agents" in compiled.metadata.adapters:
-        state_line = " Read [STATE.md](STATE.md) when current project state or planning matters." if (compiled.parsed.root / "STATE.md").exists() else ""
-        result["AGENTS.md"] = (
-            "# ContextCanon Agent Entry Point\n\n"
-            "> **GENERATED FILE — DO NOT EDIT.**\n"
-            "> Managed by ContextCanon.\n\n"
-            "Read and follow [CONTEXT.md](CONTEXT.md) before answering, analyzing, or editing files. "
-            "It defines the applicable Rules and Topic-loading instructions."
-            f"{state_line}\n"
-        )
-    if "goose" in compiled.metadata.adapters:
-        state_line = " Read STATE.md when current project state or planning matters." if (compiled.parsed.root / "STATE.md").exists() else ""
-        result[".goosehints"] = (
-            "# GENERATED FILE — DO NOT EDIT. Managed by ContextCanon.\n\n"
-            "Read and follow CONTEXT.md before answering, analyzing, or editing files. "
-            "It defines the applicable Rules and Topic-loading instructions."
-            f"{state_line}\n"
-        )
-    unknown = set(compiled.metadata.adapters) - {"agents", "goose"}
+    from .adapter_ownership import ADAPTERS, legacy_adapter_text
+    unknown = set(compiled.metadata.adapters) - ADAPTERS.keys()
     if unknown:
         raise ContextCanonError(f"Unsupported adapter(s): {', '.join(sorted(unknown))}")
-    return result
+    has_state = (compiled.parsed.root / "STATE.md").exists()
+    return {ADAPTERS[adapter]: legacy_adapter_text(adapter, has_state)
+            for adapter in ADAPTERS if adapter in compiled.metadata.adapters}
 
 
 def render_machine_yaml(compiled: CompiledNode, repo_root: Path, compiler_version: str) -> str:

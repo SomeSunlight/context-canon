@@ -413,7 +413,7 @@ class OnboardingMigrationTests(unittest.TestCase):
         prepared_new = prepare_onboarding_evidence(project)
         self.assertNotEqual(prepared_new.snapshot_root.parent, project / ".context/onboarding")
 
-    def test_activation_inventory_and_scope_git_visible_but_receipt_and_payload_ignored(self):
+    def test_activation_inventory_scope_receipt_and_payload_git_visible(self):
         _, case, _ = self.case(subtree=True)
         repo, project, prepared, workspace, _, _ = case
         csv = workspace.root / "STEP-02-inventory.csv"
@@ -424,7 +424,7 @@ class OnboardingMigrationTests(unittest.TestCase):
         result = migrate_onboarding(project, apply=True)
         new = Path(result["snapshot"])
         for path, ignored in ((new.parent / ACTIVE_MARKER, False), (new.parent / "inventory-acceptance.json", False),
-                              (new / "manifest.json", True), (_receipt_path(project), True)):
+                              (new / "manifest.json", False), (_receipt_path(project), False)):
             actual = subprocess.run(["git", "-C", str(repo), "check-ignore", str(path)], capture_output=True)
             self.assertEqual(actual.returncode == 0, ignored, str(path))
         state = json.loads((new.parent / "inventory-state.json").read_text())

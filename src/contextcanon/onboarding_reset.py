@@ -460,10 +460,14 @@ def _reset_semantic(
     workspace_root: Path | None,
     refresh_plan: bool = True,
 ) -> tuple[list[int], list[str], list[str]]:
+    from .onboarding_closure import reset_closure_records
+    finish_closure = reset_closure_records(snapshot.resolve(), project.resolve(), _workspace_root(snapshot, workspace_root))
     workspace_state = open_onboarding_workspace(snapshot, workspace_root, create=True)
     workspace = workspace_state.root
 
     selected_steps, project_files = _restore_journal(snapshot, project, from_step)
+    if finish_closure is not None:
+        finish_closure()
     legacy_files: list[str] = []
     if from_step <= 4 and 4 not in selected_steps:
         legacy_files = _remove_legacy_skeletons(project)
