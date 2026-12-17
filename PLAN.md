@@ -8,7 +8,7 @@ Fast Track status — ACTIVE. Owner authorized the complete I6.7 scope. Batch fu
 - [x] Verify bounded local sources, explicit HTTPS pins, disconnected restart and changed or missing cache refusal.
 - [x] Distinguish newer, malformed, missing and unknown schema diagnostics in focused CLI checks.
 - [x] Verify partial selection and restart in the installed browser with both pinned projects (28239f9).
-- [ ] Exercise all three search scopes and explicit outside-hit selection.
+- [x] Exercise all three search scopes and explicit outside-hit selection.
 - [x] Verify direct creation, isolated reviewed upgrade, independent restore and reversible projection cleanup in focused tests.
 - [ ] Qualify Markdown onboarding and project actions through the installed interface.
 - [x] Verify occurrence lookup, multiple Rule copies, same-owner moves and stale or cross-owner cut refusal through HTTP.

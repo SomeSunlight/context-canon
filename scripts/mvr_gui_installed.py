@@ -8,7 +8,7 @@ import tempfile
 import time
 from urllib.request import urlopen
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 PINS = {
     "context-canon": ("db5ea106d2f3605a04eb2171ff6f552ca3118cc4", 6),
@@ -109,8 +109,7 @@ def local_trial(tool, browser, base):
         project = page.locator(".workspace").filter(has_text=str(upgraded))
         project.get_by_text("Project actions", exact=True).click()
         click("Enable editing for this session")
-        page.wait_for_function("""() => Array.from(document.querySelectorAll('button')).some(
-          b=>b.innerText==='Enable editing for this session' && b.disabled)""")
+        expect(project.get_by_role("button", name="Enable editing for this session", exact=True)).to_be_disabled()
         project.get_by_text("0 of 1 Nodes selected", exact=True).click()
         project.get_by_role("button", name="Company", exact=True).click()
         page.locator(".tree-item").filter(has_text="Team practice").first.click()

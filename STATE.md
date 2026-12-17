@@ -4,6 +4,9 @@
 
 Owner authorized product entry and daily use from db5ea106. All eight GitHub checks succeeded there. IntelliJ positive qualification remains with the owner. Follow the active PLAN checklist and PR decisions on Sources, Library, Selection and schema compatibility. Keep #157 and #158 unpublished.
 
+At eb2abe1 the expanded installed trial completed pinned acquisition, restart, three scopes and isolated upgrade. A Playwright string predicate hit the application CSP. Check the actual disabled control through the locator API and keep CSP unchanged.
+
+
 The 28239f9 checkpoint passed [tests](https://github.com/SomeSunlight/context-canon/actions/runs/50087304096), [corpus](https://github.com/SomeSunlight/context-canon/actions/runs/50087304511) and [GUI](https://github.com/SomeSunlight/context-canon/actions/runs/50087304650). Follow-up scope covers raw Git blob verification without checkout filters, supported-family diagnostics, private durable edit recovery across restart and broader installed browser exercises. Retain the private profile for interrupted edits.
 
 
