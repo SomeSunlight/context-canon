@@ -812,9 +812,18 @@ if __name__ == "__main__":
 class PersonalTests(unittest.TestCase):
     def test_offline_start_selection_restart_and_isolation(self):
         from unittest.mock import patch
+        import socket
+        connect = socket.socket.connect
+
+        def offline(sock, address):
+            # Windows asyncio builds its socket pair over IPv4 loopback.
+            if not isinstance(address, tuple) or address[0] not in ("127.0.0.1", "::1"):
+                raise AssertionError("outbound connection")
+            return connect(sock, address)
+
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
                 "os.environ", CONTEXTCANON_PROFILE=str(Path(tmp) / "personal")), patch(
-                "socket.socket.connect", side_effect=AssertionError("outbound connection")):
+                "socket.socket.connect", offline):
             root = Path(tmp).resolve() / "Company"
             root.mkdir()
             for key in ("A", "B"):
@@ -849,3 +858,40 @@ class PersonalTests(unittest.TestCase):
                 self.assertEqual(data["nodes"], result["nodes"])
                 self.assertIn("Please update ContextCanon", str(result["coverage"]))
             self.assertEqual(before, snapshot())
+
+    def test_review_creation_upgrade_and_restore(self):
+        from contextcanon.personal import Profile, prepare_project, publish_project
+        from contextcanon.typed_layout import projection_layout
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            folder = base / "empty"
+            folder.mkdir()
+            profile = Profile(base / "profile")
+            self.addCleanup(profile.runtime.cleanup)
+            profile.add(str(folder), "")
+            scope = next(iter(profile.sources))
+            review = prepare_project(profile, scope, "New Context")
+            self.assertEqual([], list(folder.iterdir()))
+            (folder / "unexpected").write_bytes(b"keep")
+            with self.assertRaisesRegex(ValueError, "no longer empty"):
+                publish_project(profile, review, "")
+            self.assertEqual(b"keep", (folder / "unexpected").read_bytes())
+            (folder / "unexpected").unlink()
+            publish_project(profile, review, "")
+            legacy = base / "legacy"
+            legacy.mkdir()
+            original = source("alpha", "Alpha", "RULE")
+            (legacy / LEGACY).write_bytes(original)
+            profile.add(str(legacy), "")
+            review = prepare_project(profile, list(profile.sources)[-1])
+            dest = base / "upgraded"
+            publish_project(profile, review, str(dest))
+            self.assertEqual(original, (legacy / LEGACY).read_bytes())
+            workspaces, unavailable, _ = profile.load()
+            self.assertFalse(unavailable)
+            self.assertEqual(3, len(workspaces))
+            workspace = workspaces[list(profile.sources)[-1]]
+            for mode in ("on-demand", "compatibility"):
+                preview = projection_layout(workspace, mode)
+                self.assertTrue(projection_layout(workspace, mode, expected=preview["revision"])["applied"])
+            self.assertTrue((dest / LEGACY).is_file())

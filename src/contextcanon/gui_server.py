@@ -33,6 +33,15 @@ from .typed_nodes import TypedNodeError
 from . import work_status, import_findings, artifact_tracker, work_records, work_index, task_brief, task_records
 
 
+class ProjectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    scope: str
+    action: Literal["review", "apply", "onboard", "edit", "cleanup", "restore"]
+    name: str = ""
+    destination: str = ""
+    revision: str | None = None
+
+
 class SourceRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     location: str = Field(min_length=1, max_length=4096)
@@ -700,14 +709,55 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     def library():
         return session.library()
 
+    reviews = {}
+
     def reload_profile():
         from .personal import Profile
         profile = Profile(session.profile.home)
         session.workspaces, session.unavailable, session.aliases = profile.load()
+        previous = session.profile
         session.profile = profile
+        reviews.clear()
+        session.edit_scopes = session.durable_edit_scopes = frozenset()
+        previous.runtime.cleanup()
         return session.refresh()
 
     if session.profile:
+        @app.post("/api/v1/project")
+        def project(data: ProjectRequest):
+            from .personal import prepare_project, publish_project, start_onboarding
+            from .typed_layout import projection_layout
+            with session.lock:
+                profile = session.profile
+                scope = data.scope
+                if scope not in profile.sources or profile.sources[scope]["revision"]:
+                    raise GraphError("Use a registered local project")
+                try:
+                    if data.action == "onboard":
+                        return {"plan": start_onboarding(profile, scope)}
+                    if data.action == "review":
+                        review = prepare_project(profile, scope, data.name.strip())
+                        key = secrets.token_hex(32)
+                        reviews[key] = review
+                        return {"revision": key, "nodes": review["nodes"], "warnings": review["warnings"]}
+                    if data.action == "apply":
+                        review = reviews.get(data.revision)
+                        if not review or review["scope"] != scope:
+                            raise GraphError("Review the project again")
+                        publish_project(profile, review, data.destination)
+                        return reload_profile()
+                    if scope not in session.workspaces or profile.info[scope].get("mode") != "YAML":
+                        raise GraphError("Open verified YAML before editing")
+                    if data.action == "edit":
+                        session.edit_scopes |= {scope}
+                        session.durable_edit_scopes |= {scope}
+                        return session.library()
+                    mode = "on-demand" if data.action == "cleanup" else "compatibility"
+                    result = projection_layout(session.workspaces[scope], mode, expected=data.revision)
+                    return reload_profile() if result["applied"] else result
+                except (OSError, ContextCanonError, ValueError) as exc:
+                    raise GraphError(str(exc)) from exc
+
         @app.post("/api/v1/sources")
         def add_source(data: SourceRequest):
             with session.lock:

@@ -62,6 +62,8 @@ def inspect_project(repo):
                 raise GraphError("Checkpoint exists but Node YAML is missing")
         elif typed:
             raise GraphError("Missing checkpoint. Restore project evidence before opening.")
+    if typed and not (root / DIRECTORY / INDEX).is_file():
+        raise GraphError("Missing checkpoint. Restore project evidence before opening.")
     if typed and len(typed) != len(paths):
         raise GraphError("Inconsistent Node authorities. Verify the checkout.")
     return {**scan, "paths": paths, "mode": "YAML" if typed else
@@ -175,6 +177,9 @@ class Profile:
                 if not scan["complete"]:
                     raise GraphError(f"Incomplete discovery: {scan['gaps'][0]}")
                 if not scan["paths"]:
+                    if not source["revision"] and not any(repo.iterdir()):
+                        self.info[scope]["mode"] = "Empty folder"
+                        raise GraphError("Create your first Context in this folder.")
                     raise GraphError("No Context found. Run contextcanon onboard --help for Markdown onboarding.")
                 base = Path(self.runtime.name) / str(i)
                 base.mkdir()
@@ -194,3 +199,97 @@ class Profile:
             except (ContextCanonError, OSError, ValueError) as exc:
                 missing.append(Coverage(scope, Availability.UNAVAILABLE, reason=str(exc)))
         return workspaces, tuple(missing), ()
+
+
+def prepare_project(profile, scope, name=""):
+    """Review a new Context or a private upgrade copy. No writes to the source."""
+    from uuid import uuid4
+    from .durable_workspace import checkpoint
+    from .typed_workspace import LEGACY
+
+    source = profile.sources[scope]
+    root = _root(Path(source["root"]))
+    scan = inspect_project(root)
+    if not scan["complete"] or scan["mode"] == "YAML":
+        raise GraphError("Require complete Markdown discovery or an empty folder")
+    create = not scan["paths"]
+    if create and (source["revision"] or any(root.iterdir())):
+        raise GraphError("Create requires an empty local folder. Use onboarding for existing content.")
+    if create and not re.fullmatch(r"[\w][\w .-]{0,99}", name):
+        raise GraphError("Choose a name using letters, numbers, spaces, dots or hyphens")
+    if source["revision"]:
+        raise GraphError("Use a local disposable copy for upgrades")
+    base = Path(profile.runtime.name) / uuid4().hex
+    base.mkdir()
+    repo = base / "project"
+    mirror(root, repo)
+    if create:
+        (repo / LEGACY).write_bytes(
+            f'# {name}\n<!-- ctx:node id="{uuid4()}" name="{name}" version="1" -->\n'.encode())
+    for folder in ("control", "store"):
+        (base / folder).mkdir()
+    workspace = TypedWorkspace(repo, base / "control", LocalObjectStore(base / "store"),
+                               node_paths=scan["paths"] or ["."])
+    receipt = workspace.prepare()
+    workspace.activate()
+    checkpoint(workspace)
+    restore_checkpoint(repo, base / "verify")
+    return {"scope": scope, "create": create, "repo": repo, "root": root,
+            "nodes": [node.path for node in receipt.nodes],
+            "warnings": [warning for node in receipt.nodes for warning in node.warnings]}
+
+
+def publish_project(profile, review, destination):
+    """Create-only publication. The original remains available for recovery."""
+    from .typed_workspace import _remove
+    repo = review["repo"]
+    if review["create"]:
+        target = _root(review["root"])
+        if any(target.iterdir()):
+            raise GraphError("The destination is no longer empty")
+    else:
+        target = Path(destination)
+        if not target.is_absolute():
+            raise GraphError("Specify a new absolute folder for the upgraded copy")
+        target = _root(target.parent) / target.name
+        if any(target.is_relative_to(p) or p.is_relative_to(target)
+               for p in (review["root"], profile.home, Path(profile.runtime.name))):
+            raise GraphError("Keep the new copy separate from the source and profile")
+        target.mkdir(mode=0o700)
+    created = []
+    try:
+        for path in sorted(repo.rglob("*"), key=lambda p: p == repo / DIRECTORY / INDEX):
+            relative = path.relative_to(repo)
+            if relative.parts[0] == ".git":
+                continue
+            dest = target / relative
+            if path.is_dir() and _kind(path, directory=True):
+                dest.mkdir()
+                created.append((dest, None))
+            else:
+                data = _read(path)
+                _write(dest, None, data)
+                created.append((dest, data))
+        with TemporaryDirectory() as tmp:
+            restore_checkpoint(target, Path(tmp) / "verify")
+    except Exception:
+        from .fs_cleanup import remove_empty_directory
+        for path, content in reversed(created):
+            if content is None:
+                remove_empty_directory(path)
+            elif _read(path) == content:
+                _remove(path, content)
+        raise
+    if not review["create"]:
+        profile.add(str(target), "")
+    return target
+
+
+def start_onboarding(profile, scope):
+    from .onboarding_workspace import open_inventory_workspace
+    source = profile.sources[scope]
+    root = _root(Path(source["root"]))
+    scan = inspect_project(root)
+    if source["revision"] or not scan["complete"] or scan["paths"] or not _kind(root / ".git", directory=True):
+        raise GraphError("Choose a local Git root without existing Context and with complete discovery.")
+    return str(open_inventory_workspace(root).plan_path)

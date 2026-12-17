@@ -7,7 +7,8 @@ Fast Track status — ACTIVE. Owner authorized the complete I6.7 scope. Batch fu
 - [ ] Bundle the GUI and support ordinary startup and explicit manifests on Windows and Linux.
 - [ ] Discover local and pinned HTTPS sources safely, verify compatibility and reopen offline.
 - [ ] Remember project and Node selection, search scope and position.
-- [ ] Guide creation, Markdown onboarding, reviewed upgrade, recovery and separate cleanup.
+- [x] Verify direct creation, isolated reviewed upgrade, independent restore and reversible projection cleanup in focused tests.
+- [ ] Qualify Markdown onboarding and project actions through the installed interface.
 - [ ] Support Find Usages and identity-safe multi-item clipboard operations.
 - [ ] Qualify installed workflows on both pinned projects and disconnected local inputs, preserve all existing gates.
 
