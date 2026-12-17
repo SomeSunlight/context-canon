@@ -29,6 +29,19 @@ The answers still belong to each project, but the way they are organized no long
 
 ## Bring an existing project aboard
 
+### Try the integrated GUI from draft PR #159
+
+On Windows or Linux, download the **light-gui-test-wheel-not-a-release** artifact from the [GUI workflow](https://github.com/SomeSunlight/context-canon/actions/workflows/issue-144-mvr-gui.yml) for the desired integration commit. Extract the ZIP, open a terminal there and run the same commands for installation or upgrade with uv installed.
+
+```sh
+uv tool install --force --python 3.12 "./contextcanon-0.10.0-py3-none-any.whl[gui]"
+contextcanon gui
+```
+
+Open the private loopback URL printed in the terminal. Keep the terminal open and stop it with Ctrl+C. Choose a trusted local project folder for offline inspection. GitHub and HTTPS Git acquisition require Git and access through your configured credential helper. Never enter credentials in the URL. Branches and tags resolve once to a commit. Reopening checks the cached checkout offline. Use the same browser and port to resume your selection.
+
+Personal sources and Git copies live under `~/.contextcanon` by default. Set `CONTEXTCANON_PROFILE` to a separate private directory outside your projects to isolate another test. The personal view is read-only. Markdown inspection temporarily copies the project, including untracked files, to local temporary storage. Use only approved local storage. Discovery stops at six levels and 20,000 entries. Conversion copies are limited to 256 MiB. For explicit authoring and processing grants, the existing `contextcanon gui --manifest PATH` entry remains available.
+
 ### 1. Install the CLI
 
 ContextCanon is meant to be a standalone command-line tool, independent of the Python environment of the project you are onboarding. The recommended installation uses [uv](https://docs.astral.sh/uv/).

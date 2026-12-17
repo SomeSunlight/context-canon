@@ -123,6 +123,8 @@ def remove(manifest, scope):
 def add_library_parser(sub):
     parser = sub.add_parser("library", help="manage explicit personal source registration, not normative imports")
     commands = parser.add_subparsers(dest="library_command", required=True)
+    inspect = commands.add_parser("inspect", help="inspect project format without writing")
+    inspect.add_argument("--root", required=True, type=Path)
     scan = commands.add_parser("discover", help="bounded local candidate discovery (no adoption)")
     scan.add_argument("--root", required=True, type=Path)
     scan.add_argument("--max-depth", type=int, default=6)
@@ -141,7 +143,10 @@ def add_library_parser(sub):
 
 def handle_library_args(args):
     try:
-        if args.library_command == "discover":
+        if args.library_command == "inspect":
+            from .personal import inspect_project
+            result = inspect_project(args.root)
+        elif args.library_command == "discover":
             print("Scanning explicitly authorized local root within bounds...", file=sys.stderr, flush=True)
             result = discover(args.root, max_depth=args.max_depth, max_entries=args.max_entries)
         elif args.library_command == "register":

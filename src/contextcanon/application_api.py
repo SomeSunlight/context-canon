@@ -49,6 +49,7 @@ class QueryScope:
     """An independent scope selection, not a view/filter or authorization."""
     loaded: frozenset[str]
     current: OccurrenceId | None = None
+    selected: frozenset[OccurrenceId] | None = None
 
 
 class ApplicationObservation:
@@ -117,7 +118,10 @@ class ApplicationObservation:
             if scope.current not in self._current or scope.loaded != {scope.current.scope}:
                 raise GraphError("Invalid exact Current Context selection")
             return self._graph.select(current_selection(scope.current))
-        return self._graph.select(Selection(scope.loaded))
+        if scope.selected is not None and any(
+                owner not in self._current or owner.scope not in scope.loaded for owner in scope.selected):
+            raise GraphError("Invalid selected Context")
+        return self._graph.select(Selection(scope.loaded, owner_occurrences=scope.selected))
 
     def _response(self, scope, view, **data):
         return {"schema": SCHEMA,

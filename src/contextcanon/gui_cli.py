@@ -5,7 +5,7 @@ import sys
 
 def add_gui_parser(sub):
     parser = sub.add_parser("gui", help="serve the local Light GUI for explicit authorized workspaces")
-    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--manifest", type=Path)
     parser.add_argument("--port", type=int, default=8765, choices=range(1024, 65536),
                         metavar="1024..65535")
     parser.add_argument("--edit-scope", action="append", default=[],

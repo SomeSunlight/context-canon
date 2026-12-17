@@ -10,6 +10,7 @@ export type Link = {edge: Edge; target: Node; in_scope: boolean; declaration: Re
 export type DocumentContent = {status: "available"|"unavailable"; revision?: {sha256:string;size:number}; name?:string; carrier?:string|null; package_path?:string|null; text?:string|null; format?:"markdown"|"text"};
 export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
+  sources?: Record<string,{location:string;revision:string|null;mode?:string}>;
   editable_scopes?: string[];
   processing_scopes?:string[];work_edit_scopes?:string[];processing_nodes?:Record<string,string[]>;
   registry_key?: string; registration_keys?: Record<string,string>;
@@ -22,7 +23,7 @@ export type Response = {
 };
 export type Query = {
   operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download" | "resolve-link" | "context-preview" | "download-preview" | "rule-explanation";
-  observation: string; loaded: string[]; current?: string; address?: string; text?: string;
+  observation: string; loaded: string[]; selected?:string[]; current?: string; address?: string; text?: string;
   kinds?: string[]; roles?: string[]; incident?: boolean; offset?: number; limit?: number;
 };
 

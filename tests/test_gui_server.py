@@ -806,3 +806,46 @@ class GuiServerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(TestClient is None, "optional GUI test dependencies")
+class PersonalTests(unittest.TestCase):
+    def test_offline_start_selection_restart_and_isolation(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(
+                "os.environ", CONTEXTCANON_PROFILE=str(Path(tmp) / "personal")), patch(
+                "socket.socket.connect", side_effect=AssertionError("outbound connection")):
+            root = Path(tmp).resolve() / "Company"
+            root.mkdir()
+            for key in ("A", "B"):
+                (root / key).mkdir()
+                (root / key / LEGACY).write_bytes(source(key, key, key))
+
+            def snapshot():
+                return {p: p.read_bytes() if p.is_file() else None for p in root.rglob("*")}
+
+            def client():
+                host = "127.0.0.1:8765"
+                token = "a" * 40
+                return TestClient(create_app(None, host=host, token=token), base_url="http://" + host,
+                                  headers={"Authorization": "Bearer " + token})
+
+            before = snapshot()
+            with client() as c:
+                self.assertEqual([], c.get("/api/v1/library").json()["nodes"])
+                result = c.post("/api/v1/sources", json={"location": str(root)}).json()
+                self.assertEqual(2, len(result["nodes"]), result)
+                self.assertEqual([], result["editable_scopes"])
+            with client() as c:
+                data = c.get("/api/v1/library").json()
+                self.assertEqual(data["nodes"], result["nodes"])
+                spec = dict(observation=data["observation"], loaded=list(data["sources"]),
+                            selected=[data["nodes"][0]["address"]], operation="contexts")
+                self.assertEqual(data["nodes"][:1], c.post("/api/v1/query", json=spec).json()["nodes"])
+                bad = root.parent / "bad"
+                bad.mkdir()
+                (bad / "CONTEXT.node.yaml").write_text("schema: contextcanon/node/v2")
+                result = c.post("/api/v1/sources", json={"location": str(bad)}).json()
+                self.assertEqual(data["nodes"], result["nodes"])
+                self.assertIn("Please update ContextCanon", str(result["coverage"]))
+            self.assertEqual(before, snapshot())

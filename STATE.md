@@ -1,5 +1,11 @@
 # Current State
 
+## I6.7 in progress (#144, draft #159)
+
+Owner authorized product entry and daily use from db5ea106. All eight GitHub checks succeeded there. IntelliJ positive qualification remains with the owner. Follow the active PLAN checklist and PR decisions on Sources, Library, Selection and schema compatibility. Keep #157 and #158 unpublished.
+Personal inspection checkpoint. Local HTTP tests cover fresh setup, partial selection, restart, refusal isolation and unchanged offline inputs. The two pinned GitHub checkouts loaded six and three Nodes. All nine historical entry documents matched Git bytes locally. Installed browser and CLI preview parity still require qualification.
+
+
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 
 ### Final owner acceptance and reproducible evidence

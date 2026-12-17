@@ -1,5 +1,16 @@
 # Plan
 
+## I6.7 Product entry and daily use (#144, draft #159)
+
+Fast Track status — ACTIVE. Owner authorized the complete I6.7 scope. Batch full CI and review updates until the installed candidate is ready for owner acceptance. No live migration, merge, pilot or publication.
+
+- [ ] Bundle the GUI and support ordinary startup and explicit manifests on Windows and Linux.
+- [ ] Discover local and pinned HTTPS sources safely, verify compatibility and reopen offline.
+- [ ] Remember project and Node selection, search scope and position.
+- [ ] Guide creation, Markdown onboarding, reviewed upgrade, recovery and separate cleanup.
+- [ ] Support Find Usages and identity-safe multi-item clipboard operations.
+- [ ] Qualify installed workflows on both pinned projects and disconnected local inputs, preserve all existing gates.
+
 ## MVR Incremental Track — ACTIVE (#144; project-local authorization, 2026-12-09)
 
 Owner explicitly authorizes the full MVR in [the consolidated architecture](plans/issue-144-architecture.md), including Q1–Q4 and §5A. Accepted main: `0eaaa94366105c2612a75a3036026abdc9945d25`. Work only on `integration/144-mvr`; main stays usable. #146 remains separate; no reusable Context publication or propagation. Existing authored Nodes, IDs, pins, exact historical bytes, Parent/Reference, exceptions, Resources, offline builds and all twelve onboarding steps must survive. Light plus bounded management/work breadth, all essential operations headless; ordinary chat and Copilot first-class. #157/#158 remain an unpublished real scenario.

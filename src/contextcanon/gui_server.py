@@ -1,6 +1,6 @@
 """Local I3 HTTP adapter. It does not own project semantics or write authority.
 
-An explicit manifest grants the only repository access. Refresh observes those
+Personal sources grant read-only access. Editing requires explicit grants. Refresh observes those
 same workspaces, never discovers/fetches/adopts new ones. Requests are tied to
 one immutable observation and bounded result pages. Loopback + exact Host,
 same-origin checks and a per-process bearer protect the local HTTP boundary.
@@ -33,12 +33,19 @@ from .typed_nodes import TypedNodeError
 from . import work_status, import_findings, artifact_tracker, work_records, work_index, task_brief, task_records
 
 
+class SourceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    location: str = Field(min_length=1, max_length=4096)
+    ref: str = Field(default="", max_length=512)
+
+
 class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     observation: str = Field(min_length=64, max_length=64)
     operation: Literal["contexts", "nodes", "edges", "lookup", "detail", "search",
                        "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "rule-explanation", "context-preview", "download-preview"]
     loaded: list[str] = Field(max_length=200)
+    selected: list[str] | None = Field(default=None, max_length=200)
     current: str | None = Field(default=None, max_length=8192)
     address: str | None = Field(default=None, max_length=8192)
     text: str | None = Field(default=None, max_length=1000)
@@ -198,8 +205,18 @@ class Session:
     """One observed snapshot, personal selections supplied per query."""
     def __init__(self, manifest, *, edit_scopes=(), processing_manifest=None, processing_routes=None, work_edit_scopes=(),
                  durable_edit_scopes=(), durable_work_scopes=()):
-        self.workspaces, self.unavailable, self.aliases = load_workspaces(manifest)
-        self.registry_key = hashlib.sha256(str(Path(manifest).resolve(strict=True)).encode('utf-8')).hexdigest()
+        self.profile = None
+        if manifest is None:
+            import os
+            from .personal import Profile
+            self.profile = Profile(Path(os.environ.get("CONTEXTCANON_PROFILE", Path.home() / ".contextcanon")))
+            manifest = self.profile.file
+            self.workspaces, self.unavailable, self.aliases = self.profile.load()
+            if edit_scopes:
+                raise GraphError("Personal inspection cannot grant edits")
+        else:
+            self.workspaces, self.unavailable, self.aliases = load_workspaces(manifest)
+        self.registry_key = hashlib.sha256(str(Path(manifest).resolve()).encode('utf-8')).hexdigest()
         def source_key(value):
             return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
         self.registration_keys = {scope: source_key([str(w.repo), str(w.control), str(w.store.root), list(w.paths)])
@@ -235,6 +252,10 @@ class Session:
                 except (ContextCanonError, OSError, ValueError) as exc:
                     unavailable.append(Coverage(scope, Availability.UNAVAILABLE,
                                                 reason=str(exc)))
+            if self.profile and not projections and not unavailable:
+                self.identity = hashlib.sha256(b"empty profile").hexdigest()
+                self.app = None
+                return self.library()
             app = ApplicationObservation(projections, unavailable=unavailable,
                                          aliases=self.aliases)
             coverage = [asdict(c) for c in app.coverage]
@@ -247,12 +268,14 @@ class Session:
         with self.lock:
             if self.identity is None:
                 raise HTTPException(409, "Observation invalidated; refresh explicitly.")
-            return {"observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
+            return {"sources": self.profile.info if self.profile else None,
+                    "observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
                     "processing_scopes":sorted(self.processing), "work_edit_scopes":sorted(self.work_edit_scopes),
                     "durable_edit_scopes":sorted(self.durable_edit_scopes),"durable_work_scopes":sorted(self.durable_work_scopes),
                     "processing_nodes":{scope:list(w.paths) for scope,w in self.processing.items()},
                     "registry_key": self.registry_key, "registration_keys": self.registration_keys,
-                    **self.app.contexts(self.app.all_loaded())}
+                    **(self.app.contexts(self.app.all_loaded()) if self.app else
+                       {"nodes": [], "coverage": [], "scope": {"loaded": [], "current": None}})}
 
     def work(self, data, operation="status"):
         with self.lock:
@@ -542,6 +565,8 @@ class Session:
             if query.observation != self.identity:
                 raise HTTPException(409, "Observation changed. Refresh Library and select exact revision again.")
             app = self.app
+            if app is None:
+                raise GraphError("Add a source first")
             loaded = frozenset(query.loaded)
             if not loaded <= {c.scope for c in app.coverage}:
                 raise GraphError("Query scope exceeds authorized observation")
@@ -550,7 +575,9 @@ class Session:
                 if not scope.loaded <= loaded:
                     raise GraphError("Current Context is outside the selected loaded scopes")
             else:
-                scope = QueryScope(loaded)
+                owners = None if query.selected is None else frozenset(
+                    app.current_context(address).current for address in query.selected)
+                scope = QueryScope(loaded, selected=owners)
             kinds = frozenset(query.kinds) if query.kinds is not None else None
             roles = frozenset(query.roles) if query.roles is not None else None
             op = query.operation
@@ -673,9 +700,27 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     def library():
         return session.library()
 
+    def reload_profile():
+        from .personal import Profile
+        profile = Profile(session.profile.home)
+        session.workspaces, session.unavailable, session.aliases = profile.load()
+        session.profile = profile
+        return session.refresh()
+
+    if session.profile:
+        @app.post("/api/v1/sources")
+        def add_source(data: SourceRequest):
+            with session.lock:
+                try:
+                    session.profile.add(data.location, data.ref)
+                    return reload_profile()
+                except (OSError, ContextCanonError, ValueError) as exc:
+                    raise GraphError(str(exc)) from exc
+
     @app.post("/api/v1/refresh")
     def refresh():
-        return session.refresh()
+        with session.lock:
+            return reload_profile() if session.profile else session.refresh()
 
     @app.post("/api/v1/query")
     def query(data: Query):

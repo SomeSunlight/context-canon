@@ -54,3 +54,6 @@
 .process-info{border:1px solid #87979c;border-radius:50%;width:19px;height:19px;padding:0;background:transparent;color:#50646c;cursor:pointer;font-size:12px;line-height:17px;font-weight:600;margin:0 6px 0 0;vertical-align:middle}.process-info:focus-visible{outline:2px solid #235d70;outline-offset:2px}.process-help{max-width:min(320px,80vw);font-size:13px;overflow-wrap:anywhere}.process-help ul{padding-left:18px}
 
 .knowledge-panel .source-reader{width:100%;min-height:180px;max-height:55vh;resize:vertical;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #c3cdd1;border-radius:5px;padding:8px}.knowledge-panel .preserve-text{white-space:pre-wrap;overflow-wrap:anywhere}.knowledge-panel blockquote{white-space:pre-wrap;border-left:3px solid #aebfc3;padding-left:10px;margin-left:0;overflow-wrap:anywhere}.knowledge-panel .change-controls .ant-input-search{max-width:320px}
+.source-form { display:grid; gap:12px; max-width:38rem; margin:1rem 0; }
+.library summary { cursor:pointer; padding:10px 0; color:#235d70; font-weight:600; }
+.library .workspace { overflow-wrap:anywhere; }

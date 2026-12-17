@@ -1,3 +1,4 @@
+import {Sources} from "./sources";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Modal, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
@@ -428,12 +429,13 @@ function App() {
   const [topicDraft,setTopicDraft]=useState<TopicDraft>();
   const [explanationDraft,setExplanationDraft]=useState<ExplanationDraft>();
   const [saveNotice,setSaveNotice]=useState<{message:string;warning:boolean}>();
+  const [selected,setSelected]=useState<string[]>([]);
   const [loaded,setLoaded]=useState<string[]>([]);
   const [busy,setBusy]=useState(true);
   const [workEpoch,setWorkEpoch]=useState(0);
   const [failure,setFailure]=useState("");
   const [current,setCurrent]=useState<string>();
-  const [scope,setScope]=useState<"all"|"current">("all");
+  const [scope,setScope]=useState<"all"|"current"|"selected">("all");
   const [view,setView]=useState<"knowledge"|"nodes"|"edges">("knowledge");
   const [search,setSearch]=useState("");
   const [term,setTerm]=useState("");
@@ -448,13 +450,32 @@ function App() {
     try {
       const data=await request(force?"refresh":"library",force?{}:undefined);
       setLibrary(data);
+      if(data.sources){
+        const valid=(data.nodes??[]).map(n=>n.address);
+        try {
+          const saved=JSON.parse(localStorage.getItem("selection:"+data.registry_key)??"[]");
+          setSelected(valid.filter(id=>Array.isArray(saved)&&saved.includes(id)));
+          const last=localStorage.getItem("position:"+data.registry_key);
+          if(!force&&!address&&last&&valid.includes(last)){setCurrent(last);setScope("current");route(last);}
+        }catch{setSelected([]);}
+      }
       if(force)setWorkEpoch(e=>e+1);
-      setLoaded(previous=>force?previous.filter(s=>data.coverage.some(c=>c.scope===s)):restoreSelection(data));
+      setLoaded(previous=>data.sources?data.coverage.map(c=>c.scope):force?previous.filter(s=>data.coverage.some(c=>c.scope===s)):restoreSelection(data));
     } catch(e){setFailure(errorText(e));}
     finally{setBusy(false);}
   };
   useEffect(()=>{void refresh();},[]);
   const contexts=useMemo(()=>library?.nodes??[],[library]);
+  function choose(ids:string[]){
+    setSelected(ids);
+    try{localStorage.setItem("selection:"+library?.registry_key,JSON.stringify(ids));}catch{setFailure("Cannot save selection in this browser.");}
+    setOffset(0);
+  }
+  useEffect(()=>{
+    if(library?.sources&&current&&contexts.some(n=>n.address===current)){
+      try{localStorage.setItem("position:"+library.registry_key,current);}catch{setFailure("Cannot save position in this browser.");}
+    }
+  },[library,current,contexts]);
   const routeDetail=useQuery(address&&library?{observation:library.observation,loaded:loaded.slice().sort(),operation:"detail",address}:null);
   const routeNode=routeDetail.data?.node;
   const routeOwner=routeNode?.role==="current"?routeNode.address:routeNode?.owner_occurrence;
@@ -463,10 +484,11 @@ function App() {
   // A stale selection must not silently broaden the current scope.
   const blocked=scope==="current"&&!currentAllowed;
   const common=library&&!blocked?{observation:library.observation,loaded:loaded.slice().sort(),
+    ...(scope==="selected"?{selected}:{}),
     ...(currentAllowed?{current:selectedContext!.address}:{} )}:null;
   const browse=useQuery(address&&common?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
     ...(term?{text:term}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
-  const detail=useQuery(address&&common&&(scope==="all"||routeDetail.data||routeDetail.error)?{...common,operation:"detail",address}:null);
+  const detail=useQuery(address&&common&&(scope!=="current"||routeDetail.data||routeDetail.error)?{...common,operation:"detail",address}:null);
   const foundNodes=browse.data?.nodes??[];
   const tree=useMemo(()=>treeData(foundNodes,contexts),[foundNodes,contexts]);
   const expandedKeys=tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")||g.children?.some(n=>n.key===address)).map(g=>g.key)]);
@@ -520,10 +542,11 @@ function App() {
     {library&&<>
       <div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
         <span className="muted">Observation {short(library.observation)}</span></div>
-      {showKnowledge?<Knowledge loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} refreshContext={()=>void refresh(true)}/>:showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
+      {showKnowledge?<Knowledge loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} refreshContext={()=>void refresh(true)}/>:showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address&&library.sources?<Sources data={library} selected={selected} choose={choose} open={openLibrary} update={data=>{setLibrary(data);setLoaded(data.coverage.map(c=>c.scope));}}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
         <div className="controls">
-          <Segmented aria-label="View scope" options={[{label:"All loaded Contexts",value:"all"},{label:"Current Context",value:"current"}]}
-            value={scope} onChange={v=>{setScope(v as "all"|"current");resetPage();}}/>
+          <Segmented aria-label="View scope" options={[{label:library.sources?"Entire Library":"All loaded Contexts",value:"all"},...(library.sources?[{label:"Selected Contexts",value:"selected"}]:[]),{label:"Current Context",value:"current"}]}
+            value={scope} onChange={v=>{setScope(v as "all"|"current"|"selected");resetPage();}}/>
+          {library.sources&&selectedContext&&!selected.includes(selectedContext.address)&&<Button onClick={()=>choose([...selected,selectedContext.address])}>Add to selection</Button>}
           {scope==="current"&&<Select aria-label="Current Context" value={selectedContext?.address}
             placeholder="Select Context" options={contexts.filter(n=>loaded.includes(n.scope)).map(n=>({value:n.address,label:n.label+" · "+n.scope}))}
             onChange={v=>{setCurrent(v);route(v);resetPage();}}/>}
