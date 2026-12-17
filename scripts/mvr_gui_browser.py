@@ -353,8 +353,16 @@ def smoke(url, output):
         page.get_by_label("Source path (repo-relative)",exact=True).fill("nodes/library/development-workflow/docs/operator-progress.md")
         page.get_by_label("Actor",exact=True).fill("Disposable fixture")
         page.get_by_label("Rationale",exact=True).fill("Capture exact original text")
-        page.get_by_role("button",name="Observe exact source",exact=True).click()
-        page.get_by_role("button",name="Save knowledge record",exact=True).click(timeout=60000)
+        expected_heading = "# Operator feedback for long-running operations"
+        capture = page.get_by_role("dialog")
+        with page.expect_response(lambda r: r.url.endswith("/api/v1/knowledge-preview"), timeout=60000) as observation:
+            capture.get_by_role("button",name="Observe exact source",exact=True).click()
+        assert observation.value.ok, observation.value.status
+        preview = capture.locator("pre.source-view")
+        preview.wait_for(timeout=60000)
+        observed_text = preview.text_content()
+        assert observed_text.startswith(expected_heading), repr(observed_text[:120])
+        capture.get_by_role("button",name="Save knowledge record",exact=True).click(timeout=60000)
         page.get_by_role("dialog").wait_for(state="hidden",timeout=60000)
         page.get_by_role("button",name="Read exact source",exact=True).click(timeout=60000)
         reader=page.get_by_label("Exact retained source",exact=True)
@@ -362,9 +370,9 @@ def smoke(url, output):
         # Read-only text controls need not implement editable-caret Home/End
         # navigation. Exercise actual keyboard select-all and a real mouse
         # selection independently, without synthesizing a DOM selection range.
-        expected_heading = "# Operator feedback for long-running operations"
         source_text = reader.input_value()
         assert source_text.startswith(expected_heading), repr(source_text[:120])
+        assert source_text == observed_text.replace("\r\n", "\n").replace("\r", "\n")
         reader.click(position={"x": 36, "y": 18})
         reader.press("Control+a")
         all_selected = reader.evaluate("(e) => ({start:e.selectionStart,end:e.selectionEnd,length:e.value.length})")

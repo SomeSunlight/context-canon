@@ -2,7 +2,7 @@
 
 ## I6.7 Product entry and daily use (#144, draft #159)
 
-Fast Track status — ACTIVE. Owner authorized the complete I6.7 scope. Batch full CI and review updates until the installed candidate is ready for owner acceptance. No live migration, merge, pilot or publication.
+Fast Track status — CLOSED at the installed I6.7 review candidate. The owner authorized the complete implementation block. Ordinary review cadence resumes. Track exact-head CI and remaining owner checks in [draft #159](https://github.com/SomeSunlight/context-canon/pull/159). No live migration, merge, pilot or publication.
 
 - [x] Bundle the GUI, install and upgrade on Windows, run fresh startup and explicit manifests on Linux, preserve native API checks.
 - [x] Verify bounded local sources, explicit HTTPS pins, disconnected restart and changed or missing cache refusal.
@@ -12,7 +12,7 @@ Fast Track status — ACTIVE. Owner authorized the complete I6.7 scope. Batch fu
 - [x] Verify direct creation, isolated reviewed upgrade, independent restore and reversible projection cleanup in focused tests.
 - [x] Verify Markdown onboarding initialization, creation, isolated upgrade, editing and offline access through the installed interface.
 - [x] Verify occurrence lookup, multiple Rule copies, same-owner moves and stale or cross-owner cut refusal through HTTP.
-- [ ] Exercise the clipboard and Topic references in Chromium.
+- [x] Exercise the clipboard and Topic references in Chromium (52fb37a, before the separate knowledge capture timeout).
 - [x] Qualify installed workflows on both pinned projects and disconnected local inputs, preserve all existing gates (4895c39).
 
 ## MVR Incremental Track — ACTIVE (#144; project-local authorization, 2026-12-09)

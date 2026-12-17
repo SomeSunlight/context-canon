@@ -61,7 +61,11 @@ export function Knowledge({loaded,contexts,epoch,refreshContext}:{loaded:string[
   function match(owner:string,...text:string[]){return (!node||owner===node)&&text.join(" ").toLowerCase().includes(term.toLowerCase());}
   async function previewFile(){
     if(!d)return;setBusy(true);setError("");
-    try{const r=await request("knowledge-preview",{...base,command:{op:"file",path:d.path}}) as unknown as SourcePreview;setD({...d,preview:r});}
+    const path=d.path;
+    try{
+      const preview=await request("knowledge-preview",{...base,command:{op:"file",path}}) as unknown as SourcePreview;
+      setD(current=>current?.path===path?{...current,preview}:current);
+    }
     catch(e){setError(errorText(e));}finally{setBusy(false);}
   }
   async function openSource(id:string,r:SourceRev){
@@ -176,7 +180,7 @@ export function Knowledge({loaded,contexts,epoch,refreshContext}:{loaded:string[
           {l.promotion?.state==="prepared"&&<><p className="muted">Prepared {l.promotion.rule_id} · exact pre/postimage {short(l.promotion.before.sha256)} / {short(l.promotion.after.sha256)}</p><Button disabled={!data.authoring||busy} onClick={()=>setD(fresh("apply-promotion",l.owner,l.id))}>Apply promotion</Button></>}
         </section>)}</>}
     </>}
-    {d&&data&&<Modal open title={d.op.replaceAll("-"," ")} onCancel={()=>{if(!busy)setD(undefined);}} footer={null}>
+    {d&&data&&<Modal open maskClosable={false} title={d.op.replaceAll("-"," ")} onCancel={()=>{if(!busy)setD(undefined);}} footer={null}>
       {error&&<Alert type="error" message={error}/>}
       <div className="rule-editor">
         {!d.op.includes("promotion")&&<>

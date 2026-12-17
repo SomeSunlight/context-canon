@@ -1,8 +1,10 @@
 # Current State
 
-## I6.7 in progress (#144, draft #159)
+## I6.7 installed review candidate (#144, draft #159)
 
 Owner authorized product entry and daily use from db5ea106. All eight GitHub checks succeeded there. IntelliJ positive qualification remains with the owner. Follow the active PLAN checklist and PR decisions on Sources, Library, Selection and schema compatibility. Keep #157 and #158 unpublished.
+The 52fb37a Chromium run passed Topic reference copy, cut and paste, then timed out in the later knowledge capture trial. The updated trial confirms the observed source before saving and compares retained reader text. The original exact-byte checks and script policy remain active. Verify the current head in draft #159 before owner acceptance.
+
 
 At 4895c39 [Linux and native Windows tests](https://github.com/SomeSunlight/context-canon/actions/runs/50091467425) and the [immutable corpus](https://github.com/SomeSunlight/context-canon/actions/runs/50091467423) passed. The [GUI workflow](https://github.com/SomeSunlight/context-canon/actions/runs/50091467464) passed on Linux and Windows. Chromium exercised the installed wheel in a clean profile, both pinned GitHub sources, all nine historical entry documents, partial selection, offline restart, search scopes and adding an outside hit. The standalone Windows job installed and upgraded that same artifact with uv and opened an empty profile. Nine effective previews also matched CLI bytes in a separate local comparison.
 
