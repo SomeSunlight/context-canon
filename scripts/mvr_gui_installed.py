@@ -69,6 +69,85 @@ def check(page):
     return data
 
 
+def local_trial(tool, browser, base):
+    """Use only local data and fail on every attempted external browser request."""
+    base.mkdir()
+    source = base / "Company"
+    source.mkdir()
+    original = (b'# Company\n<!-- ctx:node id="company" name="Company" version="1" -->\n\n'
+                b'## Local Rules\n\n- **Team practice:** Check the examples.\n'
+                b'  Why: Repeatability.\n  <!-- ctx:rule id="C1" -->\n')
+    (source / "CONTEXT.src.md").write_bytes(original)
+    page = browser.new_page()
+    page.set_default_timeout(30000)
+    external = []
+    def guard(route):
+        if route.request.url.startswith("http://127.0.0.1:8765/"):
+            route.continue_()
+        else:
+            external.append(route.request.url)
+            route.abort()
+    page.route("**/*", guard)
+
+    def click(label):
+        page.get_by_role("button", name=label, exact=True).click()
+
+    def add(path):
+        page.get_by_label("Source location").fill(str(path))
+        click("Add source")
+
+    with running(tool, base, offline=True) as url:
+        page.goto(url)
+        add(source)
+        page.get_by_text("0 of 1 Nodes selected", exact=True).wait_for()
+        assert list(source.iterdir()) == [source / "CONTEXT.src.md"]
+        page.get_by_text("Upgrade project", exact=True).click()
+        click("Review upgrade")
+        upgraded = base / "Working"
+        page.get_by_placeholder("New private folder (absolute path)").fill(str(upgraded))
+        click("Apply reviewed changes")
+        project = page.locator(".workspace").filter(has_text=str(upgraded))
+        project.get_by_text("Project actions", exact=True).click()
+        click("Enable editing for this session")
+        page.wait_for_function("""() => Array.from(document.querySelectorAll('button')).some(
+          b=>b.innerText==='Enable editing for this session' && b.disabled)""")
+        project.get_by_text("0 of 1 Nodes selected", exact=True).click()
+        project.get_by_role("button", name="Company", exact=True).click()
+        page.locator(".tree-item").filter(has_text="Team practice").first.click()
+        click("Find Usages")
+        page.get_by_role("dialog").locator(".result-row").first.wait_for()
+        page.keyboard.press("Escape")
+        click("Copy (1)")
+        click("Paste before")
+        page.get_by_role("button", name="Add Rule", exact=True).wait_for()
+        assert (upgraded / "CONTEXT.node.yaml").read_text().count("Check the examples.") == 2
+        assert (source / "CONTEXT.src.md").read_bytes() == original
+        click("Library")
+        empty = base / "Empty"
+        empty.mkdir()
+        page.get_by_text("Add a source", exact=True).click()
+        add(empty)
+        page.get_by_text("Create Context", exact=True).click()
+        page.get_by_placeholder("Context name").fill("New Company")
+        click("Review creation")
+        click("Apply reviewed changes")
+        page.locator(".workspace").filter(has_text=str(empty)).get_by_text(
+            "0 of 1 Nodes selected", exact=True).wait_for()
+        assert (empty / "CONTEXT.node.yaml").is_file()
+        markdown = base / "Handbook"
+        subprocess.run(["git", "init", "-q", markdown], check=True)
+        (markdown / "README.md").write_text("# Team handbook\n")
+        if not page.get_by_label("Source location").is_visible():
+            page.get_by_text("Add a source", exact=True).click()
+        add(markdown)
+        page.get_by_text("Onboarding", exact=True).click()
+        click("Initialize onboarding")
+        page.get_by_text("Continue with Step 01", exact=False).wait_for()
+        assert not (markdown / "CONTEXT.node.yaml").exists()
+    assert not external
+    page.close()
+
+
 def run(tool):
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as playwright:
         base = Path(tmp)
@@ -101,6 +180,19 @@ def run(tool):
             page.get_by_role("button", name="Library", exact=True).click()
             page.get_by_text("1 of 6 Nodes selected", exact=True).wait_for()
             assert check(page) == expected
+            page.get_by_text("1 of 6 Nodes selected", exact=True).click()
+            page.get_by_role("button", name="ContextCanon Gateway", exact=True).click()
+            page.get_by_text("Selected Contexts", exact=True).click()
+            search = page.get_by_placeholder("Search text or ID")
+            search.fill("Llama Dispatcher")
+            search.press("Enter")
+            page.get_by_text("No matching observed objects", exact=True).wait_for()
+            page.get_by_text("Entire Library", exact=True).click()
+            page.locator(".result-row").filter(has_text="Llama Dispatcher").first.click()
+            page.get_by_role("button", name="Add to selection", exact=True).click()
+            page.get_by_role("button", name="Library", exact=True).click()
+            page.get_by_text("1 of 3 Nodes selected", exact=True).wait_for()
+        local_trial(tool, browser, base / "local")
         browser.close()
 
 

@@ -36,7 +36,7 @@ from . import work_status, import_findings, artifact_tracker, work_records, work
 class ProjectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     scope: str
-    action: Literal["review", "apply", "onboard", "edit", "cleanup", "restore"]
+    action: Literal["review", "apply", "onboard", "edit", "cleanup", "restore", "recover", "forget"]
     name: str = ""
     destination: str = ""
     revision: str | None = None
@@ -676,7 +676,17 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     session = Session(manifest, edit_scopes=edit_scopes, processing_manifest=processing_manifest,
                       processing_routes=processing_routes,work_edit_scopes=work_edit_scopes,
                       durable_edit_scopes=durable_edit_scopes,durable_work_scopes=durable_work_scopes)
-    app = FastAPI(title="ContextCanon local Application API", version="1",
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def lifespan(app):
+        try:
+            yield
+        finally:
+            if session.profile:
+                session.profile.runtime.cleanup()
+
+    app = FastAPI(title="ContextCanon local Application API", version="1", lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -737,9 +747,17 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
             with session.lock:
                 profile = session.profile
                 scope = data.scope
+                if scope in profile.sources and data.action == "forget":
+                    if profile.sources[scope].get("runtime"):
+                        raise GraphError("Preserve the originating editing profile for recovery")
+                    profile.save({k: v for k, v in profile.sources.items() if k != scope})
+                    return reload_profile()
                 if scope not in profile.sources or profile.sources[scope]["revision"]:
                     raise GraphError("Use a registered local project")
                 try:
+                    if data.action == "recover":
+                        profile.recover(scope)
+                        return reload_profile()
                     if data.action == "onboard":
                         return {"plan": start_onboarding(profile, scope)}
                     if data.action == "review":
@@ -756,6 +774,8 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                     if scope not in session.workspaces or profile.info[scope].get("mode") != "YAML":
                         raise GraphError("Open verified YAML before editing")
                     if data.action == "edit":
+                        if scope not in session.edit_scopes:
+                            session.workspaces[scope] = profile.edit_runtime(scope, session.workspaces[scope])
                         session.edit_scopes |= {scope}
                         session.durable_edit_scopes |= {scope}
                         return session.library()

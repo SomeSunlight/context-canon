@@ -926,3 +926,32 @@ class PersonalTests(unittest.TestCase):
                 preview = projection_layout(workspace, mode)
                 self.assertTrue(projection_layout(workspace, mode, expected=preview["revision"])["applied"])
             self.assertTrue((dest / LEGACY).is_file())
+
+    def test_private_edit_recovery_after_restart(self):
+        from unittest.mock import patch
+        from contextcanon.domain_commands import DomainCommands
+        from contextcanon.personal import Profile, prepare_project, publish_project
+        from contextcanon.typed_nodes import TypedNodeError
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "company"
+            root.mkdir()
+            home = base / "profile"
+            p = Profile(home)
+            p.add(str(root), "")
+            scope = next(iter(p.sources))
+            publish_project(p, prepare_project(p, scope, "Local"), "")
+            w = p.edit_runtime(scope, p.load()[0][scope])
+            _, revisions = w.read_authorities()
+            with patch("contextcanon.durable_workspace._checkpoint_locked", side_effect=OSError("disk")):
+                with self.assertRaisesRegex(TypedNodeError, "interrupted"):
+                    DomainCommands(w, project_owned=True).create_rule(
+                        ".", expected=revisions[root], title="Title", statement="Preserve",
+                        why="Local safety", group="General")
+            p.runtime.cleanup()
+            p = Profile(home)
+            p.load()
+            self.assertEqual("Recovery required", p.info[scope]["mode"])
+            p.recover(scope)
+            self.assertEqual("Preserve", p.load()[0][scope].read_authorities()[0][root].rules[0].statement)
+            p.runtime.cleanup()

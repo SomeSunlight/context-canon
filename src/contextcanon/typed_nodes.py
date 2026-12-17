@@ -286,8 +286,9 @@ class NodeAuthority:
     def decode(cls, content: bytes) -> NodeAuthority:
         try:
             raw = yaml.load(content.decode("utf-8"), Loader=_StrictLoader)
-            if type(raw) is not dict or raw.pop("schema", None) != SCHEMA:
-                raise TypedNodeError("Unsupported Node authority schema")
+            from .schema_compatibility import require_schema
+            require_schema(raw, (SCHEMA,), TypedNodeError)
+            del raw["schema"]
             raw.setdefault("explanations", [])
             raw.setdefault("discovery", None)
             result = _decode(cls, raw, "node")

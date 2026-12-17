@@ -339,10 +339,9 @@ def load_package_files(contents: dict[str, bytes]) -> CompiledPackage:
 def _load_package(raw, manifest_path, read_files) -> CompiledPackage:
     root = _dict(raw, "manifest")
     schema = root.get("schema")
-    if schema not in {PACKAGE_SCHEMA, RELATIONSHIP_PACKAGE_SCHEMA, PREVIOUS_PACKAGE_SCHEMA, OLDER_PACKAGE_SCHEMA, LEGACY_PACKAGE_SCHEMA}:
-        raise ContextCanonError(
-            f"Unsupported Context package schema in {manifest_path}: {schema!r}"
-        )
+    from .schema_compatibility import require_schema
+    require_schema(root, (LEGACY_PACKAGE_SCHEMA, OLDER_PACKAGE_SCHEMA, PREVIOUS_PACKAGE_SCHEMA,
+                          RELATIONSHIP_PACKAGE_SCHEMA, PACKAGE_SCHEMA), ContextCanonError)
 
     node = _dict(root.get("node"), "node")
     metadata = NodeMetadata(

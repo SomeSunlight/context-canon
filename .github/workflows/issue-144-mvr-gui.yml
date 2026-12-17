@@ -134,3 +134,44 @@ jobs:
         with:
           name: light-gui-real-corpus-measurement
           path: ${{ runner.temp }}/gui-measure.json
+
+  installed-windows:
+    needs: browser
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: light-gui-test-wheel-not-a-release
+      - name: Install and upgrade the same GUI artifact outside a checkout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install uv
+          $env:UV_TOOL_DIR = Join-Path $env:RUNNER_TEMP "tools"
+          $env:UV_TOOL_BIN_DIR = Join-Path $env:RUNNER_TEMP "bin"
+          $env:CONTEXTCANON_PROFILE = Join-Path $env:RUNNER_TEMP "personal"
+          1..2 | ForEach-Object {
+            uv tool install --force --python 3.12 "./contextcanon-0.10.0-py3-none-any.whl[gui]"
+          }
+          $log = Join-Path $env:RUNNER_TEMP "startup.log"
+          $cli = Join-Path $env:UV_TOOL_BIN_DIR "contextcanon.exe"
+          $proc = Start-Process $cli -ArgumentList "gui" -RedirectStandardOutput $log -PassThru
+          try {
+            for ($i = 0; $i -lt 60; $i++) {
+              if ($proc.HasExited) { throw "GUI exited before startup" }
+              if (Select-String -Path $log -Pattern '#session=' -Quiet) { break }
+              Start-Sleep -Seconds 1
+            }
+            $html = Invoke-WebRequest -Uri "http://127.0.0.1:8765/"
+            if ($html.Content -notmatch '/assets/') { throw "Missing bundled assets" }
+            $token = ((Get-Content $log -Raw) -split '#session=')[-1].Trim()
+            $library = Invoke-RestMethod -Uri "http://127.0.0.1:8765/api/v1/library" -Headers @{ Authorization = "Bearer $token" }
+            if ($library.nodes.Count -ne 0) { throw "Expected empty profile" }
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id }
+          }

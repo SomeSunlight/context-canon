@@ -72,6 +72,10 @@ function CoverageLine({coverage}: {coverage:Coverage[]}) {
   </div>;
 }
 
+function personalKey(node:Node){
+  return JSON.stringify([node.scope,node.object,node.locator]);
+}
+
 function restoreSelection(data:Response):string[]{
   const defaults=data.coverage.map(c=>c.scope);
   if(!data.registry_key||!data.registration_keys)return defaults;
@@ -452,12 +456,13 @@ function App() {
       const data=await request(force?"refresh":"library",force?{}:undefined);
       setLibrary(data);
       if(data.sources){
-        const valid=(data.nodes??[]).map(n=>n.address);
+        const valid=data.nodes??[];
         try {
           const saved=JSON.parse(localStorage.getItem("selection:"+data.registry_key)??"[]");
-          setSelected(valid.filter(id=>Array.isArray(saved)&&saved.includes(id)));
+          setSelected(valid.filter(n=>Array.isArray(saved)&&(saved.includes(personalKey(n))||saved.includes(n.address))).map(n=>n.address));
           const last=localStorage.getItem("position:"+data.registry_key);
-          if(!force&&!address&&last&&valid.includes(last)){setCurrent(last);setScope("current");route(last);}
+          const resume=valid.find(n=>personalKey(n)===last||n.address===last);
+          if(!force&&!address&&resume){setCurrent(resume.address);setScope("current");route(resume.address);}
         }catch{setSelected([]);}
       }
       if(force)setWorkEpoch(e=>e+1);
@@ -469,12 +474,14 @@ function App() {
   const contexts=useMemo(()=>library?.nodes??[],[library]);
   function choose(ids:string[]){
     setSelected(ids);
-    try{localStorage.setItem("selection:"+library?.registry_key,JSON.stringify(ids));}catch{setFailure("Cannot save selection in this browser.");}
+    const keys=contexts.filter(n=>ids.includes(n.address)).map(personalKey);
+    try{localStorage.setItem("selection:"+library?.registry_key,JSON.stringify(keys));}catch{setFailure("Cannot save selection in this browser.");}
     setOffset(0);
   }
   useEffect(()=>{
-    if(library?.sources&&current&&contexts.some(n=>n.address===current)){
-      try{localStorage.setItem("position:"+library.registry_key,current);}catch{setFailure("Cannot save position in this browser.");}
+    const last=contexts.find(n=>n.address===current);
+    if(library?.sources&&last){
+      try{localStorage.setItem("position:"+library.registry_key,personalKey(last));}catch{setFailure("Cannot save position in this browser.");}
     }
   },[library,current,contexts]);
   const routeDetail=useQuery(address&&library?{observation:library.observation,loaded:loaded.slice().sort(),operation:"detail",address}:null);
@@ -516,11 +523,19 @@ function App() {
   useEffect(()=>{
     if(routeOwner&&contexts.some(n=>n.address===routeOwner))setCurrent(routeOwner);
   },[routeOwner,contexts]);
+  function replaceLibrary(data:Response){
+    if(data.sources){
+      const keys=new Set(contexts.filter(n=>selected.includes(n.address)).map(personalKey));
+      setSelected((data.nodes??[]).filter(n=>keys.has(personalKey(n))).map(n=>n.address));
+      setLoaded(data.coverage.map(c=>c.scope));
+    }
+    setLibrary(data);
+  }
   function resetPage(){setOffset(0);}
   function saved(result:RuleEditResult,kind="Rule"){
     setDraft(undefined);setTopicDraft(undefined);setExplanationDraft(undefined);
     setSaveNotice({message:result.warning??kind+" saved. Accepted packages are unchanged.",warning:!!result.warning});
-    if(result.library)setLibrary(result.library);
+    if(result.library)replaceLibrary(result.library);
     else setFailure(kind+" saved, but observation needs explicit refresh.");
     if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);open(result.saved_node);}
   }
@@ -545,7 +560,7 @@ function App() {
     {library&&<>
       <div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
         <span className="muted">Observation {short(library.observation)}</span></div>
-      {showKnowledge?<Knowledge loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} refreshContext={()=>void refresh(true)}/>:showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address&&library.sources?<Sources data={library} selected={selected} choose={choose} open={openLibrary} update={data=>{setLibrary(data);setLoaded(data.coverage.map(c=>c.scope));}}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
+      {showKnowledge?<Knowledge loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} refreshContext={()=>void refresh(true)}/>:showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address&&library.sources?<Sources data={library} selected={selected} choose={choose} open={openLibrary} update={replaceLibrary}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
         <div className="controls">
           <Segmented aria-label="View scope" options={[{label:library.sources?"Entire Library":"All loaded Contexts",value:"all"},...(library.sources?[{label:"Selected Contexts",value:"selected"}]:[]),{label:"Current Context",value:"current"}]}
             value={scope} onChange={v=>{setScope(v as "all"|"current"|"selected");resetPage();}}/>
@@ -571,7 +586,7 @@ function App() {
               </>}
             </Modal>}
             <RuleClipboard key={library.observation} data={library} loaded={loaded} node={routeNode} saved={data=>{
-              setLibrary(data);
+              replaceLibrary(data);
               const owner=data.nodes?.find(n=>n.scope===selectedContext?.scope&&n.object===selectedContext?.object);
               if(owner)openLibrary(owner);else route(null);
             }}/>

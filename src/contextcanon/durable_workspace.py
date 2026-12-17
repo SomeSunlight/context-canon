@@ -531,6 +531,8 @@ def _load_checkpoint(repo, *, verify_native=True):
     if data is None or len(data) > 32 * 1024 * 1024:
         raise TypedNodeError("Missing or excessive durable index")
     value = _json(data)
+    from .schema_compatibility import require_schema
+    require_schema(value, (LEGACY_SCHEMA, SCHEMA), TypedNodeError)
     if (not isinstance(value, dict) or set(value) != {"schema", "observed", "controls", "objects"}
             or value["schema"] not in (LEGACY_SCHEMA, SCHEMA) or not isinstance(value["observed"], dict)
             or not isinstance(value["controls"], dict) or not isinstance(value["objects"], list)):

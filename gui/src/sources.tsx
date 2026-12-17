@@ -89,7 +89,7 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
   const [review,setReview]=useState<Review>();
   const [operation,setOperation]=useState("");
   const source=data.sources![scope];
-  if(source.revision)return null;
+
   const empty=source.mode==="Empty folder";
   const upgrade=source.mode==="Markdown · read only";
   async function run(action:string,revision?:string){
@@ -103,11 +103,13 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
     }catch(e){setError(String(e));}
     finally{setPending(false);}
   }
-  return <details><summary>{empty?"Create Context":upgrade?"Upgrade project":source.mode==="YAML"?"Project actions":"Onboarding"}</summary>
+  return <details><summary>{empty?"Create Context":upgrade?"Upgrade project":source.mode==="Onboarding required"?"Onboarding":"Project actions"}</summary>
     {pending&&<p role="status">Verifying project…</p>}
     {error&&<Alert type="error" message={error}/>}
     <fieldset disabled={pending} className="source-form">
-      {review?<><p>{operation==="review"?(empty?"Create YAML and a verified checkpoint in this empty folder?":"Write the reviewed snapshot as a separate project with YAML authority and a verified checkpoint?"):(operation==="cleanup"?"Retire these verified projections?":"Restore these compatibility files?")}</p>
+      {!source.runtime&&<Button onClick={()=>void run("forget")}>Remove from Library only</Button>}
+      {source.revision?<p>Cached files remain in your private profile.</p>:source.mode==="Recovery required"?
+      <Button onClick={()=>void run("recover")}>Recover interrupted write from this profile</Button>:review?<><p>{operation==="review"?(empty?"Create YAML and a verified checkpoint in this empty folder?":"Write the reviewed snapshot as a separate project with YAML authority and a verified checkpoint?"):(operation==="cleanup"?"Retire these verified projections?":"Restore these compatibility files?")}</p>
         <ul>{(review.nodes??review.changes??[]).map(path=><li key={path}>{path}</li>)}</ul>
         {review.warnings?.map((warning,i)=><p key={i}>{warning}</p>)}
         {upgrade&&<><p>The copy includes untracked files and excludes Git metadata. Keep the original for recovery.</p>

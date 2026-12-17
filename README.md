@@ -40,7 +40,11 @@ contextcanon gui
 
 Open the private loopback URL printed in the terminal. Keep the terminal open and stop it with Ctrl+C. Choose a trusted local project folder for offline inspection. GitHub and HTTPS Git acquisition require Git and access through your configured credential helper. Never enter credentials in the URL. Branches and tags resolve once to a commit. Reopening checks the cached checkout offline. Use the same browser and port to resume your selection.
 
-Personal sources and Git copies live under `~/.contextcanon` by default. Set `CONTEXTCANON_PROFILE` to a separate private directory outside your projects to isolate another test. The personal view is read-only. Markdown inspection temporarily copies the project, including untracked files, to local temporary storage. Use only approved local storage. Discovery stops at six levels and 20,000 entries. Conversion copies are limited to 256 MiB. For explicit authoring and processing grants, the existing `contextcanon gui --manifest PATH` entry remains available.
+Personal sources and Git copies live under `~/.contextcanon` by default. Set `CONTEXTCANON_PROFILE` to a separate private directory outside your projects to isolate another test. The personal view opens read-only. Choose **Upgrade project** on a local Markdown project to review a separate YAML copy in a new folder. The copy includes untracked files and excludes Git metadata. Keep it private. Preserve the original for rollback. For a fresh Context add an empty local folder. For a Git project with existing documentation, **Initialize onboarding** prepares the reviewed Markdown workflow and Git policy.
+
+For verified YAML, **Project actions** offers an explicit session editing grant with durable writes. It retains the originating runtime in the private profile for interrupted write recovery. Refresh revokes editing. Projection cleanup and restoration have separate reviews. Copy creates independent Rules, while Cut retains identity within a single Context. Select the destination Rule to paste before it or the Context to append. Find Usages shows matching occurrences and incoming references across loaded projects.
+
+Markdown inspection temporarily copies the project, including untracked files, to local temporary storage. Use only approved local storage. Discovery stops at six levels and 20,000 entries. Conversion copies are limited to 256 MiB. For explicit authoring and processing grants, the existing `contextcanon gui --manifest PATH` entry remains available.
 
 ### 1. Install the CLI
 
