@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import {Alert,Button,Input,Modal,Select,Spin} from "antd";
+import {Alert,Button,Checkbox,Input,Modal,Select,Spin} from "antd";
 import {editTopic,readTopicDraft} from "./api";
 import type {Node,Query,RuleEditResult,TopicFields,TopicTargetFields} from "./api";
 
@@ -11,6 +11,8 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 export function TopicEditor({draft,close,saved}:{draft:TopicDraft;close:()=>void;saved:(r:RuleEditResult)=>void}){
   const [original,setOriginal]=useState<TopicFields|undefined>(()=>draft.create?blank():undefined);
   const [fields,setFields]=useState<TopicFields|undefined>(()=>draft.create?blank():undefined);
+  const [selected,setSelected]=useState<number[]>([]);
+  const [clip,setClip]=useState<{targets:TopicTargetFields[];cut:boolean;original:TopicFields}>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [discard,setDiscard]=useState(false);
@@ -30,7 +32,7 @@ export function TopicEditor({draft,close,saved}:{draft:TopicDraft;close:()=>void
     window.addEventListener("beforeunload",warn);
     return ()=>window.removeEventListener("beforeunload",warn);
   },[dirty,busy]);
-  const change=(update:(f:TopicFields)=>TopicFields)=>{setFields(f=>f?update(f):f);setDiscard(false);};
+  const change=(update:(f:TopicFields)=>TopicFields)=>{setFields(f=>f?update(f):f);setDiscard(false);setSelected([]);setClip(undefined);};
   const changeTarget=(i:number,patch:Partial<TopicTargetFields>)=>change(f=>({...f,targets:f.targets.map((t,j)=>j===i?{...t,...patch}:t)}));
   const move=(i:number,delta:number)=>change(f=>{
     const targets=f.targets.slice();
@@ -56,8 +58,14 @@ export function TopicEditor({draft,close,saved}:{draft:TopicDraft;close:()=>void
       <label htmlFor="topic-condition">When to use</label><Input.TextArea id="topic-condition" disabled={busy} maxLength={16000} autoSize={{minRows:3,maxRows:8}} value={fields.condition} onChange={e=>change(f=>({...f,condition:e.target.value}))}/>
       <h3>Targets</h3>
       <p className="muted">Use Node-relative source paths, not compiled package paths. Required targets must be read when the Topic applies. A changed Resource locator selects a different target; use reviewed relocation for a rename.</p>
+      <Button disabled={!selected.length||busy} onClick={()=>setClip({original:fields,cut:false,targets:fields.targets.filter((_,i)=>selected.includes(i))})}>Copy references</Button>
+      <Button disabled={!selected.length||busy} onClick={()=>setClip({original:fields,cut:true,targets:fields.targets.filter((_,i)=>selected.includes(i))})}>Cut references</Button>
+      {clip&&<Button disabled={busy||clip.original!==fields} onClick={()=>{
+        const keep=fields.targets.filter(t=>!clip.cut||!clip.targets.includes(t));
+        change(f=>({...f,targets:[...keep,...clip.targets]}));setClip(undefined);setSelected([]);
+      }}>Paste at end</Button>}
       {fields.targets.map((target,i)=><fieldset className="topic-target" key={i} disabled={busy}>
-        <legend>Target {i+1}</legend>
+        <legend><Checkbox checked={selected.includes(i)} onChange={e=>setSelected(e.target.checked?[...selected,i]:selected.filter(j=>j!==i))}>Target {i+1}</Checkbox></legend>
         <div className="topic-target-controls">
           <Select aria-label={"Target "+(i+1)+" kind"} disabled={busy} value={target.kind} options={[{value:"resource",label:"Resource"},{value:"context-node",label:"Context Node"}]} onChange={v=>changeTarget(i,{kind:v,...(v==="context-node"?{why:null}:{})})}/>
           <Select aria-label={"Target "+(i+1)+" intention"} disabled={busy} value={target.intent} options={[{value:"required",label:"Required"},{value:"optional",label:"Optional"}]} onChange={v=>changeTarget(i,{intent:v})}/>

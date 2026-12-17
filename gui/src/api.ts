@@ -22,7 +22,7 @@ export type Response = {
   page?: {offset: number; limit: number; observed_count: number; has_more: boolean; search_bound_reached?: boolean; reveal?:"found"|"not-in-view"};
 };
 export type Query = {
-  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "consumers" | "document" | "links" | "download" | "resolve-link" | "context-preview" | "download-preview" | "rule-explanation";
+  operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "usages" | "consumers" | "document" | "links" | "download" | "resolve-link" | "context-preview" | "download-preview" | "rule-explanation";
   observation: string; loaded: string[]; selected?:string[]; current?: string; address?: string; text?: string;
   kinds?: string[]; roles?: string[]; incident?: boolean; offset?: number; limit?: number;
 };

@@ -5,6 +5,8 @@
 Owner authorized product entry and daily use from db5ea106. All eight GitHub checks succeeded there. IntelliJ positive qualification remains with the owner. Follow the active PLAN checklist and PR decisions on Sources, Library, Selection and schema compatibility. Keep #157 and #158 unpublished.
 
 Personal inspection checkpoint. Local HTTP tests cover fresh setup, partial selection, restart, refusal isolation and unchanged offline inputs. The two pinned GitHub checkouts loaded six and three Nodes. All nine historical entry documents matched Git bytes locally. Installed browser and CLI preview parity still require qualification.
+Clipboard checkpoint. A paste commits one validated YAML revision. Cut preserves identity inside the owner. Copy creates independent Rule IDs. Cross-owner cuts fail without deleting anything. The installed browser workflow now exercises fresh source acquisition and offline restart.
+
 Local lifecycle tests cover empty creation, refusal on a newly occupied path, upgrade into a separate directory and reversible projection layout. The original remains available for recovery. Windows CI at cf2ab89 exposed the offline test blocking asyncio loopback. The correction allows loopback only. Focused Linux GUI and Library suite passed 23 tests.
 
 

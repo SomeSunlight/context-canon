@@ -48,6 +48,34 @@ class DomainCommands:
             raise TypedNodeError("Legacy discovery changed since preview")
         return self._write(path, expected, replacement)
 
+    def paste_rules(self, path, *, expected, rules, before=None, cut=False):
+        """One validated authority replacement. A cut never changes origin."""
+        from .authoring import _fresh_id
+        node = self._node(path, expected)
+        if not rules or len({(r.origin_node_id, r.id) for r in rules}) != len(rules):
+            raise TypedNodeError("Select distinct Rules")
+        remaining = list(node.rules)
+        inserted = []
+        used = {r.id for r in node.rules}
+        for rule in rules:
+            if cut:
+                if rule not in remaining:
+                    raise TypedNodeError("Cut requires unchanged local Rules in the same Context")
+                remaining.remove(rule)
+                inserted.append(rule)
+            else:
+                identity = _fresh_id("RULE", used)
+                used.add(identity)
+                inserted.append(Rule(identity, rule.title, rule.statement, rule.why, rule.group,
+                                     node.metadata.id, node.metadata.name))
+        index = len(remaining)
+        if before is not None:
+            index = next((i for i, rule in enumerate(remaining) if rule.id == before), None)
+            if index is None:
+                raise TypedNodeError("Choose a destination outside the cut selection")
+        remaining[index:index] = inserted
+        return self._write(path, expected, replace(node, rules=tuple(remaining)))
+
     def put_rule(self, path, *, expected, rule_id, title, statement, why, group,
                  create=False):
         node = self._node(path, expected)

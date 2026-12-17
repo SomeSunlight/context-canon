@@ -67,6 +67,37 @@ class GuiServerTests(unittest.TestCase):
             "operation":operation,"observation":self.library["observation"],
             "loaded":["first","second","offline"], **params})
 
+    def test_usage_and_clipboard(self):
+        from contextcanon.typed_nodes import NODE_FILE, NodeAuthority
+        node = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        items = self.query("nodes", loaded=["first"], kinds=["rule"], roles=["local"]).json()["nodes"]
+        self.assertEqual(2, len(items))
+        usage = self.query("usages", address=items[0]["object"]).json()
+        self.assertGreater(len(usage["nodes"]), 1)
+        path = self.root / "first/r/reader" / NODE_FILE
+        before = path.read_bytes()
+        spec = dict(address=node["address"], sources=[n["address"] for n in items],
+                    cut=True, loaded=["first"], observation=self.library["observation"])
+        def paste():
+            return self.client.post("/api/v1/paste-rules", headers=self.headers, json=spec)
+        self.assertEqual(422, paste().status_code)
+        self.assertEqual(before, path.read_bytes())
+        spec["cut"] = False
+        result = paste()
+        self.assertEqual(200, result.status_code, result.text)
+        self.assertEqual(409, paste().status_code)
+        rules = NodeAuthority.decode(path.read_bytes()).rules
+        self.assertEqual(3, len({r.id for r in rules}))
+        self.assertEqual({"r"}, {r.origin_node_id for r in rules})
+        self.library = result.json()
+        current = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+        rows = self.query("nodes", current=current["address"], kinds=["rule"], roles=["local"]).json()["nodes"]
+        spec.update(observation=self.library["observation"], cut=True, address=current["address"],
+                    sources=[next(n["address"] for n in rows if n["object"]==item["object"])
+                             for item in items if item["owner_occurrence"]==node["address"]])
+        self.assertEqual(200, paste().status_code)
+        self.assertEqual(rules[0], NodeAuthority.decode(path.read_bytes()).rules[-1])
+
     def test_knowledge_actions_exact_source_and_promotion_grants(self):
         from contextcanon.graph_cli import load_workspaces
         from contextcanon.snapshot_engine import ObjectRef

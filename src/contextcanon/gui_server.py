@@ -52,7 +52,7 @@ class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     observation: str = Field(min_length=64, max_length=64)
     operation: Literal["contexts", "nodes", "edges", "lookup", "detail", "search",
-                       "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "rule-explanation", "context-preview", "download-preview"]
+                       "navigate", "usages", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "rule-explanation", "context-preview", "download-preview"]
     loaded: list[str] = Field(max_length=200)
     selected: list[str] | None = Field(default=None, max_length=200)
     current: str | None = Field(default=None, max_length=8192)
@@ -69,7 +69,7 @@ class Query(BaseModel):
     def valid(self):
         if len(set(self.loaded)) != len(self.loaded):
             raise ValueError("Duplicate loaded scopes")
-        if self.operation in {"lookup", "detail", "navigate", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "rule-explanation", "context-preview", "download-preview"} and not self.address:
+        if self.operation in {"lookup", "detail", "navigate", "usages", "consumers", "document", "links", "download", "resolve-link", "effective-context", "effective-topic", "rule-explanation", "context-preview", "download-preview"} and not self.address:
             raise ValueError("Exact address or lookup term required")
         if self.operation in {"search", "resolve-link", "effective-topic"} and not self.text:
             raise ValueError("Search text required")
@@ -82,6 +82,11 @@ class AuthoringSelection(BaseModel):
     observation: str = Field(min_length=64, max_length=64)
     loaded: list[str] = Field(max_length=200)
     address: str = Field(min_length=1, max_length=8192)
+
+
+class PasteRules(AuthoringSelection):
+    sources: list[str] = Field(min_length=1, max_length=100)
+    cut: bool
 
 
 class RuleEdit(AuthoringSelection):
@@ -628,6 +633,8 @@ class Session:
                 # a bound rather than silently claiming an exhaustive result.
                 result = app.search(scope, query.text, kinds=kinds,
                                     limit=min(query.offset + query.limit + 1, 10000))
+            elif op == "usages":
+                result = app.usages(scope, query.address)
             elif op == "navigate":
                 result = app.navigate(scope, query.address, direction=Direction(query.direction),
                                       kinds=kinds, max_depth=10, max_nodes=250, max_edges=1000)
@@ -864,6 +871,36 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/create-topic")
     def create_topic(data: TopicEdit):
         return session.edit_topic(data, create=True)
+
+    @app.post("/api/v1/paste-rules")
+    def paste_rules(data: PasteRules):
+        with session.lock:
+            if session.identity != data.observation or session.app is None:
+                raise HTTPException(409, "Refresh before pasting")
+            scope = QueryScope(frozenset(data.loaded))
+            dest = session.app.detail(scope, data.address)
+            create = dest["node"]["kind"] == "context"
+            selected, owner, command, expected = session._authoring_selection(data, "rule", create)
+            rules = []
+            try:
+                for address in data.sources:
+                    item = session.app.detail(scope, address)
+                    n = item["node"]
+                    if n["kind"] != "rule" or n["role"] != "local":
+                        raise GraphError("Choose local Rules")
+                    if data.cut and n["owner_occurrence"] != owner["node"]["address"]:
+                        raise GraphError("Cut stays in one Context. Copy to create independent Rules.")
+                    source = session.app.detail(scope, n["owner_occurrence"])
+                    reader = DomainCommands(session.workspaces[n["scope"]])
+                    authority = reader._node(source["detail"]["path"],
+                                             ObjectRef(**source["detail"]["authority_revision"]))
+                    rules.append(next(r for r in authority.rules if r.id == item["detail"]["id"]))
+                command.paste_rules(owner["detail"]["path"], expected=expected, rules=rules,
+                                    cut=data.cut, before=None if create else selected["detail"]["id"])
+            except ContextCanonError as exc:
+                session._authoring_error(exc)
+            session.identity = None
+            return session.refresh()
 
     @app.get("/api/v1/openapi")
     def openapi():

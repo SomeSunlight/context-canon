@@ -399,6 +399,16 @@ class ApplicationObservation:
                          "reason": b.reason.value} for b in walk.boundaries],
             truncated=walk.truncated, complete=walk.complete)
 
+    def usages(self, scope: QueryScope, address: str):
+        """All occurrences and direct incoming references to an exact logical ID."""
+        view = self._view(scope)
+        matches = view.occurrences(ObjectId.parse(address))
+        ids = {v.identity for v in matches}
+        sources = {edge.source for edge in view.edges() if edge.target in ids}
+        return self._response(scope, view, nodes=[
+            _vertex(v, self._details[v.identity]) for v in view.vertices()
+            if v.identity in ids or v.identity in sources])
+
     def consumers(self, scope: QueryScope, object_address: str):
         """Known direct consumers across exact accepted occurrences of one ID.
 

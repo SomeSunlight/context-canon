@@ -1,3 +1,4 @@
+import {RuleClipboard} from "./clipboard";
 import {Sources} from "./sources";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -489,6 +490,8 @@ function App() {
   const browse=useQuery(address&&common?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
     ...(term?{text:term}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
   const detail=useQuery(address&&common&&(scope!=="current"||routeDetail.data||routeDetail.error)?{...common,operation:"detail",address}:null);
+  const [usageId,setUsageId]=useState("");
+  const usages=useQuery(usageId&&library?{observation:library.observation,loaded,operation:"usages",address:usageId,limit:250}:null);
   const foundNodes=browse.data?.nodes??[];
   const tree=useMemo(()=>treeData(foundNodes,contexts),[foundNodes,contexts]);
   const expandedKeys=tree.flatMap(t=>[t.key,...(t.children??[]).filter(g=>String(g.key).endsWith(":local")||g.children?.some(n=>n.key===address)).map(g=>g.key)]);
@@ -560,6 +563,18 @@ function App() {
           <Button className="spaced" onClick={()=>setScope("all")}>All loaded Contexts</Button></div>:<div className="work-area">
           <aside className="sidebar" aria-label="Knowledge navigation">
             <Button size="small" disabled={!address||!common} loading={revealBusy} onClick={()=>void reveal()}>Reveal selected object</Button>
+            {routeNode&&<Button size="small" onClick={()=>setUsageId(routeNode.object)}>Find Usages</Button>}
+            {usageId&&<Modal open title="Usages in loaded projects" footer={null} onCancel={()=>setUsageId("")}>
+              {usages.error?<Alert type="error" message={usages.error}/>:!usages.data?<Spin/>:<>
+                <p>Matching occurrences and direct references. {usages.data.page?.has_more?"Showing the first 250.":""}</p>
+                <NodeRows nodes={usages.data.nodes??[]} open={n=>{setUsageId("");setScope("all");open(n);}}/>
+              </>}
+            </Modal>}
+            <RuleClipboard key={library.observation} data={library} loaded={loaded} node={routeNode} saved={data=>{
+              setLibrary(data);
+              const owner=data.nodes?.find(n=>n.scope===selectedContext?.scope&&n.object===selectedContext?.object);
+              if(owner)openLibrary(owner);else route(null);
+            }}/>
             {revealError&&<Alert type="warning" message={revealError} closable onClose={()=>setRevealError("")}/>}
             <div className="side-heading"><h2>{term?"Search results":view==="knowledge"?"Knowledge":view==="nodes"?"Raw Nodes":"Raw Edges"}</h2>
               <Select mode="multiple" aria-label="Filter types" placeholder="Types" value={kinds} onChange={v=>{setKinds(v);resetPage();}}

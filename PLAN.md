@@ -9,7 +9,8 @@ Fast Track status — ACTIVE. Owner authorized the complete I6.7 scope. Batch fu
 - [ ] Remember project and Node selection, search scope and position.
 - [x] Verify direct creation, isolated reviewed upgrade, independent restore and reversible projection cleanup in focused tests.
 - [ ] Qualify Markdown onboarding and project actions through the installed interface.
-- [ ] Support Find Usages and identity-safe multi-item clipboard operations.
+- [x] Verify occurrence lookup, multiple Rule copies, same-owner moves and stale or cross-owner cut refusal through HTTP.
+- [ ] Exercise the clipboard and Topic references in Chromium.
 - [ ] Qualify installed workflows on both pinned projects and disconnected local inputs, preserve all existing gates.
 
 ## MVR Incremental Track — ACTIVE (#144; project-local authorization, 2026-12-09)

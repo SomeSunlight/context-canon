@@ -19,6 +19,7 @@ on:
       - 'src/contextcanon/context_graph.py'
       - 'src/contextcanon/graph_cli.py'
       - 'src/contextcanon/library_cli.py'
+      - 'src/contextcanon/personal.py'
       - 'tests/test_library.py'
       - 'src/contextcanon/domain_commands.py'
       - 'src/contextcanon/typed_workspace.py'
@@ -84,6 +85,8 @@ jobs:
           "$RUNNER_TEMP/gui-venv/bin/python" -m pip install "${wheel}[gui]"
           "$RUNNER_TEMP/gui-venv/bin/python" -m contextcanon gui --help
       - run: python -m playwright install --with-deps chromium
+      - name: Open a fresh personal profile and verify both pinned projects offline after restart
+        run: python -m scripts.mvr_gui_installed "$RUNNER_TEMP/gui-venv/bin/contextcanon"
       - name: Acquire immutable public corpus
         run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus" --capture-only
       - name: Prepare actual isolated typed workspaces
