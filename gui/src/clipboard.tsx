@@ -1,4 +1,4 @@
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import {Alert, Button, Checkbox} from "antd";
 import {request} from "./api";
 import type {Node, Response} from "./api";
@@ -10,11 +10,25 @@ export function RuleClipboard({data,node,loaded,saved}:{
   const [clip,setClip]=useState<{items:Node[];cut:boolean}>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
-  if(!node)return null;
-  const local=node.role==="local"&&node.kind==="rule";
-  const writable=data.editable_scopes?.includes(node.scope);
-  const checked=items.some(n=>n.address===node.address);
-  const selection=items.length?items:[node];
+  const local=node?.role==="local"&&node.kind==="rule";
+  const writable=node&&data.editable_scopes?.includes(node.scope);
+  const selection=items.length?items:node?[node]:[];
+  useEffect(()=>{
+    function shortcut(e:KeyboardEvent){
+      if(!node||busy||e.repeat||e.defaultPrevented||!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return;
+      const target=e.target;
+      if(!(target instanceof HTMLElement)||!target.closest(".sidebar")||
+         target.closest("input,textarea,select,[contenteditable]")||window.getSelection()?.toString())return;
+      const key=e.key.toLowerCase();
+      if(local&&(key==="c"||(key==="x"&&writable))){
+        e.preventDefault();setClip({items:selection,cut:key==="x"});
+      }else if(key==="v"&&clip&&writable&&(local||node.role==="current")){
+        e.preventDefault();void paste(node);
+      }
+    }
+    document.addEventListener("keydown",shortcut);
+    return ()=>document.removeEventListener("keydown",shortcut);
+  });
   async function paste(target:Node){
     if(!clip)return;
     setBusy(true);setError("");
@@ -25,6 +39,8 @@ export function RuleClipboard({data,node,loaded,saved}:{
     }catch(e){setError(String(e));}
     finally{setBusy(false);}
   }
+  if(!node)return null;
+  const checked=items.some(n=>n.address===node.address);
   return <div>
     {local&&<>
       <Checkbox checked={checked} onChange={()=>setItems(checked?items.filter(n=>n.address!==node.address):[...items,node])}>Select Rule</Checkbox>

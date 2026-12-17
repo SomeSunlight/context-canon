@@ -310,6 +310,20 @@ def smoke(url, output):
         topic_editor.get_by_label("When to use",exact=True).fill("When verifying Topic authoring.")
         topic_editor.get_by_label("Source locator 1",exact=True).fill("docs/operator-progress.md")
         topic_editor.get_by_label("Resource Why 1 · optional",exact=True).fill("Exact authored locator.")
+        # Copy a reference, change the draft copy, then cut and paste the original.
+        # Neither clipboard action writes authority before the user saves.
+        topic_editor.get_by_role("checkbox",name="Target 1",exact=True).check()
+        topic_editor.get_by_role("button",name="Copy references",exact=True).click()
+        topic_editor.get_by_role("button",name="Paste at end",exact=True).click()
+        second=topic_editor.get_by_label("Source locator 2",exact=True)
+        assert second.input_value()=="docs/operator-progress.md"
+        second.fill("draft-only.md")
+        topic_editor.get_by_role("checkbox",name="Target 1",exact=True).check()
+        topic_editor.get_by_role("button",name="Cut references",exact=True).click()
+        assert second.input_value()=="draft-only.md"
+        topic_editor.get_by_role("button",name="Paste at end",exact=True).click()
+        assert second.input_value()=="docs/operator-progress.md"
+        topic_editor.get_by_role("button",name="Remove",exact=True).first.click()
         topic_editor.get_by_role("button",name="Create Topic",exact=True).click()
         topic_editor.wait_for(state="hidden")
         page.get_by_role("heading",name="Disposable browser Topic",exact=True).wait_for()

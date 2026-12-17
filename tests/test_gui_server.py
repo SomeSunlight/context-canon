@@ -392,7 +392,10 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(413,self.client.post("/api/v1/query",headers={**self.headers,"Content-Type":"application/json"},
                                                content=b"x"*66000).status_code)
         self.assertEqual("no-store",self.client.get("/api/v1/library",headers=self.headers).headers["Cache-Control"])
-        self.assertIn("frame-ancestors 'none'", self.client.get("/api/v1/library",headers=self.headers).headers["Content-Security-Policy"])
+        policy = self.client.get("/api/v1/library", headers=self.headers).headers["Content-Security-Policy"]
+        self.assertIn("frame-ancestors 'none'", policy)
+        self.assertIn("script-src 'self'", [directive.strip() for directive in policy.split(";")])
+        self.assertNotIn("'unsafe-eval'", policy)
 
     def test_exact_documents_and_topic_links_stay_bound_to_observation(self):
         from hashlib import sha256
@@ -888,6 +891,19 @@ class PersonalTests(unittest.TestCase):
                 result = c.post("/api/v1/sources", json={"location": str(bad)}).json()
                 self.assertEqual(data["nodes"], result["nodes"])
                 self.assertIn("Please update ContextCanon", str(result["coverage"]))
+                self.assertIn("contextcanon/node/v2", str(result["coverage"]))
+                self.assertIn("contextcanon/node/v1", str(result["coverage"]))
+                for raw, expected in ((b"schema: [", "Invalid Node YAML"),
+                                      (b"name: missing", "Missing schema"),
+                                      (b"schema: contextcanon/unknown/v8", "Unknown"),
+                                      (b"schema: contextcanon/node/v1", "node: missing")):
+                    target = bad / "CONTEXT.node.yaml"
+                    target.write_bytes(raw)
+                    result = c.post("/api/v1/refresh", json={}).json()
+                    self.assertEqual(data["nodes"], result["nodes"])
+                    self.assertIn(expected, str(result["coverage"]))
+                    self.assertNotIn("Please update", str(result["coverage"]))
+                    self.assertEqual(raw, target.read_bytes())
             self.assertEqual(before, snapshot())
 
     def test_review_creation_upgrade_and_restore(self):

@@ -4,19 +4,11 @@
 
 Owner authorized product entry and daily use from db5ea106. All eight GitHub checks succeeded there. IntelliJ positive qualification remains with the owner. Follow the active PLAN checklist and PR decisions on Sources, Library, Selection and schema compatibility. Keep #157 and #158 unpublished.
 
-At eb2abe1 the expanded installed trial completed pinned acquisition, restart, three scopes and isolated upgrade. A Playwright string predicate hit the application CSP. Check the actual disabled control through the locator API and keep CSP unchanged.
+At 4895c39 [Linux and native Windows tests](https://github.com/SomeSunlight/context-canon/actions/runs/50091467425) and the [immutable corpus](https://github.com/SomeSunlight/context-canon/actions/runs/50091467423) passed. The [GUI workflow](https://github.com/SomeSunlight/context-canon/actions/runs/50091467464) passed on Linux and Windows. Chromium exercised the installed wheel in a clean profile, both pinned GitHub sources, all nine historical entry documents, partial selection, offline restart, search scopes and adding an outside hit. The standalone Windows job installed and upgraded that same artifact with uv and opened an empty profile. Nine effective previews also matched CLI bytes in a separate local comparison.
 
+In the disconnected local fixture, opening left source files intact. Reviewed upgrade to a separate directory, an explicit editing grant, Find Usages, Rule copy, empty project creation and initialization of the existing Markdown workflow passed. The original project remains available for recovery. Interrupted durable edit recovery was exercised after reopening the private profile. Keep the originating profile. Projection cleanup and restoration require separate reviews. Copy allocates independent Rule identities. Cut stays within the same owner.
 
-The 28239f9 checkpoint passed [tests](https://github.com/SomeSunlight/context-canon/actions/runs/50087304096), [corpus](https://github.com/SomeSunlight/context-canon/actions/runs/50087304511) and [GUI](https://github.com/SomeSunlight/context-canon/actions/runs/50087304650). Follow-up scope covers raw Git blob verification without checkout filters, supported-family diagnostics, private durable edit recovery across restart and broader installed browser exercises. Retain the private profile for interrupted edits.
-
-
-Personal inspection checkpoint. Local HTTP tests cover fresh setup, partial selection, restart, refusal isolation and unchanged offline inputs. The two pinned GitHub checkouts loaded six and three Nodes. All nine historical entry documents matched Git bytes locally. The nine agent previews matched CLI output separately. At 28239f9 the [installed Chromium test](https://github.com/SomeSunlight/context-canon/actions/runs/50087304650) passed fresh setup, partial selection, offline restart and both pinned projects. The Windows and Linux API jobs passed.
-
-Clipboard checkpoint. A paste commits one validated YAML revision. Cut preserves identity inside the owner. Copy creates independent Rule IDs. Cross-owner cuts fail without deleting anything. The installed browser workflow now exercises fresh source acquisition and offline restart.
-
-Local lifecycle tests cover empty creation, refusal on a newly occupied path, upgrade into a separate directory and reversible projection layout. The original remains available for recovery. Windows CI at cf2ab89 exposed the offline test blocking asyncio loopback. The correction allows loopback only. Focused Linux GUI and Library suite passed 23 tests.
-
-
+The earlier Windows socket test and CSP failures were in test infrastructure. Windows asyncio needs loopback for its event loop. Playwright now checks the disabled edit control directly, keeping the production script policy intact. The [28239f9 tests](https://github.com/SomeSunlight/context-canon/actions/runs/50087304096), [corpus](https://github.com/SomeSunlight/context-canon/actions/runs/50087304511) and [GUI](https://github.com/SomeSunlight/context-canon/actions/runs/50087304650) remain earlier evidence. See [draft #159](https://github.com/SomeSunlight/context-canon/pull/159) for current qualification.
 
 ## Current focus — MVR Incremental Track (ACTIVE, 2026-12-09)
 

@@ -10,7 +10,7 @@ import { TopicEditor } from "./topic-editor";
 import { Changes } from "./changes";
 import { Work } from "./work";
 import { Knowledge } from "./knowledge";
-import type { TopicDraft } from "./topic-editor";
+import type { TopicDraft, ReferenceCopy } from "./topic-editor";
 import type { Coverage, Edge, Node, Query, Response, Link, RuleFields, RuleEditResult } from "./api";
 import "./style.css";
 
@@ -431,6 +431,7 @@ function App() {
   useEffect(()=>{const listener=()=>{setShowChanges(location.hash==="#/changes");setShowWork(location.hash==="#/work");setShowKnowledge(location.hash==="#/knowledge");};window.addEventListener("hashchange",listener);return()=>window.removeEventListener("hashchange",listener);},[]);
   const [library,setLibrary]=useState<Response>();
   const [draft,setDraft]=useState<RuleDraft>();
+  const [copiedReferences,copyReferences]=useState<ReferenceCopy>();
   const [topicDraft,setTopicDraft]=useState<TopicDraft>();
   const [explanationDraft,setExplanationDraft]=useState<ExplanationDraft>();
   const [saveNotice,setSaveNotice]=useState<{message:string;warning:boolean}>();
@@ -552,7 +553,7 @@ function App() {
       <span className="local-indicator">Local</span>
     </header>
     {draft&&<RuleEditor draft={draft} close={()=>setDraft(undefined)} saved={saved}/>}
-    {topicDraft&&<TopicEditor draft={topicDraft} close={()=>setTopicDraft(undefined)} saved={result=>saved(result,"Topic")}/>}
+    {topicDraft&&<TopicEditor copy={copyReferences} copied={copiedReferences} draft={topicDraft} close={()=>setTopicDraft(undefined)} saved={result=>saved(result,"Topic")}/>}
     {explanationDraft&&<ExplanationEditor draft={explanationDraft} close={()=>setExplanationDraft(undefined)} saved={result=>saved(result,"Explanation")}/>}
     {saveNotice&&<Alert className="top-alert" showIcon type={saveNotice.warning?"warning":"success"} message={saveNotice.message} closable onClose={()=>setSaveNotice(undefined)}/>}
     {failure&&<Alert className="top-alert" type="error" showIcon message="Observation unavailable" description={failure}/>}

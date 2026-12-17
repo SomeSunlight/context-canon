@@ -8,11 +8,17 @@ const emptyTarget=():TopicTargetFields=>({kind:"resource",intent:"required",loca
 const blank=():TopicFields=>({title:"",condition:"",targets:[emptyTarget()]});
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
-export function TopicEditor({draft,close,saved}:{draft:TopicDraft;close:()=>void;saved:(r:RuleEditResult)=>void}){
+export type ReferenceCopy={owner:string;targets:TopicTargetFields[]};
+export function TopicEditor({draft,close,saved,copy,copied}:{
+  draft:TopicDraft;close:()=>void;saved:(r:RuleEditResult)=>void;
+  copy:(value:ReferenceCopy|undefined)=>void;copied?:ReferenceCopy;
+}){
+  const owner=draft.create?draft.node.address:draft.node.owner_occurrence;
+  const references=owner&&copied?.owner===owner?copied.targets:undefined;
   const [original,setOriginal]=useState<TopicFields|undefined>(()=>draft.create?blank():undefined);
   const [fields,setFields]=useState<TopicFields|undefined>(()=>draft.create?blank():undefined);
   const [selected,setSelected]=useState<number[]>([]);
-  const [clip,setClip]=useState<{targets:TopicTargetFields[];cut:boolean;original:TopicFields}>();
+  const [cut,setCut]=useState<TopicTargetFields[]>();
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [discard,setDiscard]=useState(false);
@@ -32,7 +38,7 @@ export function TopicEditor({draft,close,saved}:{draft:TopicDraft;close:()=>void
     window.addEventListener("beforeunload",warn);
     return ()=>window.removeEventListener("beforeunload",warn);
   },[dirty,busy]);
-  const change=(update:(f:TopicFields)=>TopicFields)=>{setFields(f=>f?update(f):f);setDiscard(false);setSelected([]);setClip(undefined);};
+  const change=(update:(f:TopicFields)=>TopicFields)=>{setFields(f=>f?update(f):f);setDiscard(false);setSelected([]);setCut(undefined);};
   const changeTarget=(i:number,patch:Partial<TopicTargetFields>)=>change(f=>({...f,targets:f.targets.map((t,j)=>j===i?{...t,...patch}:t)}));
   const move=(i:number,delta:number)=>change(f=>{
     const targets=f.targets.slice();
@@ -58,12 +64,22 @@ export function TopicEditor({draft,close,saved}:{draft:TopicDraft;close:()=>void
       <label htmlFor="topic-condition">When to use</label><Input.TextArea id="topic-condition" disabled={busy} maxLength={16000} autoSize={{minRows:3,maxRows:8}} value={fields.condition} onChange={e=>change(f=>({...f,condition:e.target.value}))}/>
       <h3>Targets</h3>
       <p className="muted">Use Node-relative source paths, not compiled package paths. Required targets must be read when the Topic applies. A changed Resource locator selects a different target; use reviewed relocation for a rename.</p>
-      <Button disabled={!selected.length||busy} onClick={()=>setClip({original:fields,cut:false,targets:fields.targets.filter((_,i)=>selected.includes(i))})}>Copy references</Button>
-      <Button disabled={!selected.length||busy} onClick={()=>setClip({original:fields,cut:true,targets:fields.targets.filter((_,i)=>selected.includes(i))})}>Cut references</Button>
-      {clip&&<Button disabled={busy||clip.original!==fields} onClick={()=>{
-        const keep=fields.targets.filter(t=>!clip.cut||!clip.targets.includes(t));
-        change(f=>({...f,targets:[...keep,...clip.targets]}));setClip(undefined);setSelected([]);
-      }}>Paste at end</Button>}
+      <Button disabled={!selected.length||busy||!owner} onClick={()=>{
+        if(owner)copy({owner,targets:fields.targets.filter((_,i)=>selected.includes(i))});
+        setCut(undefined);
+      }}>Copy references</Button>
+      <Button disabled={!selected.length||busy} onClick={()=>{
+        copy(undefined);setCut(fields.targets.filter((_,i)=>selected.includes(i)));
+      }}>Cut references</Button>
+      {(cut||references)&&<>
+        <Button disabled={busy} onClick={()=>{
+          const keep=fields.targets.filter(t=>!cut?.includes(t));
+          const targets=cut??references??[];
+          change(f=>({...f,targets:[...(keep.length===1&&!keep[0].locator&&!cut?[]:keep),...targets.map(t=>({...t}))]}));
+          copy(undefined);
+        }}>Paste at end</Button>
+        <p className="muted">{cut?"Move within this draft. Save to confirm.":"Paste here or in another Topic of this Context."}</p>
+      </>}
       {fields.targets.map((target,i)=><fieldset className="topic-target" key={i} disabled={busy}>
         <legend><Checkbox checked={selected.includes(i)} onChange={e=>setSelected(e.target.checked?[...selected,i]:selected.filter(j=>j!==i))}>Target {i+1}</Checkbox></legend>
         <div className="topic-target-controls">

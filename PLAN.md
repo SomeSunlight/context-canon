@@ -4,16 +4,16 @@
 
 Fast Track status — ACTIVE. Owner authorized the complete I6.7 scope. Batch full CI and review updates until the installed candidate is ready for owner acceptance. No live migration, merge, pilot or publication.
 
-- [ ] Bundle the GUI and support ordinary startup and explicit manifests on Windows and Linux.
+- [x] Bundle the GUI, install and upgrade on Windows, run fresh startup and explicit manifests on Linux, preserve native API checks.
 - [x] Verify bounded local sources, explicit HTTPS pins, disconnected restart and changed or missing cache refusal.
-- [x] Distinguish newer, malformed, missing and unknown schema diagnostics in focused CLI checks.
+- [x] Distinguish newer, malformed, missing and unknown schema diagnostics in focused CLI and GUI checks.
 - [x] Verify partial selection and restart in the installed browser with both pinned projects (28239f9).
 - [x] Exercise all three search scopes and explicit outside-hit selection.
 - [x] Verify direct creation, isolated reviewed upgrade, independent restore and reversible projection cleanup in focused tests.
-- [ ] Qualify Markdown onboarding and project actions through the installed interface.
+- [x] Verify Markdown onboarding initialization, creation, isolated upgrade, editing and offline access through the installed interface.
 - [x] Verify occurrence lookup, multiple Rule copies, same-owner moves and stale or cross-owner cut refusal through HTTP.
 - [ ] Exercise the clipboard and Topic references in Chromium.
-- [ ] Qualify installed workflows on both pinned projects and disconnected local inputs, preserve all existing gates.
+- [x] Qualify installed workflows on both pinned projects and disconnected local inputs, preserve all existing gates (4895c39).
 
 ## MVR Incremental Track — ACTIVE (#144; project-local authorization, 2026-12-09)
 
