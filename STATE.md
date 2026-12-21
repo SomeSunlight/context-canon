@@ -1,10 +1,12 @@
 # Current State
 
-## Library and Workspace review in progress (#144, draft #159)
+## Library and Workspace follow-up (#144, draft #159)
 
 Owner feedback on 77a59ec identified missing selection navigation and obscured projects. Preserve original directories and project history when replacing an upgraded Library entry. See PLAN for the current block.
 
-The first implementation separates the complete Workspace root list from per-Node object pages. Focused local GUI and Library checks passed 29 tests. The installed Chromium trial includes eleven checked Nodes with 132 Rules, replacement after upgrade, local Rule ordering and navigation to Issues and Changes.
+The implementation separates the complete Workspace root list from per-Node object pages. Focused local GUI and Library checks passed 29 tests. The installed Chromium trial passed on ee02acb with eleven checked Nodes with 132 Rules, replacement after upgrade, local Rule ordering and navigation to Issues and Changes.
+
+Folder selection and cancellation do not register a source. The API test uses a simulated desktop picker. Native desktop interaction remains for owner verification. Existing duplicate registrations are left intact because their relationship cannot be inferred safely. New reviewed upgrades replace the original registration only after verification. See draft #159 for exact-head CI and the current test wheel.
 
 
 ## I6.7 installed review candidate (#144, draft #159)

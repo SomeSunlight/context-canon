@@ -6,7 +6,7 @@ Make the checked Nodes directly usable together. Preserve processing, edit and a
 
 - [x] Give Library one primary Workspace action, visible field labels and a folder chooser. Explain upgrades and replace only the old registration after verification.
 - [x] Show every selected root independently of object pagination. Show IDs, Parent order, clear scopes and types, Issues and Changes guidance.
-- [ ] Move local Rules in authored order with explicit editing, verify focus and selection, then qualify the installed candidate.
+- [x] Move local Rules in authored order with explicit editing, verify focus and selection, then qualify the installed candidate.
 
 ## I6.7 Product entry and daily use (#144, draft #159)
 

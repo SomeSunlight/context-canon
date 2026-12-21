@@ -898,6 +898,10 @@ class PersonalTests(unittest.TestCase):
 
             before = snapshot()
             with client() as c:
+                for path in ("", str(root)):
+                    with patch("contextcanon.folder_dialog.choose_folder", return_value=path):
+                        self.assertEqual({"path": path}, c.post("/api/v1/choose-folder", json={}).json())
+                    self.assertEqual({}, c.get("/api/v1/library").json()["sources"])
                 self.assertEqual([], c.get("/api/v1/library").json()["nodes"])
                 result = c.post("/api/v1/sources", json={"location": str(root)}).json()
                 self.assertEqual(2, len(result["nodes"]), result)
