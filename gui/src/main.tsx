@@ -144,23 +144,57 @@ function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
       const group=byRole.get(key)??[];
       group.push(n); byRole.set(key,group);
     }
-    const roleOrder = ["local","inherited","explanation","accepted-parent","accepted-reference","resource","local-change","removed","package-file","unresolved-navigation"];
+    const roleOrder = ["accepted-parent","accepted-reference","inherited","local","explanation","resource","local-change","removed","package-file","unresolved-navigation"];
     const order = (role:string) => roleOrder.includes(role) ? roleOrder.indexOf(role) : roleOrder.length;
     const children = Array.from(byRole.entries()).sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b)).map(([role,rows])=>({
       key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false, className:"role-group",
       children:rows.map(n=>({key:n.address, title:<span className="tree-item">
         <span className="kind-glyph" aria-hidden="true">{n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
-        <span>{n.label}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}</span>}))
+        <span>{["context","rule","topic"].includes(n.kind)&&<small className="node-id">{n.aliases[0]} </small>}{n.label}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}</span>}))
     }));
     return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope"> · {context.scope} · {short(context.revision)}</small>}</span>,
       selectable:!!context, children};
   });
 }
 
+// Each root owns its own page. A large first project cannot hide its siblings.
+function WorkspaceBranch({root,observation,active,address,kinds,open,reveal}:{
+  root:Node;observation:string;active:boolean;address:string;kinds:string[];open:(node:Node)=>void;reveal:number;
+}){
+  const [expanded,setExpanded]=useState(active);
+  const [manualPage,setManualPage]=useState(-1);
+  const [offset,setOffset]=useState(0);
+  useEffect(()=>{if(active)setExpanded(true);},[active,reveal]);
+  const page=useQuery(expanded?{operation:"nodes",observation,loaded:[root.scope],current:root.address,
+    tree:true,offset,limit:100,...(kinds.length?{kinds}:{}),...(active&&reveal&&manualPage!==reveal?{address}:{} )}:null);
+  const rows=page.data?.nodes??[];
+  const groups=treeData([root,...rows.filter(n=>n.address!==root.address)],[root])[0]?.children??[];
+  const info=page.data?.page;
+  return <section className={"workspace-branch"+(active?" active":"")}>
+    <div className="branch-head">
+      <Button type="text" size="small" aria-label={(expanded?"Collapse ":"Expand ")+root.label}
+        aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"▾":"▸"}</Button>
+      <button className="branch-name" onClick={()=>{setExpanded(true);open(root);}}>
+        {root.label}<small>{root.scope.split(" · ")[0]} · {root.aliases[0]}</small>
+      </button>
+    </div>
+    {expanded&&(page.error?<Alert type="warning" message={page.error}/>:!page.data?<Spin size="small"/>:<>
+      {groups.length?<Tree treeData={groups} key={String(info?.offset)+":"+reveal}
+        defaultExpandedKeys={groups.filter(g=>String(g.key).endsWith(":local")||g.children?.some(n=>n.key===address)).map(g=>g.key)}
+        selectedKeys={[address]} onSelect={keys=>{const n=rows.find(row=>row.address===keys[0]);if(n)open(n);}}/>:<Empty description="No matching items"/>}
+      {info&&(info.has_more||info.offset>0)&&<div className="pagination">
+        <Button size="small" disabled={!info.offset} onClick={()=>{setManualPage(reveal);setOffset(info.offset-100);}}>Previous</Button>
+        {info.offset+1}–{info.offset+rows.length}
+        <Button size="small" disabled={!info.has_more} onClick={()=>{setManualPage(reveal);setOffset(info.offset+100);}}>Next</Button>
+      </div>}
+    </>)}
+  </section>;
+}
+
 function NodeRows({nodes, open}: {nodes:Node[];open:(n:Node)=>void}) {
   if(!nodes.length) return <Empty description="No matching observed objects"/>;
   return <div className="rows">{nodes.map(n=><button className="result-row" key={n.address} onClick={()=>open(n)}>
-    <span><strong>{n.label}</strong><small>{n.scope} · {n.kind} · {roleName(n.role)}</small></span>
+    <span><strong>{n.label}</strong><small>{n.aliases[0]} · {n.scope} · {n.kind} · {roleName(n.role)}</small></span>
     <span className="muted revision">{short(n.revision)}</span>
   </button>)}</div>;
 }
@@ -382,7 +416,7 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
   return <main id="object-document" tabIndex={-1} className="document" aria-label="Object document">
     <div className="eyebrow">{n.scope} / {n.kind} / {roleName(n.role)}</div>
     <h1>{n.label}</h1>
-    <div className="meta"><Tag>{roleName(n.role)}</Tag>
+    <div className="meta">{(text(meta.id)||text(d.id))&&<code>{text(meta.id)||text(d.id)}</code>}<Tag>{roleName(n.role)}</Tag>
       {n.availability!=="known"&&<Tag color="warning">{n.availability}</Tag>}
       {text(meta.version)&&<span>Version {text(meta.version)}</span>}
       <span className="muted">Revision {short(n.revision)}</span></div>
@@ -447,6 +481,7 @@ function App() {
   const [term,setTerm]=useState("");
   const [kinds,setKinds]=useState<string[]>([]);
   const [offset,setOffset]=useState(0);
+  const [moving,setMoving]=useState(false);
   const [revealBusy,setRevealBusy]=useState(false);
   const [revealError,setRevealError]=useState("");
   const [revealEpoch,setRevealEpoch]=useState(0);
@@ -495,8 +530,10 @@ function App() {
   const common=library&&!blocked?{observation:library.observation,loaded:loaded.slice().sort(),
     ...(scope==="selected"?{selected}:{}),
     ...(currentAllowed?{current:selectedContext!.address}:{} )}:null;
-  const browse=useQuery(address&&common?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
-    ...(term?{text:term}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
+  const grouped=!!library?.sources&&view==="knowledge"&&!term&&scope!=="current";
+  const roots=contexts.filter(n=>scope==="all"||selected.includes(n.address));
+  const browse=useQuery(address&&common&&!grouped?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
+    ...(term?{text:term}:view==="knowledge"?{tree:true}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
   const detail=useQuery(address&&common&&(scope!=="current"||routeDetail.data||routeDetail.error)?{...common,operation:"detail",address}:null);
   const [usageId,setUsageId]=useState("");
   const usages=useQuery(usageId&&library?{observation:library.observation,loaded,operation:"usages",address:usageId,limit:250}:null);
@@ -507,7 +544,7 @@ function App() {
     if(!common||!address)return;
     setRevealBusy(true);setRevealError("");
     try{
-      const result=await query({...common,operation:"nodes",address,limit:pageSize});
+      const result=await query({...common,operation:"nodes",tree:true,address,limit:pageSize});
       if(result.page?.reveal!=="found"){setRevealError("Exact object is outside this scope or observation.");return;}
       setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(result.page.offset);setRevealEpoch(e=>e+1);
     }catch(e){setRevealError(errorText(e));}
@@ -518,6 +555,12 @@ function App() {
     else if(n.owner_occurrence)setCurrent(n.owner_occurrence);
     route(n.address);
   };
+  function workspace(){
+    const root=contexts.find(n=>selected.includes(n.address));
+    if(!root){route(null);return;}
+    openLibrary(root);
+    setScope("selected");
+  }
   const openLibrary=(n:Node)=>{setCurrent(n.address);setScope("current");setView("knowledge");setTerm("");setSearch("");setKinds([]);setOffset(0);route(n.address);};
   // Browser history may bring back an exact Context address; resolve only
   // against the current library, never substitute a newer revision.
@@ -526,11 +569,34 @@ function App() {
   },[routeOwner,contexts]);
   function replaceLibrary(data:Response){
     if(data.sources){
-      const keys=new Set(contexts.filter(n=>selected.includes(n.address)).map(personalKey));
-      setSelected((data.nodes??[]).filter(n=>keys.has(personalKey(n))).map(n=>n.address));
+      const keys=new Set(contexts.filter(n=>selected.includes(n.address)).map(n=>
+        personalKey(data.replacement&&!data.sources![n.scope]?{...n,scope:data.replacement}:n)));
+      const next=(data.nodes??[]).filter(n=>keys.has(personalKey(n)));
+      setSelected(next.map(n=>n.address));
+      if(data.replacement){
+        try{localStorage.setItem("selection:"+data.registry_key,JSON.stringify(next.map(personalKey)));}catch{setFailure("Cannot save selection.");}
+        setSaveNotice({message:"YAML project verified. The original folder is unchanged.",warning:false});
+      }
       setLoaded(data.coverage.map(c=>c.scope));
     }
     setLibrary(data);
+  }
+  async function moveRule(direction:"up"|"down"){
+    if(!library||!routeNode||!selectedContext||moving)return;
+    setMoving(true);setRevealError("");
+    try{
+      const next=await request("move-rule",{observation:library.observation,loaded,address:routeNode.address,direction});
+      replaceLibrary(next);
+      const owner=next.nodes?.find(n=>n.scope===selectedContext.scope&&n.object===selectedContext.object);
+      if(owner){
+        setCurrent(owner.address);
+        const lookup=await query({observation:next.observation,loaded,current:owner.address,operation:"lookup",address:routeNode.object});
+        const moved=lookup.nodes?.find(n=>n.role==="local");
+        route(moved?.address??owner.address);
+        setRevealEpoch(e=>e+1);
+      }
+    }catch(e){setRevealError(errorText(e));}
+    finally{setMoving(false);}
   }
   function resetPage(){setOffset(0);}
   function saved(result:RuleEditResult,kind="Rule"){
@@ -545,8 +611,9 @@ function App() {
     <header className="toolbar">
       <button className="brand" onClick={()=>route(null)}>Context<span>Canon</span></button>
       <Button type={address||showChanges||showWork||showKnowledge?"text":"primary"} onClick={()=>route(null)}>Library</Button>
+      {library?.sources&&<Button type={address?"primary":"text"} disabled={!selected.length} onClick={workspace}>Workspace</Button>}
       <Button type={showChanges?"primary":"text"} onClick={()=>{location.hash="/changes";}}>Changes</Button>
-      <Button type={showWork?"primary":"text"} onClick={()=>{location.hash="/work";}}>Work</Button>
+      <Button type={showWork?"primary":"text"} onClick={()=>{location.hash="/work";}}>Issues &amp; Work</Button>
       <Button type={showKnowledge?"primary":"text"} onClick={()=>{location.hash="/knowledge";}}>Learning</Button>
       <div className="toolbar-space"/>
       <Tooltip title="Reobserve only the authorized workspaces; accepted packages do not change"><Button loading={busy} onClick={()=>void refresh(true)}>Refresh</Button></Tooltip>
@@ -559,17 +626,22 @@ function App() {
     {failure&&<Alert className="top-alert" type="error" showIcon message="Observation unavailable" description={failure}/>}
     {busy&&!library&&<div className="initial"><Spin size="large"/><h2>Loading authorized Contexts</h2><p>Reading exact authority and accepted packages…</p></div>}
     {library&&<>
-      <div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
-        <span className="muted">Observation {short(library.observation)}</span></div>
-      {showKnowledge?<Knowledge loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} refreshContext={()=>void refresh(true)}/>:showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address&&library.sources?<Sources data={library} selected={selected} choose={choose} open={openLibrary} update={replaceLibrary}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
+      {!library.sources&&<div className="coverage-strip"><CoverageLine coverage={library.coverage.filter(c=>loaded.includes(c.scope))}/>
+        <span className="muted">Observation {short(library.observation)}</span></div>}
+      {showKnowledge?<Knowledge loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} refreshContext={()=>void refresh(true)}/>:showWork?<Work loaded={loaded} contexts={contexts} epoch={library.observation+":"+workEpoch} initialContext={undefined}/>:showChanges?<Changes scopes={library.processing_scopes??[]} writable={library.work_edit_scopes??[]} nodes={library.processing_nodes??{}} epoch={library.observation+":"+workEpoch}/>:!address&&library.sources?<Sources workspace={workspace} data={library} selected={selected} choose={choose} open={openLibrary} update={replaceLibrary}/>:!address?<Library data={library} loaded={loaded} setLoaded={values=>{setLoaded(values);rememberSelection(library,values);resetPage();}} open={openLibrary}/>:<>
         <div className="controls">
-          <Segmented aria-label="View scope" options={[{label:library.sources?"Entire Library":"All loaded Contexts",value:"all"},...(library.sources?[{label:"Selected Contexts",value:"selected"}]:[]),{label:"Current Context",value:"current"}]}
-            value={scope} onChange={v=>{setScope(v as "all"|"current"|"selected");resetPage();}}/>
+          {library.sources&&<strong>Show</strong>}
+          <Segmented aria-label="View scope" options={[{label:library.sources?"Entire Library":"All loaded Contexts",value:"all"},...(library.sources?[{label:"Workspace ("+selected.length+")",value:"selected"}]:[]),{label:library.sources?"This Node only":"Current Context",value:"current"}]}
+            value={scope} onChange={v=>{if(v==="selected"&&(!selectedContext||!selected.includes(selectedContext.address))){
+              if(!selected.length){route(null);return;}
+              setCurrent(selected[0]);route(selected[0]);
+            }
+            setScope(v as "all"|"current"|"selected");resetPage();}}/>
           {library.sources&&selectedContext&&!selected.includes(selectedContext.address)&&<Button onClick={()=>choose([...selected,selectedContext.address])}>Add to selection</Button>}
           {scope==="current"&&<Select aria-label="Current Context" value={selectedContext?.address}
             placeholder="Select Context" options={contexts.filter(n=>loaded.includes(n.scope)).map(n=>({value:n.address,label:n.label+" · "+n.scope}))}
             onChange={v=>{setCurrent(v);route(v);resetPage();}}/>}
-          <Select aria-label="View" value={view} options={[{label:"Knowledge",value:"knowledge"},{label:"Raw Nodes",value:"nodes"},{label:"Raw Edges",value:"edges"}]}
+          <Select className="view-mode" aria-label="View" value={view} options={[{label:"Knowledge",value:"knowledge"},{label:"Raw Nodes",value:"nodes"},{label:"Raw Edges",value:"edges"}]}
             onChange={v=>{setView(v);setKinds([]);resetPage();}}/>
           <Input.Search aria-label="Search observed objects" placeholder="Search text or ID" value={search} allowClear
             onChange={e=>{setSearch(e.target.value);if(!e.target.value){setTerm("");resetPage();}}}
@@ -578,6 +650,10 @@ function App() {
         {blocked?<div className="initial"><Alert type="warning" message="Current Context is not in this observation" description="Select an exact observed Context or explicitly switch to all loaded Contexts."/>
           <Button className="spaced" onClick={()=>setScope("all")}>All loaded Contexts</Button></div>:<div className="work-area">
           <aside className="sidebar" aria-label="Knowledge navigation">
+            {library.sources&&selectedContext&&<div className="view-note">
+              {scope==="selected"?selected.length+" Nodes checked in Library":scope==="current"?"Only "+selectedContext.label+" and its accepted knowledge":"Every available Node in Library"}
+              <div>{library.editable_scopes?.includes(selectedContext.scope)?"Editing enabled · changes are saved locally":library.sources[selectedContext.scope]?.revision?"Remote snapshot · read only":library.sources[selectedContext.scope]?.mode==="YAML"?"Read only · enable editing under Library → Project actions":"Read only · use Upgrade project in Library for an editable copy"}</div>
+            </div>}
             <Button size="small" disabled={!address||!common} loading={revealBusy} onClick={()=>void reveal()}>Reveal selected object</Button>
             {routeNode&&<Button size="small" onClick={()=>setUsageId(routeNode.object)}>Find Usages</Button>}
             {usageId&&<Modal open title="Usages in loaded projects" footer={null} onCancel={()=>setUsageId("")}>
@@ -586,6 +662,11 @@ function App() {
                 <NodeRows nodes={usages.data.nodes??[]} open={n=>{setUsageId("");setScope("all");open(n);}}/>
               </>}
             </Modal>}
+            {routeNode?.role==="local"&&routeNode.kind==="rule"&&library.editable_scopes?.includes(routeNode.scope)&&
+              <div className="rule-order"><span>Rule order</span>
+                <Button size="small" disabled={moving} onClick={()=>void moveRule("up")}>↑ Move up</Button>
+                <Button size="small" disabled={moving} onClick={()=>void moveRule("down")}>↓ Move down</Button>
+              </div>}
             <RuleClipboard key={library.observation} data={library} loaded={loaded} node={routeNode} saved={data=>{
               replaceLibrary(data);
               const owner=data.nodes?.find(n=>n.scope===selectedContext?.scope&&n.object===selectedContext?.object);
@@ -593,9 +674,12 @@ function App() {
             }}/>
             {revealError&&<Alert type="warning" message={revealError} closable onClose={()=>setRevealError("")}/>}
             <div className="side-heading"><h2>{term?"Search results":view==="knowledge"?"Knowledge":view==="nodes"?"Raw Nodes":"Raw Edges"}</h2>
-              <Select mode="multiple" aria-label="Filter types" placeholder="Types" value={kinds} onChange={v=>{setKinds(v);resetPage();}}
-                options={(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed","explains"]:["context","rule","topic","resource","resource-path","package-file","exception","explanation"]).map(v=>({value:v,label:v}))}/></div>
-            {browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
+              <Select mode="multiple" aria-label="Filter types" placeholder="All types" value={kinds.length?kinds:["all"]} onChange={v=>{
+                  setKinds(v[v.length-1]==="all"?[]:v.filter(k=>k!=="all"));resetPage();}}
+                options={[{value:"all",label:"All types"},...(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed","explains"]:["context","rule","topic","resource","resource-path","package-file","exception","explanation"]).map(v=>({value:v,label:v}))]}/></div>
+            {grouped?roots.map(root=><WorkspaceBranch key={root.address+JSON.stringify(kinds)}
+              root={root} observation={library.observation} active={root.address===selectedContext?.address}
+              address={address} kinds={kinds} open={open} reveal={revealEpoch}/>):browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
               term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
               tree.length?<Tree aria-label="Observed knowledge tree" key={library.observation+scope+selectedContext?.address+offset+revealEpoch} treeData={tree} defaultExpandedKeys={expandedKeys}
                 selectedKeys={[address]} onSelect={keys=>{const n=foundNodes.find(x=>x.address===keys[0]);if(n)open(n);else if(typeof keys[0]==="string"&&keys[0].startsWith("occ:"))route(keys[0]);}}/>:<Empty description="No observed objects"/>}

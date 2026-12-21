@@ -131,15 +131,39 @@ class ApplicationObservation:
                 **data}
 
     def contexts(self, scope: QueryScope):
+        """Show Parents first without substituting current knowledge for accepted pins."""
         view = self._view(scope)
-        return self._response(scope, view, nodes=[
+        result = self._response(scope, view, nodes=[
             _vertex(v, self._details[v.identity]) for v in view.vertices()
             if v.identity in self._current])
+        roots = {(n["scope"], n["object"]): n for n in result["nodes"]}
+        parents = {key: set() for key in roots}
+        for edge in view.edges(kinds=frozenset({"parent"})):
+            child = edge.scope, edge.source.object.address
+            parent = edge.scope, edge.target.object.address
+            if child in parents and parent in roots:
+                parents[child].add(parent)
+        ordered = []
+        while parents:
+            ready = [k for k, deps in parents.items() if not deps.intersection(parents)]
+            # Historical bindings can form a cycle when projected onto current IDs.
+            for key in sorted(ready or list(parents), key=lambda k: (k[0], roots[k]["label"], k[1])):
+                ordered.append(roots[key])
+                del parents[key]
+        return {**result, "nodes": ordered}
 
-    def nodes(self, scope: QueryScope, *, kinds=None, roles=None):
+    def nodes(self, scope: QueryScope, *, kinds=None, roles=None, tree=False):
         view = self._view(scope)
+        vertices = view.vertices(kinds=kinds)
+        if tree:
+            # Projection details are inserted in compiler presentation order.
+            position = {key: i for i, key in enumerate(self._details)}
+            groups = ("accepted-parent", "accepted-reference", "inherited", "local")
+            rank = {role: i for i, role in enumerate(groups)}
+            vertices = sorted(vertices, key=lambda v: (
+                rank.get(self._details[v.identity].role, len(groups)), position[v.identity]))
         return self._response(scope, view, nodes=[
-            _vertex(v, self._details[v.identity]) for v in view.vertices(kinds=kinds)
+            _vertex(v, self._details[v.identity]) for v in vertices
             if roles is None or self._details[v.identity].role in roles])
 
     def edges(self, scope: QueryScope, *, kinds=None, incident=False):

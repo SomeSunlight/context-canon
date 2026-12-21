@@ -100,8 +100,8 @@ export function Work({loaded,contexts,epoch,initialContext}:{loaded:string[];con
   const availableNodes=contexts.filter(n=>loaded.includes(n.scope));
   return <main className="library changes work-panel">
     <div className="eyebrow">Work · independent authority and continuity</div>
-    <h1>Work</h1>
-    <p className="muted">Native Issues and Decisions, external references, exact local work history. This view uses the personal loaded scope; task briefs use the separate processing scope.</p>
+    <h1>Issues &amp; Work</h1>
+    <p className="muted">Find Issues and Decisions recorded in your projects. Linked external Issues appear here when recorded. Opening a Git repository does not download its issue tracker.</p>
     <div className="change-controls">
       <Select aria-label="Work view scope" value={current} onChange={v=>{setCurrent(v);setOffset(0);setSelected(undefined);setBrief(undefined);}} options={[{value:"",label:"All loaded Contexts"},...availableNodes.map(n=>({value:n.address,label:n.label+" · "+n.scope}))]}/>
       <Segmented aria-label="Work type" value={kind} onChange={v=>{setKind(v);setOffset(0);}} options={[{label:"All",value:"all"},{label:"Issues",value:"issue"},{label:"Decisions",value:"decision"}]}/>

@@ -61,8 +61,8 @@ def smoke(url, output):
         page.get_by_role("button",name="Select all",exact=True).click()
         assert page.locator(".library-node:enabled").count()==25
         page.screenshot(path=str(output/"01-library.png"),full_page=True)
-        page.get_by_role("button",name="Work",exact=True).click()
-        page.get_by_role("heading",name="Work",exact=True).wait_for()
+        page.get_by_role("button",name="Issues & Work",exact=True).click()
+        page.get_by_role("heading",name="Issues & Work",exact=True).wait_for()
         search_work=page.get_by_placeholder("Issue number, ID or text")
         search_work.fill("#156")
         search_work.press("Enter")

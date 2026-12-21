@@ -185,7 +185,7 @@ class Profile:
         self.runtime = TemporaryDirectory(prefix="cc-view-")
         self.info = {}
 
-    def add(self, location, ref):
+    def add(self, location, ref, *, replacing=None):
         import uuid
         remote = location.startswith("https://")
         if remote:
@@ -216,6 +216,10 @@ class Profile:
                     continue
                 raise GraphError("Conflicting project registration")
             updated[scope] = dict(location=locator, root=str(project), revision=sha)
+        if replacing is not None:
+            if updated == self.sources or replacing not in self.sources:
+                raise GraphError("Cannot replace the original registration")
+            del updated[replacing]
         if len(updated) > 200:
             raise GraphError("Choose a smaller folder. At most 200 projects can be loaded.")
         if updated == self.sources:
@@ -374,7 +378,7 @@ def publish_project(profile, review, destination):
                 _remove(path, content)
         raise
     if not review["create"]:
-        profile.add(str(target), "")
+        profile.add(str(target), "", replacing=review["scope"])
     return target
 
 

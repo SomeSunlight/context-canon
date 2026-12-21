@@ -1,5 +1,13 @@
 # Plan
 
+## I6.7 owner feedback — Library and Workspace (#144, #159)
+
+Make the checked Nodes directly usable together. Preserve processing, edit and acceptance boundaries.
+
+- [x] Give Library one primary Workspace action, visible field labels and a folder chooser. Explain upgrades and replace only the old registration after verification.
+- [x] Show every selected root independently of object pagination. Show IDs, Parent order, clear scopes and types, Issues and Changes guidance.
+- [ ] Move local Rules in authored order with explicit editing, verify focus and selection, then qualify the installed candidate.
+
 ## I6.7 Product entry and daily use (#144, draft #159)
 
 Fast Track status — CLOSED at the installed I6.7 review candidate. The owner authorized the complete implementation block. Ordinary review cadence resumes. Track exact-head CI and remaining owner checks in [draft #159](https://github.com/SomeSunlight/context-canon/pull/159). No live migration, merge, pilot or publication.

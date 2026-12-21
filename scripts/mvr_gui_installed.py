@@ -101,6 +101,7 @@ def local_trial(tool, browser, base):
         add(source)
         page.get_by_text("0 of 1 Nodes selected", exact=True).wait_for()
         assert list(source.iterdir()) == [source / "CONTEXT.src.md"]
+        page.get_by_role("checkbox", name="Company", exact=True).check()
         page.get_by_text("Upgrade project", exact=True).click()
         click("Review upgrade")
         upgraded = base / "Working"
@@ -110,8 +111,9 @@ def local_trial(tool, browser, base):
         project.get_by_text("Project actions", exact=True).click()
         click("Enable editing for this session")
         expect(project.get_by_role("button", name="Enable editing for this session", exact=True)).to_be_disabled()
-        project.get_by_text("0 of 1 Nodes selected", exact=True).click()
-        project.get_by_role("button", name="Company", exact=True).click()
+        expect(page.locator(".workspace")).to_have_count(1)
+        project.get_by_text("1 of 1 Nodes selected", exact=True).wait_for()
+        click("Open workspace (1)")
         page.locator(".tree-item").filter(has_text="Team practice").first.click()
         click("Find Usages")
         page.get_by_role("dialog").locator(".result-row").first.wait_for()
@@ -120,6 +122,10 @@ def local_trial(tool, browser, base):
         click("Paste before")
         page.get_by_role("button", name="Add Rule", exact=True).wait_for()
         assert (upgraded / "CONTEXT.node.yaml").read_text().count("Check the examples.") == 2
+        page.locator(".tree-item").filter(has_text="C1").first.click()
+        with page.expect_response(lambda r: r.url.endswith("/move-rule")) as move:
+            click("↑ Move up")
+        assert move.value.ok
         assert (source / "CONTEXT.src.md").read_bytes() == original
         click("Library")
         empty = base / "Empty"
@@ -143,6 +149,28 @@ def local_trial(tool, browser, base):
         click("Initialize onboarding")
         page.get_by_text("Continue with Step 01", exact=False).wait_for()
         assert not (markdown / "CONTEXT.node.yaml").exists()
+        large = base / "Many"
+        for i in range(11):
+            folder = large / f"n{i}"
+            folder.mkdir(parents=True)
+            rules = "".join(f'- **Example {j}:** Check example {j}.\n  Why: Keep coverage.\n  <!-- ctx:rule id="R{j}" -->\n' for j in range(12))
+            (folder / "CONTEXT.src.md").write_text(
+                f'# Group {i}\n<!-- ctx:node id="group{i}" name="Group {i}" version="1" -->\n\n## Local Rules\n\n'+rules)
+        if not page.get_by_label("Source location").is_visible():
+            page.get_by_text("Add a source", exact=True).click()
+        add(large)
+        many = page.locator(".workspace").filter(has_text=str(large))
+        many.get_by_text("0 of 11 Nodes selected",exact=True).wait_for()
+        click("Clear")
+        many.get_by_role("checkbox",name="Many",exact=True).check()
+        click("Workspace")
+        expect(page.locator(".workspace-branch")).to_have_count(11)
+        page.locator(".branch-name").filter(has_text="Group 10").click()
+        page.get_by_role("heading",name="Group 10",exact=True).wait_for()
+        click("Issues & Work")
+        page.get_by_role("heading",name="Issues & Work",exact=True).wait_for()
+        click("Changes")
+        page.get_by_text("No projects set up for change review",exact=True).wait_for()
     assert not external
     page.close()
 
@@ -181,7 +209,7 @@ def run(tool):
             assert check(page) == expected
             page.get_by_text("1 of 6 Nodes selected", exact=True).click()
             page.get_by_role("button", name="ContextCanon Gateway", exact=True).click()
-            page.get_by_text("Selected Contexts", exact=True).click()
+            page.get_by_text("Workspace (1)", exact=True).click()
             search = page.get_by_placeholder("Search text or ID")
             search.fill("Llama Dispatcher")
             search.press("Enter")

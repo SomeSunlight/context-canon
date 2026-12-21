@@ -1,11 +1,11 @@
 import {useState} from "react";
-import {Alert, Button, Checkbox, Input, Select} from "antd";
+import {Alert, Button, Checkbox, Input, Select, Popover, Spin} from "antd";
 import {request} from "./api";
 import type {Node, Response} from "./api";
 
-export function Sources({data, selected, choose, open, update}: {
+export function Sources({data, selected, choose, open, update, workspace}: {
   data: Response; selected:string[]; choose:(items:string[])=>void;
-  open:(node:Node)=>void; update:(data:Response)=>void;
+  open:(node:Node)=>void; update:(data:Response)=>void; workspace:()=>void;
 }) {
   const [kind,setKind]=useState("local");
   const [location,setLocation]=useState("");
@@ -13,6 +13,15 @@ export function Sources({data, selected, choose, open, update}: {
   const [pending,setPending]=useState(false);
   const [error,setError]=useState("");
   const [filter,setFilter]=useState("");
+  const [picking,setPicking]=useState(false);
+  async function browse(){
+    setPicking(true);setError("");
+    try{
+      const result=await request("choose-folder",{}) as unknown as {path:string};
+      if(result.path)setLocation(result.path);
+    }catch(e){setError(String(e));}
+    finally{setPicking(false);}
+  }
   const local=kind==="local";
   async function add(){
     setPending(true);setError("");
@@ -31,28 +40,37 @@ export function Sources({data, selected, choose, open, update}: {
   function toggle(ids:string[],checked:boolean){
     choose(checked?[...new Set([...selected,...ids])]:selected.filter(id=>!ids.includes(id)));
   }
-  return <main className="library">
-    <h1>{data.coverage.length?"Library":"Sources"}</h1>
+  return <main className="library personal">
+    <div className="library-title"><div>
+      <h1>{data.coverage.length?"Library":"Sources"}</h1>
+      <p>{data.coverage.length?"Check projects or individual Nodes to view them together.":"Choose where to look for your projects."}</p>
+    </div>
+    {!!data.coverage.length&&<Button type="primary" size="large" disabled={!selected.length} onClick={workspace}>
+      Open workspace ({selected.length})
+    </Button>}</div>
     <details open={!data.coverage.length}>
       <summary>Add a source</summary>
       <p>Inspect a trusted project read-only. Local folders stay offline. Git downloads a private copy at one revision.</p>
       <div className="source-form">
-        <Select aria-label="Source type" value={kind} disabled={pending} onChange={setKind}
+        <label htmlFor="source-type">Source type</label>
+        <Select id="source-type" aria-label="Source type" value={kind} disabled={pending||picking} onChange={setKind}
           options={["Local folder","GitHub","HTTPS Git","Official ContextCanon"].map((label,i)=>({label,value:["local","github","git","official"][i]}))}/>
-        {kind!=="official"&&<Input aria-label="Source location" disabled={pending} value={location}
+        {kind!=="official"&&<><label htmlFor="source-location">{local?"Folder on this computer":kind==="github"?"GitHub owner and repository":"Repository URL"}</label>
+        <div className="folder-line"><Input id="source-location" aria-label="Source location" disabled={pending||picking} value={location}
           placeholder={local?"Absolute folder path":kind==="github"?"owner/repository":"HTTPS repository URL without credentials"}
-          onChange={e=>setLocation(e.target.value)}/>}
-        {!local&&<Input aria-label="Revision" disabled={pending} value={ref} placeholder="Branch, tag or commit" onChange={e=>setRef(e.target.value)}/>}
-        <Button type="primary" loading={pending} onClick={()=>void add()}>Add source</Button>
+          onChange={e=>setLocation(e.target.value)}/>
+        {local&&<Button loading={picking} disabled={pending} onClick={()=>void browse()}>Browse…</Button>}</div></>}
+        {!local&&<><label htmlFor="source-ref">Branch, tag or commit</label><Input id="source-ref" aria-label="Revision" disabled={pending} value={ref} placeholder="Branch, tag or commit" onChange={e=>setRef(e.target.value)}/></>}
+        <Button type={data.coverage.length?"default":"primary"} disabled={picking||(!location.trim()&&kind!=="official")} loading={pending} onClick={()=>void add()}>Add source</Button>
       </div>
       {pending&&<p role="status">{local?"Inspecting local files…":"Fetching and verifying revision…"}</p>}
       {error&&<Alert type="error" message={error}/>}
     </details>
     {!!data.coverage.length&&<>
-      <div className="section-heading"><h2>Selection · {selected.length}</h2>
+      <div className="project-tools"><h2>Projects ({data.coverage.length})</h2>
+        <Input.Search aria-label="Filter Library" placeholder="Find projects or Nodes" allowClear onChange={e=>setFilter(e.target.value.toLowerCase())}/>
         <Button onClick={()=>choose(nodes.map(n=>n.address))}>Select all</Button>
         <Button onClick={()=>choose([])}>Clear</Button></div>
-      <Input.Search aria-label="Filter Library" placeholder="Find projects or Nodes" allowClear onChange={e=>setFilter(e.target.value.toLowerCase())}/>
       {data.coverage.map(c=>{
         const source=data.sources![c.scope];
         const project=nodes.filter(n=>n.scope===c.scope);
@@ -61,11 +79,11 @@ export function Sources({data, selected, choose, open, update}: {
         const visible=project.filter(n=>(c.scope+" "+n.label+" "+n.locator).toLowerCase().includes(filter));
         if(filter&&!visible.length)return null;
         return <section key={c.scope} className="workspace">
-          <Checkbox disabled={!ids.length} checked={!!count&&count===ids.length} indeterminate={!!count&&count<ids.length}
-            onChange={e=>toggle(ids,e.target.checked)}>{c.scope}</Checkbox>
-          <p className="muted">{source.location} · {source.mode}</p>
+          <div className="project-line"><div><Checkbox disabled={!ids.length} checked={!!count&&count===ids.length} indeterminate={!!count&&count<ids.length}
+            onChange={e=>toggle(ids,e.target.checked)}><strong>{c.scope.split(" · ")[0]}</strong></Checkbox> <span className="format">{source.mode}</span>
+          <p className="muted location">{source.location}</p></div>
+          <Project scope={c.scope} data={data} update={update}/></div>
           {c.reason&&<Alert type="warning" message={c.reason}/>}
-          <Project scope={c.scope} data={data} update={update}/>
           <details open={!!filter}><summary>{count} of {ids.length} Nodes selected</summary>
             {source.revision&&<small>Commit {source.revision}</small>}
             {visible.map(n=><div className="workspace-head" key={n.address}>
@@ -97,26 +115,27 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
     try{
       const result=await request("project",{scope,action,name,destination,revision});
       if(action==="onboard")setPlan((result as unknown as {plan:string}).plan);
-      else if(!revision&&action!=="edit"){
+      else if(!revision&&["review","cleanup","restore"].includes(action)){
         setReview(result as unknown as Review);setOperation(action);
       }else{setReview(undefined);update(result);}
     }catch(e){setError(String(e));}
     finally{setPending(false);}
   }
-  return <details><summary>{empty?"Create Context":upgrade?"Upgrade project":source.mode==="Onboarding required"?"Onboarding":"Project actions"}</summary>
-    {pending&&<p role="status">Verifying project…</p>}
+  return <details><summary>{source.revision?"Source details":empty?"Create Context":upgrade?"Upgrade project":source.mode==="Onboarding required"?"Onboarding":"Project actions"}</summary>
+    {upgrade&&!source.revision&&<p>Make an editable YAML copy. The original folder stays intact. <Popover trigger="click" title="What changes?" content={<div style={{maxWidth:320}}>Review prepares a temporary copy and verifies it. Applying writes the new folder and replaces this entry in your Library. The original Markdown files stay on disk. This can take several minutes.</div>}><Button size="small" aria-label="About upgrading">Info</Button></Popover></p>}
+    {pending&&<p role="status"><Spin size="small"/> {upgrade?"Preparing and verifying the copy. This can take several minutes…":"Verifying project…"}</p>}
     {error&&<Alert type="error" message={error}/>}
     <fieldset disabled={pending} className="source-form">
-      {!source.runtime&&<Button onClick={()=>void run("forget")}>Remove from Library only</Button>}
+
       {source.revision?<p>Cached files remain in your private profile.</p>:source.mode==="Recovery required"?
       <Button onClick={()=>void run("recover")}>Recover interrupted write from this profile</Button>:review?<><p>{operation==="review"?(empty?"Create YAML and a verified checkpoint in this empty folder?":"Write the reviewed snapshot as a separate project with YAML authority and a verified checkpoint?"):(operation==="cleanup"?"Retire these verified projections?":"Restore these compatibility files?")}</p>
         <ul>{(review.nodes??review.changes??[]).map(path=><li key={path}>{path}</li>)}</ul>
         {review.warnings?.map((warning,i)=><p key={i}>{warning}</p>)}
         {upgrade&&<><p>The copy includes untracked files and excludes Git metadata. Keep the original for recovery.</p>
-          <Input placeholder="New private folder (absolute path)" value={destination} onChange={e=>setDestination(e.target.value)}/></>}
+          <label>New folder for the YAML copy<Input placeholder="New private folder (absolute path)" value={destination} onChange={e=>setDestination(e.target.value)}/></label></>}
         <Button type="primary" onClick={()=>void run(operation==="review"?"apply":operation,review.revision)}>Apply reviewed changes</Button>
         <Button onClick={()=>setReview(undefined)}>Cancel</Button>
-      </>:empty||upgrade?<>{empty&&<Input placeholder="Context name" value={name} onChange={e=>setName(e.target.value)}/>}
+      </>:empty||upgrade?<>{empty&&<label>Context name<Input placeholder="Context name" value={name} onChange={e=>setName(e.target.value)}/></label>}
         <Button onClick={()=>void run("review")}>Review {empty?"creation":"upgrade"}</Button></>:
       source.mode==="YAML"?<>
         <p>Editing saves local YAML and checkpoints. Refresh or restart to revoke access.</p>
@@ -127,6 +146,7 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
         <p>Initialize the reviewed Markdown workflow in this local Git root. This writes onboarding files and Git policy.</p>
         {plan?<p>Continue with Step 01 in {plan}</p>:<Button onClick={()=>void run("onboard")}>Initialize onboarding</Button>}
       </>:<p>Resolve the diagnostic above and refresh.</p>}
+      {!source.runtime&&!review&&<Button type="text" onClick={()=>void run("forget")}>Remove from Library only</Button>}
     </fieldset>
   </details>;
 }

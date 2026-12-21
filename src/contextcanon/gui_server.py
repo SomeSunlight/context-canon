@@ -60,6 +60,7 @@ class Query(BaseModel):
     text: str | None = Field(default=None, max_length=1000)
     kinds: list[str] | None = Field(default=None, max_length=32)
     roles: list[str] | None = Field(default=None, max_length=32)
+    tree: bool = False
     incident: bool = False
     direction: Literal["outgoing", "incoming", "both"] = "both"
     offset: int = Field(default=0, ge=0, le=1_000_000)
@@ -82,6 +83,10 @@ class AuthoringSelection(BaseModel):
     observation: str = Field(min_length=64, max_length=64)
     loaded: list[str] = Field(max_length=200)
     address: str = Field(min_length=1, max_length=8192)
+
+
+class MoveRule(AuthoringSelection):
+    direction: Literal["up", "down"]
 
 
 class PasteRules(AuthoringSelection):
@@ -598,7 +603,7 @@ class Session:
             if op == "contexts":
                 result = app.contexts(scope)
             elif op == "nodes":
-                result = app.nodes(scope, kinds=kinds, roles=roles)
+                result = app.nodes(scope, kinds=kinds, roles=roles, tree=query.tree)
             elif op == "edges":
                 result = app.edges(scope, kinds=kinds, incident=query.incident)
             elif op == "lookup":
@@ -740,6 +745,11 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
         return session.refresh()
 
     if session.profile:
+        @app.post("/api/v1/choose-folder")
+        def choose_folder():
+            from .folder_dialog import choose_folder as pick
+            return {"path": pick()}
+
         @app.post("/api/v1/project")
         def project(data: ProjectRequest):
             from .personal import prepare_project, publish_project, start_onboarding
@@ -769,8 +779,11 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                         review = reviews.get(data.revision)
                         if not review or review["scope"] != scope:
                             raise GraphError("Review the project again")
-                        publish_project(profile, review, data.destination)
-                        return reload_profile()
+                        target = publish_project(profile, review, data.destination)
+                        result = reload_profile()
+                        result["replacement"] = next(k for k, source in session.profile.sources.items()
+                                                     if source["root"] == str(target))
+                        return result
                     if scope not in session.workspaces or profile.info[scope].get("mode") != "YAML":
                         raise GraphError("Open verified YAML before editing")
                     if data.action == "edit":
@@ -891,6 +904,18 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/create-topic")
     def create_topic(data: TopicEdit):
         return session.edit_topic(data, create=True)
+
+    @app.post("/api/v1/move-rule")
+    def move_rule(data: MoveRule):
+        with session.lock:
+            selected, owner, command, expected = session._authoring_selection(data, "rule", False)
+            try:
+                command.move_rule(owner["detail"]["path"], expected=expected,
+                                  rule_id=selected["detail"]["id"], direction=data.direction)
+            except ContextCanonError as exc:
+                session._authoring_error(exc)
+            session.identity = None
+            return session.refresh()
 
     @app.post("/api/v1/paste-rules")
     def paste_rules(data: PasteRules):

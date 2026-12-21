@@ -67,6 +67,29 @@ class GuiServerTests(unittest.TestCase):
             "operation":operation,"observation":self.library["observation"],
             "loaded":["first","second","offline"], **params})
 
+    def test_tree_order_and_moving_rules(self):
+        from contextcanon.typed_nodes import NODE_FILE, NodeAuthority
+        roots = [n for n in self.library["nodes"] if n["scope"] == "first"]
+        self.assertEqual(["Parent", "Reader"], [n["label"] for n in roots])
+        rule = self.query("nodes", current=roots[1]["address"], roles=["local"], kinds=["rule"]).json()["nodes"][0]
+        spec = dict(observation=self.library["observation"], loaded=["first"], address=roots[1]["address"],
+                    sources=[rule["address"]], cut=False)
+        self.library = self.client.post("/api/v1/paste-rules", headers=self.headers, json=spec).json()
+        path = self.root / "first/r/reader" / NODE_FILE
+        before = NodeAuthority.decode(path.read_bytes()).rules
+        def tree():
+            reader = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
+            return self.query("nodes", current=reader["address"], tree=True, roles=["local"], kinds=["rule"]).json()["nodes"]
+        rows = tree()
+        self.assertEqual([r.id for r in before], [n["aliases"][0] for n in rows])
+        move = dict(observation=self.library["observation"], loaded=["first"], address=rows[1]["address"], direction="up")
+        result = self.client.post("/api/v1/move-rule", headers=self.headers, json=move)
+        self.assertEqual(200, result.status_code, result.text)
+        self.library = result.json()
+        self.assertEqual(before[::-1], NodeAuthority.decode(path.read_bytes()).rules)
+        self.assertEqual(before[1].id, tree()[0]["aliases"][0])
+        self.assertEqual(409, self.client.post("/api/v1/move-rule", headers=self.headers, json=move).status_code)
+
     def test_usage_and_clipboard(self):
         from contextcanon.typed_nodes import NODE_FILE, NodeAuthority
         node = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")
@@ -936,7 +959,9 @@ class PersonalTests(unittest.TestCase):
             self.assertEqual(original, (legacy / LEGACY).read_bytes())
             workspaces, unavailable, _ = profile.load()
             self.assertFalse(unavailable)
-            self.assertEqual(3, len(workspaces))
+            self.assertEqual(2, len(workspaces))
+            self.assertNotIn(review["scope"], registered := json.loads(profile.file.read_text()))
+            self.assertEqual(str(dest), list(registered.values())[-1]["root"])
             workspace = workspaces[list(profile.sources)[-1]]
             for mode in ("on-demand", "compatibility"):
                 preview = projection_layout(workspace, mode)

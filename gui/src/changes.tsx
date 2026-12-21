@@ -51,7 +51,11 @@ export function Changes({scopes,writable,nodes,epoch}:{scopes:string[];writable:
     finally{if(ticket===generation.current)setBusy(false);}
   }
   useEffect(()=>{setData(undefined);setDecision(undefined);setAssessment(undefined);setRegistration(undefined);void load();return()=>{generation.current++;};},[owner,epoch]);
-  if(!scopes.length)return <main className="library"><h1>Changes</h1><Alert type="info" message="No processing scope configured" description="Launch with --processing-manifest. Personal Library selection does not define reconciliation coverage."/></main>;
+  if(!scopes.length)return <main className="library"><h1>Changes</h1><Alert type="info" message="No projects set up for change review" description={<>
+    <p>Changes compares accepted versions with proposed updates. Checking Nodes in Library only changes what you see in Workspace.</p>
+    <p>To review updates, start a session with an explicit list of projects to compare. No projects have been changed.</p>
+    <details><summary>Setup for advanced users</summary><code>contextcanon gui --processing-manifest PATH</code><p>Use a loaded-workspaces manifest with the projects to inspect. Write access requires a separate grant.</p></details>
+    <Button onClick={()=>{location.hash="/library";}}>Back to Library</Button></>}/></main>;
   const work=data?.work.owner===owner?data.work:undefined;
   const ready=!!work&&!busy&&!error;
   function startReview(disposition:string,group=""){setReview({disposition,actor:"",rationale:"",group});}

@@ -48,6 +48,19 @@ class DomainCommands:
             raise TypedNodeError("Legacy discovery changed since preview")
         return self._write(path, expected, replacement)
 
+    def move_rule(self, path, *, expected, rule_id, direction):
+        """Move one authored Rule by one position without changing its identity."""
+        node = self._node(path, expected)
+        rules = list(node.rules)
+        index = next((i for i, row in enumerate(rules) if row.id == rule_id), None)
+        if index is None or direction not in ("up", "down"):
+            raise TypedNodeError("Choose an authored local Rule and a direction")
+        target = index + (-1 if direction == "up" else 1)
+        if not 0 <= target < len(rules):
+            raise TypedNodeError("The Rule is already at that end of the list")
+        rules[index], rules[target] = rules[target], rules[index]
+        return self._write(path, expected, replace(node, rules=tuple(rules)))
+
     def paste_rules(self, path, *, expected, rules, before=None, cut=False):
         """One validated authority replacement. A cut never changes origin."""
         from .authoring import _fresh_id

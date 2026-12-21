@@ -1,5 +1,12 @@
 # Current State
 
+## Library and Workspace review in progress (#144, draft #159)
+
+Owner feedback on 77a59ec identified missing selection navigation and obscured projects. Preserve original directories and project history when replacing an upgraded Library entry. See PLAN for the current block.
+
+The first implementation separates the complete Workspace root list from per-Node object pages. Focused local GUI and Library checks passed 29 tests. The installed Chromium trial includes eleven checked Nodes with 132 Rules, replacement after upgrade, local Rule ordering and navigation to Issues and Changes.
+
+
 ## I6.7 installed review candidate (#144, draft #159)
 
 Owner authorized product entry and daily use from db5ea106. All eight GitHub checks succeeded there. IntelliJ positive qualification remains with the owner. Follow the active PLAN checklist and PR decisions on Sources, Library, Selection and schema compatibility. Keep #157 and #158 unpublished.
