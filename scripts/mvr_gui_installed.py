@@ -141,7 +141,29 @@ def local_trial(tool, browser, base):
             rules.nth(1).drag_to(rules.first, target_position={"x": 5, "y": 2})
         assert dropped.value.ok
         expect(rules.nth(1).locator(".node-id")).to_have_text("C1")
+        for index, title in enumerate(("Review tests", "Review evidence")):
+            click("Add Rule")
+            create = page.get_by_role("dialog", name="Create local Rule")
+            create.get_by_label("Title", exact=True).fill(title)
+            group = create.get_by_label("Group", exact=True)
+            if index:
+                expect(group).to_have_value("Review")
+            else:
+                group.fill("Review")
+            create.get_by_label("Rule statement · normative").fill(title + " before approval.")
+            create.get_by_label("Why · rationale").fill("Make decisions reproducible.")
+            click("Create Rule")
+            page.get_by_role("heading", name=title, exact=True).wait_for()
         assert (source / "CONTEXT.src.md").read_bytes() == original
+        page.goto("about:blank")
+    with running(tool, base, offline=True) as url:
+        page.goto(url)
+        page.get_by_role("heading", name="Company", exact=True).wait_for()
+        page.get_by_role("button", name="Edit project for this session").wait_for()
+        for title in ("Review tests", "Review evidence"):
+            page.locator(".tree-item").filter(has_text=title).click()
+            page.get_by_role("heading", name=title, exact=True).wait_for()
+            expect(page.get_by_role("button", name="Edit Rule", exact=True)).to_have_count(0)
         click("Library")
         empty = base / "Empty"
         empty.mkdir()

@@ -408,12 +408,12 @@ function RuleEditor({draft,close,saved}: {draft:RuleDraft;close:()=>void;saved:(
       <Button disabled={busy} onClick={()=>dirty?setDiscard(true):close()}>Cancel</Button>
       <Button type="primary" loading={busy} disabled={!dirty||!valid||uncertain||discard} onClick={()=>void save()}>{draft.create?"Create Rule":"Save Rule"}</Button>
     </div>}>
-    <p className="muted">{draft.node.scope} · {draft.node.label} · {short(draft.node.revision)}. {draft.create?"Creates a new local Rule with a stable ID.":"Saves only this local authored Rule."} No version acceptance or publication.</p>
+    <p className="muted">{draft.node.scope} · {draft.node.label} · {draft.create?"Adds a local Rule to this Node. All four fields are required.":"Only this local Rule will change."}</p>
     {error&&<Alert type="error" showIcon message={error} description="Your draft is retained. Copy it before discarding or refreshing."/>}
     {discard&&<Alert type="warning" message="Discard unsaved edits?" action={<Button danger size="small" onClick={close}>Discard draft</Button>}/>}
     <div className="rule-editor">
-      <label htmlFor="rule-title">Title</label><Input id="rule-title" value={fields.title} maxLength={1000} disabled={busy} onChange={e=>change("title",e.target.value)}/>
-      <label htmlFor="rule-group">Group</label><Input id="rule-group" value={fields.group} maxLength={1000} disabled={busy} onChange={e=>change("group",e.target.value)}/>
+      <label htmlFor="rule-title">Title</label><Input id="rule-title" autoFocus value={fields.title} maxLength={1000} disabled={busy} onChange={e=>change("title",e.target.value)}/>
+      <label htmlFor="rule-group">Group</label><Input id="rule-group" placeholder="For example, Code review" value={fields.group} maxLength={1000} disabled={busy} onChange={e=>change("group",e.target.value)}/>
       <label htmlFor="rule-statement">Rule statement · normative</label><Input.TextArea id="rule-statement" value={fields.statement} maxLength={16000} autoSize={{minRows:4,maxRows:12}} disabled={busy} onChange={e=>change("statement",e.target.value)}/>
       <label htmlFor="rule-why">Why · rationale</label><Input.TextArea id="rule-why" value={fields.why} maxLength={16000} autoSize={{minRows:3,maxRows:10}} disabled={busy} onChange={e=>change("why",e.target.value)}/>
     </div>
@@ -464,8 +464,8 @@ function ExplanationEditor({draft,close,saved}:{draft:ExplanationDraft;close:()=
     {discard&&<Alert type="warning" message="Discard unsaved Explanation?" action={<><Button onClick={()=>setDiscard(false)}>Keep editing</Button><Button danger onClick={close}>Discard</Button></>}/>}
   </Modal>;
 }
-function Document({result, error, pending, all, open, spec, navigate, editable, edit, editTopic, editExplanationDraft}: {
-  result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void; editable:boolean; edit:(draft:RuleDraft)=>void; editTopic:(draft:TopicDraft)=>void; editExplanationDraft:(draft:ExplanationDraft)=>void;
+function Document({owner, result, error, pending, all, open, spec, navigate, editable, edit, editTopic, editExplanationDraft}: {
+  owner?:Node; result?:Response; error?:string; pending:boolean; all:()=>void; open:(address:string)=>void; spec:Query|null; navigate:(node:Node)=>void; editable:boolean; edit:(draft:RuleDraft)=>void; editTopic:(draft:TopicDraft)=>void; editExplanationDraft:(draft:ExplanationDraft)=>void;
 }) {
   if(error) return <main className="document"><Alert type="warning" message="Exact object not available in this view" description={error} showIcon/>
     <Button className="spaced" onClick={all}>Show all loaded Contexts</Button></main>;
@@ -484,6 +484,9 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
     {n.role.startsWith("accepted-")&&<p className="subtle">Exact accepted package occurrence, not necessarily the current provider.</p>}
     {n.kind==="rule"&&<>
       {editable&&spec&&n.role==="local"&&<Button onClick={()=>edit({spec,node:n,original:{title:text(d.title),statement:text(d.statement),why:text(d.why),group:text(d.group)}})}>Edit Rule</Button>}
+      {editable&&spec&&n.role==="local"&&owner&&owner.address===n.owner_occurrence&&
+        <Button onClick={()=>edit({spec:{...spec,address:owner.address},node:owner,create:true,
+          original:{title:"",statement:"",why:"",group:text(d.group)}})}>Add Rule</Button>}
       <section><h2>Rule</h2><div className="statement"><SafeMarkdown source={text(d.statement)}/></div></section>
       <section><h2>Why</h2><SafeMarkdown source={text(d.why)}/></section>
       <div className="muted">Origin: {text(d.origin_node_name)}{text(d.group)&&" · "+text(d.group)}</div>
@@ -666,7 +669,7 @@ function App() {
     setSaveNotice({message:result.warning??kind+" saved. Accepted packages are unchanged.",warning:!!result.warning});
     if(result.library)replaceLibrary(result.library);
     else setFailure(kind+" saved, but observation needs explicit refresh.");
-    if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);open(result.saved_node);}
+    if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);setRevealEpoch(e=>e+1);open(result.saved_node);}
   }
   return <div className="app">
     {address&&<a className="skip-link" href="#object-document" onClick={e=>{e.preventDefault();document.getElementById("object-document")?.focus();}}>Skip to document</a>}
@@ -752,7 +755,7 @@ function App() {
               <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
             {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
           </aside>
-          <Document result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft} editTopic={setTopicDraft} editExplanationDraft={setExplanationDraft}/>
+          <Document owner={selectedContext} result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft} editTopic={setTopicDraft} editExplanationDraft={setExplanationDraft}/>
         </div>}
       </>}
     </>}
