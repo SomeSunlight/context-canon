@@ -109,7 +109,8 @@ def local_trial(tool, browser, base):
         page.get_by_text("0 of 1 Nodes selected", exact=True).wait_for()
         assert list(source.iterdir()) == [source / "CONTEXT.src.md"]
         page.get_by_role("checkbox", name="Company", exact=True).check()
-        page.get_by_text("Editable project copy", exact=True).click()
+        page.get_by_text("Update project", exact=True).click()
+        page.get_by_text("Try on a separate copy instead", exact=True).click()
         click("Preview project copy")
         page.get_by_text("Main project folder", exact=True).wait_for()
         upgraded = base / "Working"
@@ -120,9 +121,24 @@ def local_trial(tool, browser, base):
         destination.fill(str(upgraded))
         click("Create project copy")
         project = page.locator(".workspace").filter(has_text=str(upgraded))
-        click("Edit project for this session")
+        project.get_by_role("button", name="Edit project for this session").wait_for()
+        assert (source / "CONTEXT.src.md").read_bytes() == original
+        expect(page.locator(".workspace")).to_have_count(2)
+        # Keep editing the original checkout. Exercise restoration before authoring.
+        project = page.locator(".workspace").filter(has_text=str(source))
+        project.get_by_role("button", name="Preview update").click()
+        project.get_by_text("Update CONTEXT.src.md", exact=True).wait_for()
+        assert not (source / "CONTEXT.node.yaml").exists()
+        project.get_by_role("button", name="Update this folder").click()
+        project.get_by_role("button", name="Preview undoing the update").click()
+        project.get_by_role("button", name="Restore original files").click()
+        project.get_by_role("button", name="Preview update").wait_for()
+        assert (source / "CONTEXT.src.md").read_bytes() == original
+        assert not (source / "CONTEXT.node.yaml").exists()
+        project.get_by_role("button", name="Preview update").click()
+        project.get_by_role("button", name="Update this folder").click()
+        project.get_by_role("button", name="Edit project for this session").click()
         project.get_by_role("button", name="Switch to read only").wait_for()
-        expect(page.locator(".workspace")).to_have_count(1)
         project.get_by_text("1 of 1 Nodes selected", exact=True).wait_for()
         click("Open workspace (1)")
         page.get_by_role("heading", name="Company", exact=True).wait_for()
@@ -139,7 +155,7 @@ def local_trial(tool, browser, base):
         click("Copy (1)")
         click("Paste before")
         expect(page.locator(".tree-item").filter(has_text="Team practice")).to_have_count(2, timeout=30000)
-        assert (upgraded / "CONTEXT.node.yaml").read_text().count("Check the examples.") == 2
+        assert (source / "CONTEXT.node.yaml").read_text().count("Check the examples.") == 2
         page.locator(".tree-item").filter(has_text="C1").first.click()
         with page.expect_response(lambda r: r.url.endswith("/move-rule")) as move:
             click("↑ Move up")
@@ -164,7 +180,8 @@ def local_trial(tool, browser, base):
             create.get_by_label("Why · rationale").fill("Make decisions reproducible.")
             click("Create Rule")
             page.get_by_role("heading", name=title, exact=True).wait_for()
-        assert (source / "CONTEXT.src.md").read_bytes() == original
+        assert "Review evidence" in (source / "CONTEXT.node.yaml").read_text()
+        assert "Review evidence" not in (upgraded / "CONTEXT.node.yaml").read_text()
         page.goto("about:blank")
     with running(tool, base, offline=True) as url:
         page.goto(url)
@@ -208,9 +225,9 @@ def local_trial(tool, browser, base):
         add(large)
         many = page.locator(".workspace").filter(has_text=str(large))
         many.get_by_text("0 of 11 Nodes selected",exact=True).wait_for()
-        many.get_by_text("Editable project copy", exact=True).click()
-        many.get_by_role("button", name="Preview project copy").click()
-        expect(many.locator(".upgrade-summary li")).to_have_count(11, timeout=60000)
+        many.get_by_text("Update project", exact=True).click()
+        many.get_by_role("button", name="Preview update").click()
+        expect(many.locator(".upgrade-summary > ul:first-of-type > li")).to_have_count(11, timeout=60000)
         expect(many.get_by_text("The original formatting", exact=False)).to_have_count(1)
         many.get_by_role("button", name="Cancel").click()
         click("Clear")

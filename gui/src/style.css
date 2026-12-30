@@ -101,3 +101,4 @@
 .comparison {margin-left:8px;color:#596575}
 .comparison.match {color:#167248}
 .comparison.different {color:#995000;font-weight:600}
+.update-files {max-height:15rem; overflow:auto; overflow-wrap:anywhere; font-size:13px}

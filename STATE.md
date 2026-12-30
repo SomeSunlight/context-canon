@@ -1,8 +1,12 @@
 # Current State
 
+## Existing-folder upgrade (#144, draft #159)
+
+Implemented from 3ba45fd. Owner approved an explicit in-place option as the default with file review and verified recovery. No actual migration, staging, commit or automatic edits to owner projects. Test copies remain separate.
+
 ## Upgrade review and tree clarity (#144, draft #159)
 
-Clarify that upgrade publishes a separate project copy of the reviewed snapshot and leaves the original checkout untouched.
+Only the optional test path creates a separate project copy.
 Linux checkout update follow-up. Reproduced a KeyboardInterrupt traceback on normal GUI shutdown. Keep builds outside the project dependency lock.
 Current owner task is creating Rules in a local project. Exercise two successive writes and reopen the same project read-only.
 

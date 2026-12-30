@@ -36,7 +36,7 @@ from . import work_status, import_findings, artifact_tracker, work_records, work
 class ProjectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     scope: str
-    action: Literal["review", "apply", "onboard", "edit", "read", "cleanup", "restore", "recover", "forget"]
+    action: Literal["preview-update", "update", "undo-update", "review", "apply", "onboard", "edit", "read", "cleanup", "restore", "recover", "forget"]
     name: str = ""
     destination: str = ""
     revision: str | None = None
@@ -757,6 +757,7 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
 
         @app.post("/api/v1/project")
         def project(data: ProjectRequest):
+            from . import project_upgrade
             from .personal import prepare_project, publish_project, start_onboarding
             from .typed_layout import projection_layout
             with session.lock:
@@ -775,16 +776,39 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                         return reload_profile()
                     if data.action == "onboard":
                         return {"plan": start_onboarding(profile, scope)}
-                    if data.action == "review":
+                    if data.action == "undo-update":
+                        root = Path(profile.sources[scope]["root"])
+                        if data.revision is None:
+                            result = project_upgrade.recovery_review(profile.home, root)
+                            key = secrets.token_hex(32)
+                            reviews[key] = {"scope": scope, "restore": result["revision"]}
+                            return {**result, "revision": key}
+                        review = reviews.pop(data.revision, None)
+                        if not review or review["scope"] != scope or not review.get("restore"):
+                            raise GraphError("Preview restoration first.")
+                        project_upgrade.recover(profile.home, root, review["restore"])
+                        return reload_profile()
+                    if data.action in ("review", "preview-update"):
                         review = prepare_project(profile, scope, data.name.strip())
                         key = secrets.token_hex(32)
+                        preview = {"revision": key, "nodes": review["nodes"], "warnings": review["warnings"]}
+                        if data.action == "preview-update":
+                            if review["create"]:
+                                raise GraphError("Open an existing project first.")
+                            preview["files"] = project_upgrade.review_files(review)
                         reviews[key] = review
-                        return {"revision": key, "nodes": review["nodes"], "warnings": review["warnings"]}
+                        return preview
+                    if data.action == "update":
+                        review = reviews.pop(data.revision, None)
+                        if not review or review["scope"] != scope or not review.get("files") or data.destination:
+                            raise GraphError("Preview this project update first.")
+                        project_upgrade.apply(profile, review)
+                        return reload_profile()
                     if data.action == "apply":
                         review = reviews.get(data.revision)
-                        if not review or review["scope"] != scope:
+                        if not review or review["scope"] != scope or "repo" not in review or "files" in review:
                             raise GraphError("Review the project again")
-                        target = publish_project(profile, review, data.destination)
+                        target = publish_project(profile, review, data.destination, keep_original=True)
                         result = reload_profile()
                         result["replacement"] = next(k for k, source in session.profile.sources.items()
                                                      if source["root"] == str(target))

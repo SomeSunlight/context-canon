@@ -20,6 +20,7 @@ on:
       - 'src/contextcanon/graph_cli.py'
       - 'src/contextcanon/library_cli.py'
       - 'src/contextcanon/personal.py'
+      - 'src/contextcanon/project_upgrade.py'
       - 'tests/test_library.py'
       - 'src/contextcanon/domain_commands.py'
       - 'src/contextcanon/typed_workspace.py'

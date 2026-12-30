@@ -1,5 +1,13 @@
 # Plan
 
+## I6.7 existing-folder upgrade (#144, draft #159)
+
+Owner approved the existing folder as the default on December 30. Only the user may apply a reviewed change to a real project.
+
+- [x] Prepare an exact file preview and verified private recovery data. Apply only ContextCanon changes against an unchanged baseline and restore safely on interruption.
+- [x] Connect the personal GUI, make copies optional tests, preserve original registration and explicit editing.
+- [x] Exercise Git preservation, stale reviews, failure, recovery, edits and restart in disposable fixtures. Track exact-head CI in #159.
+
 ## I6.7 review clarity (#144, draft #159)
 
 - [x] Name the project copy, suggest a sibling destination and explain where edits and Git history live before confirmation.

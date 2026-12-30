@@ -146,14 +146,16 @@ def acquire(cache, location, ref):
 
 def mirror(source, target):
     """Bound the private conversion copy and refuse redirected or special files."""
-    target.mkdir()
-    (target / ".git").mkdir()
+    baseline = {}
+    if target is not None:
+        target.mkdir()
+        (target / ".git").mkdir()
     count = size = 0
     def fail(error):
         raise error
     for directory, dirs, files in os.walk(source, onerror=fail):
         parent = Path(directory)
-        dest = target / parent.relative_to(source)
+        dest = target / parent.relative_to(source) if target is not None else None
         if ".git" in dirs:
             if parent != source:
                 raise GraphError("Open nested repositories separately")
@@ -163,7 +165,8 @@ def mirror(source, target):
             raise GraphError("Inspection exceeds 20000 entries")
         for name in dirs:
             _kind(parent / name, directory=True)
-            (dest / name).mkdir()
+            if dest is not None:
+                (dest / name).mkdir()
         for name in files:
             if name == ".git":
                 continue
@@ -172,7 +175,11 @@ def mirror(source, target):
             size += path.stat().st_size
             if size > 256 * 1024**2:
                 raise GraphError("Inspection exceeds 256 MiB")
-            (dest / name).write_bytes(_read(path))
+            raw = _read(path)
+            baseline[path.relative_to(source).as_posix()] = hashlib.sha256(raw).hexdigest()
+            if dest is not None:
+                (dest / name).write_bytes(raw)
+    return baseline
 
 
 class Profile:
@@ -268,6 +275,13 @@ class Profile:
                 repo = _root(Path(source["root"]))
                 if source["revision"]:
                     pinned_files(repo, source["revision"])
+                else:
+                    from .project_upgrade import backup, _load
+                    if _kind(backup(self.home, repo)):
+                        self.info[scope]["upgrade_backup"] = True
+                        if not _load(self.home, repo)[1]["complete"]:
+                            self.info[scope]["mode"] = "Update interrupted"
+                            raise GraphError("Review restoration of the interrupted project update.")
                 scan = inspect_project(repo)
                 self.info[scope]["mode"] = scan["mode"]
                 if not scan["complete"]:
@@ -319,7 +333,7 @@ def prepare_project(profile, scope, name=""):
     base = Path(profile.runtime.name) / uuid4().hex
     base.mkdir()
     repo = base / "project"
-    mirror(root, repo)
+    baseline = mirror(root, repo)
     if create:
         (repo / LEGACY).write_bytes(
             f'# {name}\n<!-- ctx:node id="{uuid4()}" name="{name}" version="1" -->\n'.encode())
@@ -331,12 +345,12 @@ def prepare_project(profile, scope, name=""):
     workspace.activate()
     checkpoint(workspace)
     restore_checkpoint(repo, base / "verify")
-    return {"scope": scope, "create": create, "repo": repo, "root": root,
+    return {"scope": scope, "baseline": baseline, "create": create, "repo": repo, "root": root,
             "nodes": [node.path for node in receipt.nodes],
             "warnings": [warning for node in receipt.nodes for warning in node.warnings]}
 
 
-def publish_project(profile, review, destination):
+def publish_project(profile, review, destination, *, keep_original=False):
     """Create-only publication. The original remains available for recovery."""
     from .typed_workspace import _remove
     repo = review["repo"]
@@ -378,7 +392,7 @@ def publish_project(profile, review, destination):
                 _remove(path, content)
         raise
     if not review["create"]:
-        profile.add(str(target), "", replacing=review["scope"])
+        profile.add(str(target), "", replacing=None if keep_original else review["scope"])
     return target
 
 

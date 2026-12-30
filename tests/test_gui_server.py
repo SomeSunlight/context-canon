@@ -880,6 +880,80 @@ if __name__ == "__main__":
 
 @unittest.skipIf(TestClient is None, "optional GUI test dependencies")
 class PersonalTests(unittest.TestCase):
+    def test_existing_folder_upgrade_and_recovery(self):
+        from unittest.mock import patch
+        import subprocess
+        from contextcanon import project_upgrade as update
+        from contextcanon.personal import Profile, prepare_project
+        from contextcanon.dependency_core import GraphError
+        from contextcanon.domain_commands import DomainCommands
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            root = base / "Company"
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            code = root / "main.py"
+            code.write_bytes(b"print(1)\n")
+            subprocess.run(["git", "-C", str(root), "add", "main.py"], check=True)
+            for key in (".", "A", "B"):
+                folder = root / key
+                folder.mkdir(exist_ok=True)
+                (folder / LEGACY).write_bytes(source("node"+key.replace(".", "Main"), "Company", "R1"))
+            profile = Profile(base / "private")
+            profile.add(str(root), "")
+            scope = next(iter(profile.sources))
+
+            def snapshot():
+                return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+            def preview():
+                result = prepare_project(profile, scope)
+                changes = update.review_files(result)
+                self.assertEqual(3, sum(c["action"] == "Update" for c in changes))
+                return result
+
+            original = snapshot()
+            review = preview()
+            self.assertEqual(original, snapshot())
+            code.write_bytes(b"print(2)")
+            with self.assertRaisesRegex(GraphError, "changed"):
+                update.apply(profile, review)
+            code.write_bytes(original[code])
+            with patch.object(update, "restore_checkpoint", side_effect=OSError("interrupted")):
+                with self.assertRaisesRegex(OSError, "interrupted"):
+                    update.apply(profile, preview())
+            self.assertEqual(original, snapshot())
+            self.assertFalse(update.backup(profile.home, root).exists())
+            review = preview()
+            with patch.object(update, "restore_checkpoint", side_effect=SystemExit):
+                with self.assertRaises(SystemExit):
+                    update.apply(profile, review)
+            profile.runtime.cleanup()
+            profile = Profile(base / "private")
+            profile.load()
+            self.assertEqual(profile.info[scope]["mode"], "Update interrupted")
+            update.recover(profile.home, root, update.recovery_review(profile.home, root)["revision"])
+            self.assertEqual(original, snapshot())
+            update.apply(profile, preview())
+            for path, data in original.items():
+                if path.name != LEGACY:
+                    self.assertEqual(data, path.read_bytes())
+            undo = update.recovery_review(profile.home, root)
+            update.recover(profile.home, root, undo["revision"])
+            self.assertEqual(original, snapshot())
+            update.apply(profile, preview())
+            workspace = profile.edit_runtime(scope, profile.load()[0][scope])
+            _, revisions = workspace.read_authorities()
+            DomainCommands(workspace, project_owned=True).create_rule(
+                "A", expected=revisions[root / "A"], title="New Rule", statement="Keep",
+                why="Retain new work", group="General")
+            edited = snapshot()
+            with self.assertRaisesRegex(GraphError, "changed"):
+                update.recovery_review(profile.home, root)
+            self.assertEqual(edited, snapshot())
+            self.assertEqual(profile.sources[scope]["root"], str(root))
+            self.assertIn(b"New Rule", (root / "A/CONTEXT.node.yaml").read_bytes())
+            profile.runtime.cleanup()
+
     def test_offline_start_selection_restart_and_isolation(self):
         from unittest.mock import patch
         import socket
