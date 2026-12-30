@@ -3,6 +3,7 @@
 ## Upgrade review and tree clarity (#144, draft #159)
 
 Implemented from 3de2f93. See draft #159 for exact-head checks. Simplify the presentation of multi-Node reviews, IDs and unavailable comparisons without changing source or acceptance semantics.
+Human addresses are only partially implemented. Scoped explicit aliases are resolvable. Automatic permanent numbers and offline collision handling remain open despite the previous I2 summary. Never substitute a row index.
 
 ## Daily editing (#144, draft #159)
 

@@ -3,6 +3,8 @@
 ## I6.7 review clarity (#144, draft #159)
 
 - [x] Summarize multi-Node upgrade scope and repeated notices. Shorten visible tree IDs, retain full references and explain missing comparisons. Cover both single and multi-Node reviews in the installed trial.
+- [x] Keep generated identities in technical details, prefer declared short references and retain readable existing IDs.
+- [ ] Follow up on persistent owner-local allocation, reservations and offline collision handling under architecture §0E. Explicit aliases alone do not close this requirement.
 
 ## I6.7 daily editing (#144, draft #159)
 

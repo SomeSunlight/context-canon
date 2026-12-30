@@ -134,8 +134,16 @@ const TreeActions=React.createContext<{
   move:(direction:Position,node:Node,anchor:Node)=>void;
 }|null>(null);
 
-function compactId(id:string){
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)?id.slice(0,8)+"…":id;
+function readableId(n:Node){
+  if(!["rule","topic","context"].includes(n.kind))return "";
+  // Rule and Topic aliases start with the original ID and origin-name#ID.
+  // Only additional declared addresses may stand in for generated IDs.
+  if(n.kind!=="context"){
+    const addresses=n.aliases.slice(2).filter(a=>/^[A-Za-z0-9_-]*#[0-9]+$/.test(a));
+    if(addresses.length===1)return addresses[0];
+  }
+  const id=n.aliases[0]??"";
+  return /^(?:[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|(?:ONB|RULE|TOPIC|RESOURCE)-[0-9a-f]{12})$/i.test(id)?"":id;
 }
 
 function TreeItem({node:n}:{node:Node}){
@@ -145,7 +153,7 @@ function TreeItem({node:n}:{node:Node}){
   const hint=status==="unknown"
     ?"No matching source is available in this project to check for updates. You can keep reading without upgrading."
     :status?"Compared with the source loaded in this project. Refresh to check again.":"";
-  const id=n.kind==="context"?meta?.label:n.aliases[0];
+  const id=readableId(n);
   const draggable=!actions.busy&&n.kind==="rule"&&n.role==="local"&&!!actions.library.editable_scopes?.includes(n.scope);
   function position(event:React.DragEvent<HTMLSpanElement>):Position|undefined{
     const from=actions.drag.current;
@@ -174,7 +182,7 @@ function TreeItem({node:n}:{node:Node}){
       if(side&&from)actions.move(side,from,n);
     }}>
     <span className="kind-glyph" aria-hidden="true">{draggable?"⠿ §":n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
-    <span>{n.label}{meta&&<small className="node-id" title={[meta.label,hint].filter(Boolean).join(" · ")}>{compactId(id||meta.label)}
+    <span>{n.label}{meta&&(id||status)&&<small className="node-id" title={hint||undefined}>{id}
       {status&&<span className={"comparison "+status} title={hint}>
         {status==="match"?"✓ Matches local origin":status==="different"?"△ Differs from local origin":"ⓘ"}
       </span>}
@@ -204,7 +212,7 @@ function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
       key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false, className:"role-group",
       children:rows.map(n=>({key:n.address, title:<TreeItem node={n}/>}))
     }));
-    return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope"><span title={context.aliases[0]}>{compactId(context.aliases[0]??"")}</span> · {context.scope} · {short(context.revision)}</small>}</span>,
+    return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope">{[readableId(context),context.scope].filter(Boolean).join(" · ")}</small>}</span>,
       selectable:!!context, children};
   });
 }
@@ -227,7 +235,7 @@ function WorkspaceBranch({root,observation,active,address,kinds,open,reveal}:{
       <Button type="text" size="small" aria-label={(expanded?"Collapse ":"Expand ")+root.label}
         aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"▾":"▸"}</Button>
       <button className="branch-name" onClick={()=>{setExpanded(true);open(root);}}>
-        {root.label}<small>{root.scope.split(" · ")[0]} · <span title={root.aliases[0]}>{compactId(root.aliases[0]??"")}</span></small>
+        {root.label}<small>{[root.scope.split(" · ")[0],readableId(root)].filter(Boolean).join(" · ")}</small>
       </button>
     </div>
     {expanded&&(page.error?<Alert type="warning" message={page.error}/>:!page.data?<Spin size="small"/>:<>
@@ -246,7 +254,7 @@ function WorkspaceBranch({root,observation,active,address,kinds,open,reveal}:{
 function NodeRows({nodes, open}: {nodes:Node[];open:(n:Node)=>void}) {
   if(!nodes.length) return <Empty description="No matching observed objects"/>;
   return <div className="rows">{nodes.map(n=><button className="result-row" key={n.address} onClick={()=>open(n)}>
-    <span><strong>{n.label}</strong><small><span title={n.aliases[0]}>{compactId(n.aliases[0]??"")}</span> · {n.scope} · {n.kind} · {roleName(n.role)}</small></span>
+    <span><strong>{n.label}</strong><small>{readableId(n)&&readableId(n)+" · "}{n.scope} · {n.kind} · {roleName(n.role)}</small></span>
     <span className="muted revision">{short(n.revision)}</span>
   </button>)}</div>;
 }
@@ -468,17 +476,17 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
   return <main id="object-document" tabIndex={-1} className="document" aria-label="Object document">
     <div className="eyebrow">{n.scope} / {n.kind} / {roleName(n.role)}</div>
     <h1>{n.label}</h1>
-    <div className="meta">{(text(meta.id)||text(d.id))&&<code>{text(meta.id)||text(d.id)}</code>}<Tag>{roleName(n.role)}</Tag>
+    <div className="meta">{readableId(n)&&<code>{readableId(n)}</code>}<Tag>{roleName(n.role)}</Tag>
       {n.availability!=="known"&&<Tag color="warning">{n.availability}</Tag>}
       {text(meta.version)&&<span>Version {text(meta.version)}</span>}
-      <span className="muted">Revision {short(n.revision)}</span></div>
+      </div>
     {n.role==="inherited"&&<p className="subtle">Effective inherited knowledge; edit the originating Context, not this occurrence.</p>}
     {n.role.startsWith("accepted-")&&<p className="subtle">Exact accepted package occurrence, not necessarily the current provider.</p>}
     {n.kind==="rule"&&<>
       {editable&&spec&&n.role==="local"&&<Button onClick={()=>edit({spec,node:n,original:{title:text(d.title),statement:text(d.statement),why:text(d.why),group:text(d.group)}})}>Edit Rule</Button>}
       <section><h2>Rule</h2><div className="statement"><SafeMarkdown source={text(d.statement)}/></div></section>
       <section><h2>Why</h2><SafeMarkdown source={text(d.why)}/></section>
-      <div className="muted">Origin: {text(d.origin_node_name)} · {text(d.id)} · {text(d.group)}</div>
+      <div className="muted">Origin: {text(d.origin_node_name)}{text(d.group)&&" · "+text(d.group)}</div>
       {spec&&n.role!=="removed"&&<ExplanationPanel key={n.address+spec.observation} spec={spec} editable={editable&&n.role==="local"} edit={editExplanationDraft}/>}
     </>}
     {n.kind==="explanation"&&<>
@@ -503,7 +511,7 @@ function Document({result, error, pending, all, open, spec, navigate, editable, 
     {n.availability!=="known"&&<Alert type="warning" message={text(d.reason)||"Exact revision is not observed"}/>}
     {n.owner_occurrence&&<Button type="link" onClick={()=>open(n.owner_occurrence!)}>Owning Context</Button>}
     <details className="technical"><summary>Technical details · exact identity and provenance</summary>
-      <dl><dt>Occurrence</dt><dd className="address">{n.address}</dd><dt>Logical identity</dt><dd className="address">{n.object}</dd>
+      <dl>{(text(meta.id)||text(d.id))&&<><dt>Original ID</dt><dd>{text(meta.id)||text(d.id)}</dd></>}<dt>Occurrence</dt><dd className="address">{n.address}</dd><dt>Logical identity</dt><dd className="address">{n.object}</dd>
         <dt>Locator</dt><dd>{n.locator??"—"}</dd><dt>Revision</dt><dd className="address">{n.revision??"unknown"}</dd></dl>
       <pre>{JSON.stringify(d,null,2)}</pre></details>
   </main>;

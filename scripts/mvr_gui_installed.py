@@ -136,7 +136,7 @@ def local_trial(tool, browser, base):
         assert move.value.ok
         rules = page.locator('.tree-item[draggable="true"]')
         expect(rules.first.locator(".node-id")).to_have_text("C1")
-        expect(rules.first.locator(".node-id")).to_have_attribute("title", "company#C1")
+        expect(rules.nth(1).locator(".node-id")).to_have_count(0)
         with page.expect_response(lambda r: r.url.endswith("/move-rule")) as dropped:
             rules.nth(1).drag_to(rules.first, target_position={"x": 5, "y": 2})
         assert dropped.value.ok
