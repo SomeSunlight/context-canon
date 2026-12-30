@@ -38,6 +38,8 @@ uv tool install --force --python 3.12 "./contextcanon-0.10.0-py3-none-any.whl[gu
 contextcanon gui
 ```
 
+For a Linux or WSL development checkout with Linux Node.js 22, npm and uv, stop the GUI with Ctrl+C. From the repository root run `git pull --ff-only` to update, then `bash scripts/install-gui.sh` and `contextcanon gui`. The script rebuilds the frontend, verifies a fresh wheel in a temporary directory and replaces the installed uv tool. It leaves the project's `uv.lock` untouched.
+
 Open the private loopback URL printed in the terminal. Keep the terminal open and stop it with Ctrl+C. Choose a trusted local project folder for offline inspection. GitHub and HTTPS Git acquisition require Git and access through your configured credential helper. Never enter credentials in the URL. Branches and tags resolve once to a commit. Reopening checks the cached checkout offline. Use the same browser and port to resume your selection.
 
 Personal sources and Git copies live under `~/.contextcanon` by default. Set `CONTEXTCANON_PROFILE` to a separate private directory outside your projects to isolate another test. The personal view opens read-only. Choose **Upgrade project** on a local Markdown project to review a separate YAML copy in a new folder. The copy includes untracked files and excludes Git metadata. Keep it private. Preserve the original for rollback. For a fresh Context add an empty local folder. For a Git project with existing documentation, **Initialize onboarding** prepares the reviewed Markdown workflow and Git policy.

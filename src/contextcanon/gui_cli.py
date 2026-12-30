@@ -36,6 +36,9 @@ def handle_gui_args(args):
                processing_manifest=manifest,processing_routes=routes,work_edit_scopes=args.work_edit_scope,
                durable_edit_scopes=args.durable_edit_scope,durable_work_scopes=args.durable_work_scope)
         return 0
+    except KeyboardInterrupt:
+        print("ContextCanon GUI stopped.", file=sys.stderr)
+        return 0
     except (ContextCanonError, OSError, ValueError) as exc:
         print(f"contextcanon gui: error: {exc}", file=sys.stderr)
         return 2

@@ -2,6 +2,7 @@
 
 ## Upgrade review and tree clarity (#144, draft #159)
 
+Linux checkout update follow-up. Reproduced a KeyboardInterrupt traceback on normal GUI shutdown. Keep builds outside the project dependency lock.
 Current owner task is creating Rules in a local project. Exercise two successive writes and reopen the same project read-only.
 
 Implemented from 3de2f93. See draft #159 for exact-head checks. Simplify the presentation of multi-Node reviews, IDs and unavailable comparisons without changing source or acceptance semantics.

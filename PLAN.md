@@ -2,6 +2,7 @@
 
 ## I6.7 review clarity (#144, draft #159)
 
+- [x] Handle normal GUI interruption cleanly. Isolate Linux checkout builds from uv.lock and old wheel outputs.
 - [x] Support consecutive local Rule creation from the active Rule and verify the upgraded copy after an offline restart.
 - [x] Summarize multi-Node upgrade scope and repeated notices. Shorten visible tree IDs, retain full references and explain missing comparisons. Cover both single and multi-Node reviews in the installed trial.
 - [x] Keep generated identities in technical details, prefer declared short references and retain readable existing IDs.

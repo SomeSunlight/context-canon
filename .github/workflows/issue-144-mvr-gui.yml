@@ -25,6 +25,7 @@ on:
       - 'src/contextcanon/typed_workspace.py'
       - 'tests/test_gui_server.py'
       - 'scripts/mvr_gui_*.py'
+      - 'scripts/install-gui.sh'
       - 'pyproject.toml'
       - '.github/workflows/issue-144-mvr-gui.yml'
   workflow_dispatch:
@@ -84,6 +85,15 @@ jobs:
           wheel=$(find "$RUNNER_TEMP/gui-wheel" -name '*.whl' -type f)
           "$RUNNER_TEMP/gui-venv/bin/python" -m pip install "${wheel}[gui]"
           "$RUNNER_TEMP/gui-venv/bin/python" -m contextcanon gui --help
+      - name: Verify Linux checkout installation keeps the project lock unchanged
+        env:
+          UV_TOOL_DIR: ${{ runner.temp }}/cc-tools
+          UV_TOOL_BIN_DIR: ${{ runner.temp }}/cc-bin
+        run: |
+          python -m pip install uv
+          bash scripts/install-gui.sh
+          "$UV_TOOL_BIN_DIR/contextcanon" gui --help
+          git diff --exit-code -- uv.lock
       - run: python -m playwright install --with-deps chromium
       - name: Open a fresh personal profile and verify both pinned projects offline after restart
         run: python -m scripts.mvr_gui_installed "$RUNNER_TEMP/gui-venv/bin/contextcanon"

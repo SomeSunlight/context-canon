@@ -2,6 +2,7 @@
 from contextlib import contextmanager
 from pathlib import Path
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -34,8 +35,9 @@ def running(tool, base, offline=False):
                 time.sleep(.1)
         yield url
     finally:
-        process.terminate()
-        process.wait(timeout=15)
+        if process.poll() is None:
+            process.send_signal(signal.SIGINT)
+            assert process.wait(timeout=15) == 0
 
 
 def check(page):
