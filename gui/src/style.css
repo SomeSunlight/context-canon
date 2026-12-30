@@ -92,3 +92,12 @@
 .rule-order,.view-note {margin-bottom:12px;font-size:13px}
 .view-note div {color:#53676d;margin-top:5px}
 @media(max-width:760px){.controls .ant-segmented-group{flex-wrap:wrap}.controls .view-mode{margin-left:0}.personal .workspace{padding:12px}.personal .workspace>details{margin-left:0}.toolbar{gap:4px}}
+.access {display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin:6px 0;max-width:250px}
+.access small {color:#536477;line-height:1.35}
+.tree-item[draggable=true] {cursor:grab}
+.tree-item[data-drop=before] {box-shadow:inset 0 3px #13748a}
+.tree-item[data-drop=after] {box-shadow:inset 0 -3px #13748a}
+.tree-item .node-id,.ant-tree .tree-scope {display:block;color:#657184;font:12px/1.45 system-ui;overflow-wrap:anywhere;padding-bottom:4px}
+.comparison {margin-left:8px;color:#596575}
+.comparison.match {color:#167248}
+.comparison.different {color:#995000;font-weight:600}

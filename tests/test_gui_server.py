@@ -90,6 +90,19 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(before[1].id, tree()[0]["aliases"][0])
         self.assertEqual(409, self.client.post("/api/v1/move-rule", headers=self.headers, json=move).status_code)
 
+        rows = tree()
+        move.update(observation=self.library["observation"], address=rows[0]["address"],
+                    direction="after", anchor=rows[1]["address"])
+        result = self.client.post("/api/v1/move-rule", headers=self.headers, json=move)
+        self.assertEqual(200, result.status_code, result.text)
+        self.assertEqual(before, NodeAuthority.decode(path.read_bytes()).rules)
+        self.library = result.json()
+        self.assertIn("match", {item["comparison"] for item in self.library["tree_metadata"].values()})
+        rows = tree()
+        move.update(observation=self.library["observation"], address=rows[0]["address"], anchor=rows[0]["address"])
+        self.assertGreaterEqual(self.client.post("/api/v1/move-rule", headers=self.headers, json=move).status_code, 400)
+        self.assertEqual(before, NodeAuthority.decode(path.read_bytes()).rules)
+
     def test_usage_and_clipboard(self):
         from contextcanon.typed_nodes import NODE_FILE, NodeAuthority
         node = next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Reader")

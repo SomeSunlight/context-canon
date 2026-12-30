@@ -108,12 +108,14 @@ def local_trial(tool, browser, base):
         page.get_by_placeholder("New private folder (absolute path)").fill(str(upgraded))
         click("Apply reviewed changes")
         project = page.locator(".workspace").filter(has_text=str(upgraded))
-        project.get_by_text("Project actions", exact=True).click()
-        click("Enable editing for this session")
-        expect(project.get_by_role("button", name="Enable editing for this session", exact=True)).to_be_disabled()
+        click("Edit project for this session")
+        project.get_by_role("button", name="Switch to read only").wait_for()
         expect(page.locator(".workspace")).to_have_count(1)
         project.get_by_text("1 of 1 Nodes selected", exact=True).wait_for()
         click("Open workspace (1)")
+        click("Switch to read only")
+        click("Edit project for this session")
+        page.get_by_role("button", name="Switch to read only").wait_for()
         page.locator(".tree-item").filter(has_text="Team practice").first.click()
         click("Find Usages")
         page.get_by_role("dialog").locator(".result-row").first.wait_for()
@@ -126,6 +128,12 @@ def local_trial(tool, browser, base):
         with page.expect_response(lambda r: r.url.endswith("/move-rule")) as move:
             click("↑ Move up")
         assert move.value.ok
+        rules = page.locator('.tree-item[draggable="true"]')
+        expect(rules.first.locator(".node-id")).to_have_text("company#C1")
+        with page.expect_response(lambda r: r.url.endswith("/move-rule")) as dropped:
+            rules.nth(1).drag_to(rules.first, target_position={"x": 5, "y": 2})
+        assert dropped.value.ok
+        expect(rules.nth(1).locator(".node-id")).to_have_text("company#C1")
         assert (source / "CONTEXT.src.md").read_bytes() == original
         click("Library")
         empty = base / "Empty"

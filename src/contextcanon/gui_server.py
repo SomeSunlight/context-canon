@@ -36,7 +36,7 @@ from . import work_status, import_findings, artifact_tracker, work_records, work
 class ProjectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     scope: str
-    action: Literal["review", "apply", "onboard", "edit", "cleanup", "restore", "recover", "forget"]
+    action: Literal["review", "apply", "onboard", "edit", "read", "cleanup", "restore", "recover", "forget"]
     name: str = ""
     destination: str = ""
     revision: str | None = None
@@ -86,7 +86,8 @@ class AuthoringSelection(BaseModel):
 
 
 class MoveRule(AuthoringSelection):
-    direction: Literal["up", "down"]
+    direction: Literal["up", "down", "before", "after"]
+    anchor: str | None = Field(default=None, min_length=1, max_length=8192)
 
 
 class PasteRules(AuthoringSelection):
@@ -271,6 +272,9 @@ class Session:
                 except (ContextCanonError, OSError, ValueError) as exc:
                     unavailable.append(Coverage(scope, Availability.UNAVAILABLE,
                                                 reason=str(exc)))
+            from .context_graph import tree_metadata
+            self.tree_metadata = {key: item for projection in projections
+                                  for key, item in tree_metadata(projection).items()}
             if self.profile and not projections and not unavailable:
                 self.identity = hashlib.sha256(b"empty profile").hexdigest()
                 self.app = None
@@ -287,7 +291,8 @@ class Session:
         with self.lock:
             if self.identity is None:
                 raise HTTPException(409, "Observation invalidated; refresh explicitly.")
-            return {"sources": self.profile.info if self.profile else None,
+            return {"tree_metadata": self.tree_metadata,
+                    "sources": self.profile.info if self.profile else None,
                     "observation": self.identity, "editable_scopes": sorted(self.edit_scopes),
                     "processing_scopes":sorted(self.processing), "work_edit_scopes":sorted(self.work_edit_scopes),
                     "durable_edit_scopes":sorted(self.durable_edit_scopes),"durable_work_scopes":sorted(self.durable_work_scopes),
@@ -786,6 +791,10 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                         return result
                     if scope not in session.workspaces or profile.info[scope].get("mode") != "YAML":
                         raise GraphError("Open verified YAML before editing")
+                    if data.action == "read":
+                        session.edit_scopes -= {scope}
+                        session.durable_edit_scopes -= {scope}
+                        return session.library()
                     if data.action == "edit":
                         if scope not in session.edit_scopes:
                             session.workspaces[scope] = profile.edit_runtime(scope, session.workspaces[scope])
@@ -909,9 +918,16 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     def move_rule(data: MoveRule):
         with session.lock:
             selected, owner, command, expected = session._authoring_selection(data, "rule", False)
+            anchor = None
+            if data.anchor is not None:
+                other, parent, _, _ = session._authoring_selection(
+                    data.model_copy(update={"address": data.anchor}), "rule", False)
+                if owner["node"]["address"] != parent["node"]["address"]:
+                    raise GraphError("Reorder Rules within the same Node")
+                anchor = other["detail"]["id"]
             try:
                 command.move_rule(owner["detail"]["path"], expected=expected,
-                                  rule_id=selected["detail"]["id"], direction=data.direction)
+                                  rule_id=selected["detail"]["id"], direction=data.direction, anchor=anchor)
             except ContextCanonError as exc:
                 session._authoring_error(exc)
             session.identity = None

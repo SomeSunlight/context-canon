@@ -82,6 +82,7 @@ export function Sources({data, selected, choose, open, update, workspace}: {
           <div className="project-line"><div><Checkbox disabled={!ids.length} checked={!!count&&count===ids.length} indeterminate={!!count&&count<ids.length}
             onChange={e=>toggle(ids,e.target.checked)}><strong>{c.scope.split(" · ")[0]}</strong></Checkbox> <span className="format">{source.mode}</span>
           <p className="muted location">{source.location}</p></div>
+          <Access scope={c.scope} data={data} update={update}/>
           <Project scope={c.scope} data={data} update={update}/></div>
           {c.reason&&<Alert type="warning" message={c.reason}/>}
           <details open={!!filter}><summary>{count} of {ids.length} Nodes selected</summary>
@@ -95,6 +96,28 @@ export function Sources({data, selected, choose, open, update, workspace}: {
       })}
     </>}
   </main>;
+}
+
+export function Access({scope,data,update}:{scope:string;data:Response;update:(data:Response)=>void}){
+  const [pending,setPending]=useState(false);
+  const [error,setError]=useState("");
+  const source=data.sources?.[scope];
+  if(!source)return null;
+  if(source.revision)return <small>Remote snapshot · Read only</small>;
+  if(source.mode!=="YAML")return <small>Read only{source.mode==="Markdown · read only"?" · Upgrade in Library to edit a copy":""}</small>;
+  const enabled=data.editable_scopes?.includes(scope);
+  async function toggle(){
+    setPending(true);setError("");
+    try{update(await request("project",{scope,action:enabled?"read":"edit"}));}
+    catch(e){setError(String(e));}
+    finally{setPending(false);}
+  }
+  return <div className="access">
+    <strong>{enabled?"✎ Editing":"🔒 Read only"} · {scope.split(" · ")[0]}</strong>
+    <Button size="small" loading={pending} onClick={()=>void toggle()}>{enabled?"Switch to read only":"Edit project for this session"}</Button>
+    <small>{enabled?"All Nodes in this project save locally.":"Editing allows local writes to all Nodes in this project."}</small>
+    {error&&<Alert type="error" message={error}/>}
+  </div>;
 }
 
 type Review={revision:string;nodes?:string[];warnings?:string[];changes?:string[]};
@@ -128,7 +151,7 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
     <fieldset disabled={pending} className="source-form">
 
       {source.revision?<p>Cached files remain in your private profile.</p>:source.mode==="Recovery required"?
-      <Button onClick={()=>void run("recover")}>Recover interrupted write from this profile</Button>:review?<><p>{operation==="review"?(empty?"Create YAML and a verified checkpoint in this empty folder?":"Write the reviewed snapshot as a separate project with YAML authority and a verified checkpoint?"):(operation==="cleanup"?"Retire these verified projections?":"Restore these compatibility files?")}</p>
+      <Button onClick={()=>void run("recover")}>Recover interrupted write from this profile</Button>:review?<><p>{operation==="review"?(empty?"Create YAML and a verified checkpoint in this empty folder?":"Write the reviewed snapshot as a separate project with YAML authority and a verified checkpoint?"):(operation==="cleanup"?"Remove or reduce the listed generated files? YAML stays intact.":"Rebuild the listed generated files from the current checkpoint?")}</p>
         <ul>{(review.nodes??review.changes??[]).map(path=><li key={path}>{path}</li>)}</ul>
         {review.warnings?.map((warning,i)=><p key={i}>{warning}</p>)}
         {upgrade&&<><p>The copy includes untracked files and excludes Git metadata. Keep the original for recovery.</p>
@@ -138,10 +161,13 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
       </>:empty||upgrade?<>{empty&&<label>Context name<Input placeholder="Context name" value={name} onChange={e=>setName(e.target.value)}/></label>}
         <Button onClick={()=>void run("review")}>Review {empty?"creation":"upgrade"}</Button></>:
       source.mode==="YAML"?<>
-        <p>Editing saves local YAML and checkpoints. Refresh or restart to revoke access.</p>
-        <Button disabled={data.editable_scopes?.includes(scope)} onClick={()=>void run("edit")}>Enable editing for this session</Button>
-        <Button onClick={()=>void run("cleanup")}>Review projection cleanup</Button>
-        <Button onClick={()=>void run("restore")}>Review projection recovery</Button>
+        <p>Generated Markdown files let other tools read your Context. Both actions show the file list before you confirm.</p>
+        <Popover content="Remove or reduce generated files on disk. ContextCanon still reads the YAML. Other tools may lose access.">
+          <Button onClick={()=>void run("cleanup")}>Review removing generated files</Button>
+        </Popover>
+        <Popover content="Rebuild generated files for other tools from the current checkpoint. This does not undo edits.">
+          <Button onClick={()=>void run("restore")}>Review rebuilding generated files</Button>
+        </Popover>
       </>:source.mode==="Onboarding required"?<>
         <p>Initialize the reviewed Markdown workflow in this local Git root. This writes onboarding files and Git policy.</p>
         {plan?<p>Continue with Step 01 in {plan}</p>:<Button onClick={()=>void run("onboard")}>Initialize onboarding</Button>}

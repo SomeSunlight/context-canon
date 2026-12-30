@@ -1,5 +1,5 @@
 import {RuleClipboard} from "./clipboard";
-import {Sources} from "./sources";
+import {Access,Sources} from "./sources";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Alert, Button, Checkbox, ConfigProvider, Empty, Input, Modal, Segmented, Select, Spin, Tag, Tree, Tooltip } from "antd";
@@ -128,6 +128,52 @@ function Library({data, loaded, setLoaded, open}: {
   </main>;
 }
 
+type Position="before"|"after";
+const TreeActions=React.createContext<{
+  library:Response;drag:React.MutableRefObject<Node|undefined>;busy:boolean;
+  move:(direction:Position,node:Node,anchor:Node)=>void;
+}|null>(null);
+
+function TreeItem({node:n}:{node:Node}){
+  const actions=React.useContext(TreeActions)!;
+  const meta=actions.library.tree_metadata?.[n.address];
+  const status=meta?.comparison;
+  const draggable=!actions.busy&&n.kind==="rule"&&n.role==="local"&&!!actions.library.editable_scopes?.includes(n.scope);
+  function position(event:React.DragEvent<HTMLSpanElement>):Position|undefined{
+    const from=actions.drag.current;
+    if(!draggable||!from||from.address===n.address||from.owner_occurrence!==n.owner_occurrence)return;
+    const box=event.currentTarget.getBoundingClientRect();
+    return event.clientY<box.top+box.height/2?"before":"after";
+  }
+  return <span className="tree-item" draggable={draggable}
+    title={draggable?"Drag above or below another local Rule in this Node":undefined}
+    onDragStart={e=>{
+      if(!draggable)return;
+      actions.drag.current=n;
+      e.dataTransfer.effectAllowed="move";
+      e.dataTransfer.setData("application/x-contextcanon-rule","move");
+    }}
+    onDragEnd={()=>{actions.drag.current=undefined;}}
+    onDragOver={e=>{
+      const side=position(e);
+      if(side){e.preventDefault();e.dataTransfer.dropEffect="move";e.currentTarget.dataset.drop=side;}
+    }}
+    onDragLeave={e=>{delete e.currentTarget.dataset.drop;}}
+    onDrop={e=>{
+      e.preventDefault();delete e.currentTarget.dataset.drop;
+      const side=position(e),from=actions.drag.current;
+      actions.drag.current=undefined;
+      if(side&&from)actions.move(side,from,n);
+    }}>
+    <span className="kind-glyph" aria-hidden="true">{draggable?"⠿ §":n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
+    <span>{n.label}{meta&&<small className="node-id">{meta.label}
+      {status&&<span className={"comparison "+status} title="Comparison with the observed origin in this project. Refresh to check again.">
+        {status==="match"?"✓ Matches local origin":status==="different"?"△ Differs from local origin":"? Origin not compared"}
+      </span>}
+    </small>}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}
+  </span>;
+}
+
 function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
   const groups = new Map<string,Node[]>();
   for (const n of nodes) {
@@ -148,11 +194,9 @@ function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
     const order = (role:string) => roleOrder.includes(role) ? roleOrder.indexOf(role) : roleOrder.length;
     const children = Array.from(byRole.entries()).sort(([a],[b])=>order(a)-order(b)||a.localeCompare(b)).map(([role,rows])=>({
       key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false, className:"role-group",
-      children:rows.map(n=>({key:n.address, title:<span className="tree-item">
-        <span className="kind-glyph" aria-hidden="true">{n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
-        <span>{["context","rule","topic"].includes(n.kind)&&<small className="node-id">{n.aliases[0]} </small>}{n.label}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}</span>}))
+      children:rows.map(n=>({key:n.address, title:<TreeItem node={n}/>}))
     }));
-    return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope"> · {context.scope} · {short(context.revision)}</small>}</span>,
+    return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope">{context.aliases[0]} · {context.scope} · {short(context.revision)}</small>}</span>,
       selectable:!!context, children};
   });
 }
@@ -581,16 +625,18 @@ function App() {
     }
     setLibrary(data);
   }
-  async function moveRule(direction:"up"|"down"){
-    if(!library||!routeNode||!selectedContext||moving)return;
+  const drag=useRef<Node|undefined>(undefined);
+  async function moveRule(direction:"up"|"down"|Position,node=routeNode,anchor?:Node){
+    const context=contexts.find(c=>c.address===node?.owner_occurrence);
+    if(!library||!node||!context||moving)return;
     setMoving(true);setRevealError("");
     try{
-      const next=await request("move-rule",{observation:library.observation,loaded,address:routeNode.address,direction});
+      const next=await request("move-rule",{observation:library.observation,loaded,address:node.address,direction,anchor:anchor?.address});
       replaceLibrary(next);
-      const owner=next.nodes?.find(n=>n.scope===selectedContext.scope&&n.object===selectedContext.object);
+      const owner=next.nodes?.find(n=>n.scope===context.scope&&n.object===context.object);
       if(owner){
         setCurrent(owner.address);
-        const lookup=await query({observation:next.observation,loaded,current:owner.address,operation:"lookup",address:routeNode.object});
+        const lookup=await query({observation:next.observation,loaded,current:owner.address,operation:"lookup",address:node.object});
         const moved=lookup.nodes?.find(n=>n.role==="local");
         route(moved?.address??owner.address);
         setRevealEpoch(e=>e+1);
@@ -652,7 +698,7 @@ function App() {
           <aside className="sidebar" aria-label="Knowledge navigation">
             {library.sources&&selectedContext&&<div className="view-note">
               {scope==="selected"?selected.length+" Nodes checked in Library":scope==="current"?"Only "+selectedContext.label+" and its accepted knowledge":"Every available Node in Library"}
-              <div>{library.editable_scopes?.includes(selectedContext.scope)?"Editing enabled · changes are saved locally":library.sources[selectedContext.scope]?.revision?"Remote snapshot · read only":library.sources[selectedContext.scope]?.mode==="YAML"?"Read only · enable editing under Library → Project actions":"Read only · use Upgrade project in Library for an editable copy"}</div>
+              <Access key={selectedContext.scope} scope={selectedContext.scope} data={library} update={replaceLibrary}/>
             </div>}
             <Button size="small" disabled={!address||!common} loading={revealBusy} onClick={()=>void reveal()}>Reveal selected object</Button>
             {routeNode&&<Button size="small" onClick={()=>setUsageId(routeNode.object)}>Find Usages</Button>}
@@ -677,12 +723,14 @@ function App() {
               <Select mode="multiple" aria-label="Filter types" placeholder="All types" value={kinds.length?kinds:["all"]} onChange={v=>{
                   setKinds(v[v.length-1]==="all"?[]:v.filter(k=>k!=="all"));resetPage();}}
                 options={[{value:"all",label:"All types"},...(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed","explains"]:["context","rule","topic","resource","resource-path","package-file","exception","explanation"]).map(v=>({value:v,label:v}))]}/></div>
+            <TreeActions.Provider value={{library,drag,busy:moving,move:moveRule}}>
             {grouped?roots.map(root=><WorkspaceBranch key={root.address+JSON.stringify(kinds)}
               root={root} observation={library.observation} active={root.address===selectedContext?.address}
               address={address} kinds={kinds} open={open} reveal={revealEpoch}/>):browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
               term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:
               tree.length?<Tree aria-label="Observed knowledge tree" key={library.observation+scope+selectedContext?.address+offset+revealEpoch} treeData={tree} defaultExpandedKeys={expandedKeys}
                 selectedKeys={[address]} onSelect={keys=>{const n=foundNodes.find(x=>x.address===keys[0]);if(n)open(n);else if(typeof keys[0]==="string"&&keys[0].startsWith("occ:"))route(keys[0]);}}/>:<Empty description="No observed objects"/>}
+            </TreeActions.Provider>
             {browse.data?.page&&<div className="pagination"><Button size="small" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-pageSize))}>Previous</Button>
               <span role="status">{(browse.data.nodes??browse.data.edges??[]).length?offset+1:0}–{offset+(browse.data.nodes??browse.data.edges??[]).length} / {browse.data.page.observed_count} observed</span>
               <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}

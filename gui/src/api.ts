@@ -11,6 +11,7 @@ export type DocumentContent = {status: "available"|"unavailable"; revision?: {sh
 export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
   replacement?:string;
+  tree_metadata?:Record<string,{label:string;comparison:"match"|"different"|"unknown"|null}>;
   sources?: Record<string,{location:string;revision:string|null;mode?:string;runtime?:string}>;
   editable_scopes?: string[];
   processing_scopes?:string[];work_edit_scopes?:string[];processing_nodes?:Record<string,string[]>;

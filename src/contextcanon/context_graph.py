@@ -269,6 +269,41 @@ class _Builder:
         return carrier
 
 
+def tree_metadata(projection: ContextProjection):
+    """Compare against the same project's observed origins, never remote latest."""
+    details = projection.details
+    current = {o.object: o for o in projection.current}
+    local = {o.object: o for o, d in details.items() if d.role == "local"}
+    result = {}
+    for occurrence, detail in details.items():
+        obj = occurrence.object
+        status = None
+        if obj.kind in ("rule", "topic"):
+            label = obj.namespace + "#" + obj.local_id
+            if detail.role in ("inherited", "accepted-parent", "accepted-reference"):
+                origin = local.get(obj)
+                if origin and origin.revision and occurrence.revision:
+                    status = "match" if occurrence.revision == origin.revision else "different"
+                else:
+                    status = "unknown"
+        elif obj.kind == "context":
+            label = obj.local_id
+            if detail.role.startswith("accepted-"):
+                origin = current.get(obj)
+                if origin:
+                    a, b = detail.data(), details[origin].data()
+                    same = (a["node"]["version"] == b["node"]["version"] and
+                            a["normalized_digest"] == b["normalized_digest"] and
+                            a["package_digest"] == b["package_digest"])
+                    status = "match" if same else "different"
+                else:
+                    status = "unknown"
+        else:
+            continue
+        result[occurrence.address] = {"label": label, "comparison": status}
+    return result
+
+
 def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
                      revisions: Mapping[Path, ObjectRef], *, accepted_contents=None, authorities=None) -> ContextProjection:
     """Build one explicitly loaded repository observation from the typed engine.

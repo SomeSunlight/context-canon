@@ -1,5 +1,11 @@
 # Plan
 
+## I6.7 daily editing (#144, draft #159)
+
+- [x] Expose reversible project editing at the point of use and explain generated files.
+- [x] Reorder local Rules by dropping within one owner in one checked write. Show qualified IDs and observed local comparisons without changing YAML.
+- [x] Extend installed and API checks. Track exact-head qualification on draft #159.
+
 ## I6.7 owner feedback — Library and Workspace (#144, #159)
 
 Make the checked Nodes directly usable together. Preserve processing, edit and acceptance boundaries.

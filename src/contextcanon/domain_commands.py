@@ -48,17 +48,28 @@ class DomainCommands:
             raise TypedNodeError("Legacy discovery changed since preview")
         return self._write(path, expected, replacement)
 
-    def move_rule(self, path, *, expected, rule_id, direction):
-        """Move one authored Rule by one position without changing its identity."""
+    def move_rule(self, path, *, expected, rule_id, direction, anchor=None):
+        """Move within one authored list with a single revision-checked write."""
         node = self._node(path, expected)
         rules = list(node.rules)
         index = next((i for i, row in enumerate(rules) if row.id == rule_id), None)
-        if index is None or direction not in ("up", "down"):
-            raise TypedNodeError("Choose an authored local Rule and a direction")
-        target = index + (-1 if direction == "up" else 1)
-        if not 0 <= target < len(rules):
-            raise TypedNodeError("The Rule is already at that end of the list")
-        rules[index], rules[target] = rules[target], rules[index]
+        if index is None:
+            raise TypedNodeError("Choose an authored local Rule")
+        moved = rules.pop(index)
+        if direction in ("up", "down") and anchor is None:
+            target = index + (-1 if direction == "up" else 1)
+            if not 0 <= target <= len(rules):
+                raise TypedNodeError("The Rule is already at that end of the list")
+        elif direction in ("before", "after") and anchor:
+            target = next((i for i, row in enumerate(rules) if row.id == anchor), None)
+            if target is None:
+                raise TypedNodeError("Choose a different Rule in the same Node")
+            target += int(direction == "after")
+        else:
+            raise TypedNodeError("Invalid Rule position")
+        if target == index:
+            return None
+        rules.insert(target, moved)
         return self._write(path, expected, replace(node, rules=tuple(rules)))
 
     def paste_rules(self, path, *, expected, rules, before=None, cut=False):
