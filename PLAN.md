@@ -2,6 +2,7 @@
 
 ## I6.7 daily editing (#144, draft #159)
 
+- [x] Reserve the loopback port before loading a profile or printing a session link. Exercise a duplicate installed launch.
 - [x] Expose reversible project editing at the point of use and explain generated files.
 - [x] Reorder local Rules by dropping within one owner in one checked write. Show qualified IDs and observed local comparisons without changing YAML.
 - [x] Extend installed and API checks. Track exact-head qualification on draft #159.

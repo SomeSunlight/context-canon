@@ -98,6 +98,11 @@ def local_trial(tool, browser, base):
 
     with running(tool, base, offline=True) as url:
         page.goto(url)
+        duplicate = subprocess.run([tool, "gui"], cwd=base, timeout=30, text=True,
+                                   env=dict(os.environ, CONTEXTCANON_PROFILE=str(base / "duplicate")),
+                                   capture_output=True)
+        assert duplicate.returncode == 2 and "local port 8765" in duplicate.stderr
+        assert "#session=" not in duplicate.stdout and not (base / "duplicate").exists()
         add(source)
         page.get_by_text("0 of 1 Nodes selected", exact=True).wait_for()
         assert list(source.iterdir()) == [source / "CONTEXT.src.md"]

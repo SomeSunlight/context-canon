@@ -4,6 +4,8 @@
 
 Implemented from 5458726. Installed Chromium checks cover project access toggling and drag ordering. See draft #159 for qualification. Keep project grants explicit, protect history and compare only observed content within a project. No schema migration or implicit processing.
 
+The server reserves its loopback port before opening the profile or printing a URL. A local duplicate launch failed without a link and the first server remained available. Separate ports do not coordinate sessions.
+
 ## Library and Workspace follow-up (#144, draft #159)
 
 Owner feedback on 77a59ec identified missing selection navigation and obscured projects. Preserve original directories and project history when replacing an upgraded Library entry. See PLAN for the current block.

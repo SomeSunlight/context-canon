@@ -983,16 +983,24 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
 def launch(manifest, *, port=8765, assets=None, edit_scopes=(), processing_manifest=None, processing_routes=None,work_edit_scopes=(),durable_edit_scopes=(),durable_work_scopes=()):
     import sys
     import uvicorn
-    host = f"127.0.0.1:{port}"
-    token = secrets.token_urlsafe(32)
-    if assets is None:
-        assets = Path(__file__).parent / "data" / "gui"
-    print("Loading explicitly authorized Context observations...", file=sys.stderr, flush=True)
-    app = create_app(manifest, host=host, token=token, assets=assets, edit_scopes=edit_scopes,
-                     processing_manifest=processing_manifest,processing_routes=processing_routes,work_edit_scopes=work_edit_scopes,
-                     durable_edit_scopes=durable_edit_scopes,durable_work_scopes=durable_work_scopes)
-    # Fragment never enters HTTP request logs. Browser exchanges it for a
-    # per-tab sessionStorage bearer and removes it from the visible route.
-    print(f"Open ContextCanon in your browser: http://{host}/#session={token}", flush=True)
-    uvicorn.run(app, host="127.0.0.1", port=port, proxy_headers=False,
-                access_log=False, server_header=False)
+    import socket
+    try:
+        listener = socket.create_server(("127.0.0.1", port))
+    except OSError as exc:
+        raise OSError(f"Cannot open local port {port}. Check for an existing ContextCanon "
+                      f"window or server before starting again. ({exc})") from exc
+    with listener:
+        host = f"127.0.0.1:{port}"
+        token = secrets.token_urlsafe(32)
+        if assets is None:
+            assets = Path(__file__).parent / "data" / "gui"
+        print("Loading explicitly authorized Context observations...", file=sys.stderr, flush=True)
+        app = create_app(manifest, host=host, token=token, assets=assets, edit_scopes=edit_scopes,
+                         processing_manifest=processing_manifest,processing_routes=processing_routes,work_edit_scopes=work_edit_scopes,
+                         durable_edit_scopes=durable_edit_scopes,durable_work_scopes=durable_work_scopes)
+        # Fragment never enters HTTP request logs. Browser exchanges it for a
+        # per-tab sessionStorage bearer and removes it from the visible route.
+        print(f"Open ContextCanon in your browser: http://{host}/#session={token}", flush=True)
+        config = uvicorn.Config(app, host="127.0.0.1", port=port, proxy_headers=False,
+                                access_log=False, server_header=False)
+        uvicorn.Server(config).run(sockets=[listener])
