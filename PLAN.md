@@ -2,6 +2,7 @@
 
 ## I6.7 review clarity (#144, draft #159)
 
+- [x] Name the project copy, suggest a sibling destination and explain where edits and Git history live before confirmation.
 - [x] Handle normal GUI interruption cleanly. Isolate Linux checkout builds from uv.lock and old wheel outputs.
 - [x] Support consecutive local Rule creation from the active Rule and verify the upgraded copy after an offline restart.
 - [x] Summarize multi-Node upgrade scope and repeated notices. Shorten visible tree IDs, retain full references and explain missing comparisons. Cover both single and multi-Node reviews in the installed trial.

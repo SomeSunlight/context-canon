@@ -638,7 +638,7 @@ function App() {
       setSelected(next.map(n=>n.address));
       if(data.replacement){
         try{localStorage.setItem("selection:"+data.registry_key,JSON.stringify(next.map(personalKey)));}catch{setFailure("Cannot save selection.");}
-        setSaveNotice({message:"YAML project verified. The original folder is unchanged.",warning:false});
+        setSaveNotice({message:"Project ready in Library. The original files are unchanged.",warning:false});
       }
       setLoaded(data.coverage.map(c=>c.scope));
     }

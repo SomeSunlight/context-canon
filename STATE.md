@@ -2,6 +2,7 @@
 
 ## Upgrade review and tree clarity (#144, draft #159)
 
+Clarify that upgrade publishes a separate project copy of the reviewed snapshot and leaves the original checkout untouched.
 Linux checkout update follow-up. Reproduced a KeyboardInterrupt traceback on normal GUI shutdown. Keep builds outside the project dependency lock.
 Current owner task is creating Rules in a local project. Exercise two successive writes and reopen the same project read-only.
 

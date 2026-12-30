@@ -80,7 +80,7 @@ export function Sources({data, selected, choose, open, update, workspace}: {
         if(filter&&!visible.length)return null;
         return <section key={c.scope} className="workspace">
           <div className="project-line"><div><Checkbox disabled={!ids.length} checked={!!count&&count===ids.length} indeterminate={!!count&&count<ids.length}
-            onChange={e=>toggle(ids,e.target.checked)}><strong>{c.scope.split(" · ")[0]}</strong></Checkbox> <span className="format">{source.mode}</span>
+            onChange={e=>toggle(ids,e.target.checked)}><strong>{c.scope.split(" · ")[0]}</strong></Checkbox> <span className="format">{source.mode==="YAML"?"Ready":source.mode==="Markdown · read only"?"Read only":source.mode}</span>
           <p className="muted location">{source.location}</p></div>
           <Access scope={c.scope} data={data} update={update}/>
           <Project scope={c.scope} data={data} update={update}/></div>
@@ -104,7 +104,7 @@ export function Access({scope,data,update}:{scope:string;data:Response;update:(d
   const source=data.sources?.[scope];
   if(!source)return null;
   if(source.revision)return <small>Remote snapshot · Read only</small>;
-  if(source.mode!=="YAML")return <small>Read only{source.mode==="Markdown · read only"?" · Upgrade in Library to edit a copy":""}</small>;
+  if(source.mode!=="YAML")return <small>Read only{source.mode==="Markdown · read only"?" · Create an editable copy in Library":""}</small>;
   const enabled=data.editable_scopes?.includes(scope);
   async function toggle(){
     setPending(true);setError("");
@@ -152,29 +152,38 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
       if(action==="onboard")setPlan((result as unknown as {plan:string}).plan);
       else if(!revision&&["review","cleanup","restore"].includes(action)){
         setReview(result as unknown as Review);setOperation(action);
+        if(upgrade)setDestination(previous=>previous||source.location+"-editable");
       }else{setReview(undefined);update(result);}
     }catch(e){setError(String(e));}
     finally{setPending(false);}
   }
-  return <details><summary>{source.revision?"Source details":empty?"Create Context":upgrade?"Upgrade project":source.mode==="Onboarding required"?"Onboarding":"Project actions"}</summary>
-    {upgrade&&!source.revision&&<p>Make an editable YAML copy. The original folder stays intact. <Popover trigger="click" title="What changes?" content={<div style={{maxWidth:320}}>Review prepares a temporary copy and verifies it. Applying writes the new folder and replaces this entry in your Library. The original Markdown files stay on disk. This can take several minutes.</div>}><Button size="small" aria-label="About upgrading">Info</Button></Popover></p>}
+  return <details><summary>{source.revision?"Source details":empty?"Create Context":upgrade?"Editable project copy":source.mode==="Onboarding required"?"Onboarding":"Project actions"}</summary>
+    {upgrade&&!source.revision&&<>
+      <p>To edit Rules, make a separate copy of the whole project. Only ContextCanon data changes format. The original stays untouched.</p>
+      <p>The copy includes subfolders and untracked files, but no Git history. Keep it private.</p>
+      {!review&&<p>Preview prepares a temporary copy. This can take a few minutes.</p>}
+    </>}
     {pending&&<p role="status"><Spin size="small"/> {upgrade?"Preparing and verifying the copy. This can take several minutes…":"Verifying project…"}</p>}
     {error&&<Alert type="error" message={error}/>}
     <fieldset disabled={pending} className="source-form">
 
       {source.revision?<p>Cached files remain in your private profile.</p>:source.mode==="Recovery required"?
-      <Button onClick={()=>void run("recover")}>Recover interrupted write from this profile</Button>:review?<>{upgrade?<UpgradeSummary review={review}/>:<><p>{operation==="review"?"Create an editable Context in this empty folder?":(operation==="cleanup"?"Remove or reduce the listed generated files? YAML stays intact.":"Rebuild the listed generated files from the current checkpoint?")}</p>
+      <Button onClick={()=>void run("recover")}>Recover interrupted write from this profile</Button>:review?<>{upgrade?<UpgradeSummary review={review}/>:<><p>{operation==="review"?"Create an editable Context in this empty folder?":(operation==="cleanup"?"Remove or reduce the listed generated files? Your Rules stay intact.":"Rebuild the listed generated files from the current checkpoint?")}</p>
         {review.changes&&<ul>{review.changes.map(path=><li key={path}>{path}</li>)}</ul>}
         </>}
-        {upgrade&&<><p>The copy includes untracked files but no Git history. It replaces this Library entry. Your original folder stays on disk.</p>
-          <label>New folder for the YAML copy<Input placeholder="New private folder (absolute path)" value={destination} onChange={e=>setDestination(e.target.value)}/></label></>}
-        <Button type="primary" onClick={()=>void run(operation==="review"?"apply":operation,review.revision)}>Apply reviewed changes</Button>
+        {upgrade&&<>
+          <label>New folder for the project copy<Input value={destination} onChange={e=>setDestination(e.target.value)}/></label>
+          <small>Choose a new folder outside the original project. ContextCanon creates it for you.</small>
+          <Alert type="info" message="This copy will replace the original in your Library."
+            description="New Rules will be saved only in the copy. They will not appear in the original Git checkout."/>
+        </>}
+        <Button type="primary" disabled={upgrade&&!destination.trim()} onClick={()=>void run(operation==="review"?"apply":operation,review.revision)}>{upgrade?"Create project copy":"Apply reviewed changes"}</Button>
         <Button onClick={()=>setReview(undefined)}>Cancel</Button>
       </>:empty||upgrade?<>{empty&&<label>Context name<Input placeholder="Context name" value={name} onChange={e=>setName(e.target.value)}/></label>}
-        <Button onClick={()=>void run("review")}>Review {empty?"creation":"upgrade"}</Button></>:
+        <Button onClick={()=>void run("review")}>{empty?"Review creation":"Preview project copy"}</Button></>:
       source.mode==="YAML"?<>
         <p>Generated Markdown files let other tools read your Context. Both actions show the file list before you confirm.</p>
-        <Popover content="Remove or reduce generated files on disk. ContextCanon still reads the YAML. Other tools may lose access.">
+        <Popover content="Remove or reduce generated files on disk. ContextCanon can still read your Rules. Other tools may lose access.">
           <Button onClick={()=>void run("cleanup")}>Review removing generated files</Button>
         </Popover>
         <Popover content="Rebuild generated files for other tools from the current checkpoint. This does not undo edits.">
