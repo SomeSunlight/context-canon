@@ -125,9 +125,13 @@ def local_trial(tool, browser, base):
         expect(page.locator(".workspace")).to_have_count(1)
         project.get_by_text("1 of 1 Nodes selected", exact=True).wait_for()
         click("Open workspace (1)")
-        click("Switch to read only")
-        click("Edit project for this session")
-        page.get_by_role("button", name="Switch to read only").wait_for()
+        page.get_by_role("heading", name="Company", exact=True).wait_for()
+        sidebar = page.get_by_role("complementary", name="Knowledge navigation")
+        for action in ("Switch to read only", "Edit project for this session"):
+            with page.expect_response(lambda r: r.url.endswith("/project")) as grant:
+                sidebar.get_by_role("button", name=action, exact=True).click()
+            assert grant.value.ok, grant.value.status
+        sidebar.get_by_role("button", name="Switch to read only").wait_for()
         page.locator(".tree-item").filter(has_text="Team practice").first.click()
         click("Find Usages")
         page.get_by_role("dialog").locator(".result-row").first.wait_for()
