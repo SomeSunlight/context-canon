@@ -1,5 +1,9 @@
 # Plan
 
+## I6.7 review clarity (#144, draft #159)
+
+- [x] Summarize multi-Node upgrade scope and repeated notices. Shorten visible tree IDs, retain full references and explain missing comparisons. Cover both single and multi-Node reviews in the installed trial.
+
 ## I6.7 daily editing (#144, draft #159)
 
 - [x] Reserve the loopback port before loading a profile or printing a session link. Exercise a duplicate installed launch.

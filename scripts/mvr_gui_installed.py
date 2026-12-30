@@ -109,6 +109,7 @@ def local_trial(tool, browser, base):
         page.get_by_role("checkbox", name="Company", exact=True).check()
         page.get_by_text("Upgrade project", exact=True).click()
         click("Review upgrade")
+        page.get_by_text("Main project folder", exact=True).wait_for()
         upgraded = base / "Working"
         page.get_by_placeholder("New private folder (absolute path)").fill(str(upgraded))
         click("Apply reviewed changes")
@@ -134,11 +135,12 @@ def local_trial(tool, browser, base):
             click("↑ Move up")
         assert move.value.ok
         rules = page.locator('.tree-item[draggable="true"]')
-        expect(rules.first.locator(".node-id")).to_have_text("company#C1")
+        expect(rules.first.locator(".node-id")).to_have_text("C1")
+        expect(rules.first.locator(".node-id")).to_have_attribute("title", "company#C1")
         with page.expect_response(lambda r: r.url.endswith("/move-rule")) as dropped:
             rules.nth(1).drag_to(rules.first, target_position={"x": 5, "y": 2})
         assert dropped.value.ok
-        expect(rules.nth(1).locator(".node-id")).to_have_text("company#C1")
+        expect(rules.nth(1).locator(".node-id")).to_have_text("C1")
         assert (source / "CONTEXT.src.md").read_bytes() == original
         click("Library")
         empty = base / "Empty"
@@ -174,6 +176,11 @@ def local_trial(tool, browser, base):
         add(large)
         many = page.locator(".workspace").filter(has_text=str(large))
         many.get_by_text("0 of 11 Nodes selected",exact=True).wait_for()
+        many.get_by_text("Upgrade project", exact=True).click()
+        many.get_by_role("button", name="Review upgrade").click()
+        expect(many.locator(".upgrade-summary li")).to_have_count(11, timeout=60000)
+        expect(many.get_by_text("The original formatting", exact=False)).to_have_count(1)
+        many.get_by_role("button", name="Cancel").click()
         click("Clear")
         many.get_by_role("checkbox",name="Many",exact=True).check()
         click("Workspace")

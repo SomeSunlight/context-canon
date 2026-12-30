@@ -1,5 +1,9 @@
 # Current State
 
+## Upgrade review and tree clarity (#144, draft #159)
+
+Implemented from 3de2f93. See draft #159 for exact-head checks. Simplify the presentation of multi-Node reviews, IDs and unavailable comparisons without changing source or acceptance semantics.
+
 ## Daily editing (#144, draft #159)
 
 Implemented from 5458726. Installed Chromium checks cover project access toggling and drag ordering. See draft #159 for qualification. Keep project grants explicit, protect history and compare only observed content within a project. No schema migration or implicit processing.

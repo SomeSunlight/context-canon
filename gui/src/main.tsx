@@ -134,10 +134,18 @@ const TreeActions=React.createContext<{
   move:(direction:Position,node:Node,anchor:Node)=>void;
 }|null>(null);
 
+function compactId(id:string){
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)?id.slice(0,8)+"…":id;
+}
+
 function TreeItem({node:n}:{node:Node}){
   const actions=React.useContext(TreeActions)!;
   const meta=actions.library.tree_metadata?.[n.address];
   const status=meta?.comparison;
+  const hint=status==="unknown"
+    ?"No matching source is available in this project to check for updates. You can keep reading without upgrading."
+    :status?"Compared with the source loaded in this project. Refresh to check again.":"";
+  const id=n.kind==="context"?meta?.label:n.aliases[0];
   const draggable=!actions.busy&&n.kind==="rule"&&n.role==="local"&&!!actions.library.editable_scopes?.includes(n.scope);
   function position(event:React.DragEvent<HTMLSpanElement>):Position|undefined{
     const from=actions.drag.current;
@@ -166,9 +174,9 @@ function TreeItem({node:n}:{node:Node}){
       if(side&&from)actions.move(side,from,n);
     }}>
     <span className="kind-glyph" aria-hidden="true">{draggable?"⠿ §":n.kind==="rule"?"§":n.kind==="topic"?"◈":n.kind==="context"?"▤":"·"}</span>
-    <span>{n.label}{meta&&<small className="node-id">{meta.label}
-      {status&&<span className={"comparison "+status} title="Comparison with the observed origin in this project. Refresh to check again.">
-        {status==="match"?"✓ Matches local origin":status==="different"?"△ Differs from local origin":"? Origin not compared"}
+    <span>{n.label}{meta&&<small className="node-id" title={[meta.label,hint].filter(Boolean).join(" · ")}>{compactId(id||meta.label)}
+      {status&&<span className={"comparison "+status} title={hint}>
+        {status==="match"?"✓ Matches local origin":status==="different"?"△ Differs from local origin":"ⓘ"}
       </span>}
     </small>}</span>{n.availability!=="known"&&<span className="warning"> ?</span>}
   </span>;
@@ -196,7 +204,7 @@ function treeData(nodes:Node[], contexts:Node[]): TreeDataNode[] {
       key:"group:"+owner+":"+role, title:roleName(role)+" ("+rows.length+")", selectable:false, className:"role-group",
       children:rows.map(n=>({key:n.address, title:<TreeItem node={n}/>}))
     }));
-    return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope">{context.aliases[0]} · {context.scope} · {short(context.revision)}</small>}</span>,
+    return {key:context?.address??"owner:"+owner, title:<span><strong>{context?.label??"Observed owner"}</strong>{context&&<small className="tree-scope"><span title={context.aliases[0]}>{compactId(context.aliases[0]??"")}</span> · {context.scope} · {short(context.revision)}</small>}</span>,
       selectable:!!context, children};
   });
 }
@@ -219,7 +227,7 @@ function WorkspaceBranch({root,observation,active,address,kinds,open,reveal}:{
       <Button type="text" size="small" aria-label={(expanded?"Collapse ":"Expand ")+root.label}
         aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{expanded?"▾":"▸"}</Button>
       <button className="branch-name" onClick={()=>{setExpanded(true);open(root);}}>
-        {root.label}<small>{root.scope.split(" · ")[0]} · {root.aliases[0]}</small>
+        {root.label}<small>{root.scope.split(" · ")[0]} · <span title={root.aliases[0]}>{compactId(root.aliases[0]??"")}</span></small>
       </button>
     </div>
     {expanded&&(page.error?<Alert type="warning" message={page.error}/>:!page.data?<Spin size="small"/>:<>
@@ -238,7 +246,7 @@ function WorkspaceBranch({root,observation,active,address,kinds,open,reveal}:{
 function NodeRows({nodes, open}: {nodes:Node[];open:(n:Node)=>void}) {
   if(!nodes.length) return <Empty description="No matching observed objects"/>;
   return <div className="rows">{nodes.map(n=><button className="result-row" key={n.address} onClick={()=>open(n)}>
-    <span><strong>{n.label}</strong><small>{n.aliases[0]} · {n.scope} · {n.kind} · {roleName(n.role)}</small></span>
+    <span><strong>{n.label}</strong><small><span title={n.aliases[0]}>{compactId(n.aliases[0]??"")}</span> · {n.scope} · {n.kind} · {roleName(n.role)}</small></span>
     <span className="muted revision">{short(n.revision)}</span>
   </button>)}</div>;
 }

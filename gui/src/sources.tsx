@@ -121,6 +121,18 @@ export function Access({scope,data,update}:{scope:string;data:Response;update:(d
 }
 
 type Review={revision:string;nodes?:string[];warnings?:string[];changes?:string[]};
+function UpgradeSummary({review}:{review:Review}){
+  const paths=review.nodes??[];
+  const notices=new Set(review.warnings);
+  const retained=notices.delete("Original source presentation and comments retained in sealed evidence, not all represented as editable typed fields.");
+  return <div className="upgrade-summary">
+    <strong>One editable copy · {paths.length} {paths.length===1?"Node":"Nodes"}</strong>
+    <ul>{paths.map(path=><li key={path}>{path==="."?"Main project folder":path}</li>)}</ul>
+    {retained&&<p>The original formatting and comments are preserved, but some cannot be edited in the new format.</p>}
+    {[...notices].map(warning=><Alert key={warning} type="warning" message={warning}/>)}
+  </div>;
+}
+
 function Project({scope,data,update}:{scope:string;data:Response;update:(data:Response)=>void}){
   const [name,setName]=useState("");
   const [destination,setDestination]=useState("");
@@ -151,10 +163,10 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
     <fieldset disabled={pending} className="source-form">
 
       {source.revision?<p>Cached files remain in your private profile.</p>:source.mode==="Recovery required"?
-      <Button onClick={()=>void run("recover")}>Recover interrupted write from this profile</Button>:review?<><p>{operation==="review"?(empty?"Create YAML and a verified checkpoint in this empty folder?":"Write the reviewed snapshot as a separate project with YAML authority and a verified checkpoint?"):(operation==="cleanup"?"Remove or reduce the listed generated files? YAML stays intact.":"Rebuild the listed generated files from the current checkpoint?")}</p>
-        <ul>{(review.nodes??review.changes??[]).map(path=><li key={path}>{path}</li>)}</ul>
-        {review.warnings?.map((warning,i)=><p key={i}>{warning}</p>)}
-        {upgrade&&<><p>The copy includes untracked files and excludes Git metadata. Keep the original for recovery.</p>
+      <Button onClick={()=>void run("recover")}>Recover interrupted write from this profile</Button>:review?<>{upgrade?<UpgradeSummary review={review}/>:<><p>{operation==="review"?"Create an editable Context in this empty folder?":(operation==="cleanup"?"Remove or reduce the listed generated files? YAML stays intact.":"Rebuild the listed generated files from the current checkpoint?")}</p>
+        {review.changes&&<ul>{review.changes.map(path=><li key={path}>{path}</li>)}</ul>}
+        </>}
+        {upgrade&&<><p>The copy includes untracked files but no Git history. It replaces this Library entry. Your original folder stays on disk.</p>
           <label>New folder for the YAML copy<Input placeholder="New private folder (absolute path)" value={destination} onChange={e=>setDestination(e.target.value)}/></label></>}
         <Button type="primary" onClick={()=>void run(operation==="review"?"apply":operation,review.revision)}>Apply reviewed changes</Button>
         <Button onClick={()=>setReview(undefined)}>Cancel</Button>
