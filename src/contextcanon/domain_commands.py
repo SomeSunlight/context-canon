@@ -78,9 +78,11 @@ class DomainCommands:
         node = self._node(path, expected)
         if not rules or len({(r.origin_node_id, r.id) for r in rules}) != len(rules):
             raise TypedNodeError("Select distinct Rules")
+        if not cut:
+            node = node.numbered()
         remaining = list(node.rules)
         inserted = []
-        used = {r.id for r in node.rules}
+        used = {r.id for r in node.rules} | {row.id for row in node.short_ids}
         for rule in rules:
             if cut:
                 if rule not in remaining:
@@ -98,17 +100,21 @@ class DomainCommands:
             if index is None:
                 raise TypedNodeError("Choose a destination outside the cut selection")
         remaining[index:index] = inserted
-        return self._write(path, expected, replace(node, rules=tuple(remaining)))
+        updated = replace(node, rules=tuple(remaining))
+        return self._write(path, expected, updated if cut else updated.numbered())
 
     def put_rule(self, path, *, expected, rule_id, title, statement, why, group,
                  create=False):
         node = self._node(path, expected)
+        if create and any(row.kind == "rule" and row.id == rule_id for row in node.short_ids):
+            raise TypedNodeError("This rule identity already has a reserved short ID")
         matches = [r for r in node.rules if r.id == rule_id]
         if (create and matches) or (not create and len(matches) != 1):
             raise TypedNodeError("Rule creation requires unused ID; edit requires exact existing local Rule ID")
         rule = Rule(rule_id, title, statement, why, group, node.metadata.id, node.metadata.name)
         rules = (*node.rules, rule) if create else tuple(rule if r.id == rule_id else r for r in node.rules)
-        return self._write(path, expected, replace(node, rules=rules))
+        updated = replace(node.numbered() if create else node, rules=rules)
+        return self._write(path, expected, updated.numbered() if create else updated)
 
     def put_explanation(self, path, *, expected, rule_id, text):
         """Separate local non-normative annotation, explicitly bound to a Rule revision."""
@@ -127,7 +133,7 @@ class DomainCommands:
         """Allocate a stable local identity once, independent of wording."""
         from .authoring import _fresh_id
         node = self._node(path, expected)
-        identity = _fresh_id("RULE", {r.id for r in node.rules})
+        identity = _fresh_id("RULE", {r.id for r in node.rules} | {row.id for row in node.short_ids})
         receipt = self.put_rule(path, expected=expected, rule_id=identity,
                                 title=title, statement=statement, why=why,
                                 group=group, create=True)
@@ -135,12 +141,15 @@ class DomainCommands:
 
     def put_topic(self, path, *, expected, topic_id, title, condition, targets, create=False):
         node = self._node(path, expected)
+        if create and any(row.kind == "topic" and row.id == topic_id for row in node.short_ids):
+            raise TypedNodeError("This topic identity already has a reserved short ID")
         matches = [t for t in node.topics if t.id == topic_id]
         if (create and matches) or (not create and len(matches) != 1):
             raise TypedNodeError("Topic creation requires unused ID; edit requires exact existing local Topic ID")
         topic = Topic(topic_id, title, condition, tuple(targets), node.metadata.id, node.metadata.name)
         topics = (*node.topics, topic) if create else tuple(topic if t.id == topic_id else t for t in node.topics)
-        return self._write(path, expected, replace(node, topics=topics))
+        updated = replace(node.numbered() if create else node, topics=topics)
+        return self._write(path, expected, updated.numbered() if create else updated)
 
     def local_topic(self, path, *, expected, topic_id):
         """Read exact authored targets, not compiler-rewritten package locators."""
@@ -162,7 +171,7 @@ class DomainCommands:
         node = self._node(path, expected)
         create = topic_id is None
         if create:
-            topic_id = _fresh_id("TOPIC", {t.id for t in node.topics})
+            topic_id = _fresh_id("TOPIC", {t.id for t in node.topics} | {row.id for row in node.short_ids})
         ids = {}
         for topic in node.topics:
             for target in topic.targets:

@@ -162,7 +162,7 @@ def local_trial(tool, browser, base):
         assert move.value.ok
         rules = page.locator('.tree-item[draggable="true"]')
         expect(rules.first.locator(".node-id")).to_have_text("C1")
-        expect(rules.nth(1).locator(".node-id")).to_have_count(0)
+        expect(rules.nth(1).locator(".node-id")).to_have_text("#1")
         with page.expect_response(lambda r: r.url.endswith("/move-rule")) as dropped:
             rules.nth(1).drag_to(rules.first, target_position={"x": 5, "y": 2})
         assert dropped.value.ok
@@ -187,8 +187,11 @@ def local_trial(tool, browser, base):
         page.goto(url)
         page.get_by_role("heading", name="Company", exact=True).wait_for()
         page.get_by_role("button", name="Edit project for this session").wait_for()
-        for title in ("Review tests", "Review evidence"):
-            page.locator(".tree-item").filter(has_text=title).click()
+        for number, title in enumerate(("Review tests", "Review evidence"), start=2):
+            row = page.locator(".tree-item").filter(has_text=title)
+            expect(row.locator(".node-id")).to_have_text(f"#{number}")
+            row.click()
+            expect(page.locator(".document .meta code")).to_have_text(f"#{number}")
             page.get_by_role("heading", name=title, exact=True).wait_for()
             expect(page.get_by_role("button", name="Edit Rule", exact=True)).to_have_count(0)
         click("Library")

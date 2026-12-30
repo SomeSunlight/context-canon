@@ -7,7 +7,7 @@ occurrences. A logical ID is never silently resolved to its latest revision.
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -352,6 +352,14 @@ def project_contexts(scope: str, compiled: Mapping[Path, CompiledNode],
         local = b.elements(owner, owner, node.local_rules, node.local_topics, files, origins,
                            role="local", local_navigation=True, contents=contents)
         if authorities is not None:
+            # Only local occurrences use this owner's numbers. Accepted packages
+            # never acquire aliases from another revision of their origin.
+            for row in authorities[path].short_ids:
+                occurrence = local.get(ObjectId(row.kind, node.metadata.id, row.id))
+                if occurrence is not None:
+                    vertex = b.vertices[occurrence]
+                    b.vertices[occurrence] = replace(vertex, aliases=_aliases(
+                        *vertex.aliases, f"#{row.number}", f"{node.metadata.id}#{row.number}"))
             for explanation in authorities[path].explanations:
                 rule = local[ObjectId("rule", node.metadata.id, explanation.rule_id)]
                 detail = {**asdict(explanation),

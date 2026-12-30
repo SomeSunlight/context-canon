@@ -443,6 +443,8 @@ class TypedWorkspace:
 
     @staticmethod
     def _check_edit(baseline, node):
+        if not set(baseline.short_ids).issubset(node.short_ids):
+            raise TypedNodeError("Keep existing short IDs reserved, including removed items")
         if node.metadata.id != baseline.metadata.id:
             raise TypedNodeError("Ordinary authoring cannot change Node identity")
         if (node.sources, node.parents, node.accepted_local) != (

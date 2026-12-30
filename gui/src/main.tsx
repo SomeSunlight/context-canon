@@ -139,6 +139,8 @@ function readableId(n:Node){
   // Rule and Topic aliases start with the original ID and origin-name#ID.
   // Only additional declared addresses may stand in for generated IDs.
   if(n.kind!=="context"){
+    const local=n.aliases.slice(2).find(a=>/^#[1-9][0-9]*$/.test(a));
+    if(local&&n.role==="local")return local;
     const addresses=n.aliases.slice(2).filter(a=>/^[A-Za-z0-9_-]*#[0-9]+$/.test(a));
     if(addresses.length===1)return addresses[0];
   }
@@ -666,7 +668,8 @@ function App() {
   function resetPage(){setOffset(0);}
   function saved(result:RuleEditResult,kind="Rule"){
     setDraft(undefined);setTopicDraft(undefined);setExplanationDraft(undefined);
-    setSaveNotice({message:result.warning??kind+" saved. Accepted packages are unchanged.",warning:!!result.warning});
+    const number=result.saved_node?.aliases.find(alias=>/^#[1-9][0-9]*$/.test(alias));
+    setSaveNotice({message:result.warning??[kind,number,"saved. Accepted packages are unchanged."].filter(Boolean).join(" "),warning:!!result.warning});
     if(result.library)replaceLibrary(result.library);
     else setFailure(kind+" saved, but observation needs explicit refresh.");
     if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);setRevealEpoch(e=>e+1);open(result.saved_node);}

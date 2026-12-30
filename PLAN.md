@@ -1,5 +1,11 @@
 # Plan
 
+## I6.7 persistent short IDs (#144, draft #159)
+
+- [x] Persist owner-local Rule and Topic numbers for generated identities on creation and copy. Preserve existing IDs and reserve old numbers across later edits.
+- [x] Expose short IDs to scoped lookup, search and the GUI without changing accepted packages or previews.
+- [x] Add coverage for collisions, reservations, stale edits, reordering and offline restart. Track installed product checks on #159.
+
 ## I6.7 existing-folder upgrade (#144, draft #159)
 
 Owner approved the existing folder as the default on December 30. Only the user may apply a reviewed change to a real project.
@@ -15,7 +21,7 @@ Owner approved the existing folder as the default on December 30. Only the user 
 - [x] Support consecutive local Rule creation from the active Rule and verify the upgraded copy after an offline restart.
 - [x] Summarize multi-Node upgrade scope and repeated notices. Shorten visible tree IDs, retain full references and explain missing comparisons. Cover both single and multi-Node reviews in the installed trial.
 - [x] Keep generated identities in technical details, prefer declared short references and retain readable existing IDs.
-- [ ] Follow up on persistent owner-local allocation, reservations and offline collision handling under architecture §0E. Explicit aliases alone do not close this requirement.
+- [x] Persist local Rule and Topic numbers, retain reservations and reject duplicate assignments on combined input. Offline conflict resolution remains manual.
 
 ## I6.7 daily editing (#144, draft #159)
 

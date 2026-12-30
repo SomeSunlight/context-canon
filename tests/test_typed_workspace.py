@@ -31,6 +31,44 @@ def edge(name, path, identity, relationship="parent"):
 
 
 class TypedWorkspaceTests(unittest.TestCase):
+    def test_short_ids_survive_removal_and_refuse_collisions(self):
+        from contextcanon.domain_commands import DomainCommands
+        from contextcanon.typed_nodes import ShortId
+        from contextcanon.application_api import ApplicationObservation
+        w = self.activate()
+        path = self.repo / "parent"
+        def read():
+            nodes, revisions = w.read_authorities()
+            return nodes[path], revisions[path]
+
+        node, rev = read()
+        self.assertNotIn(b"short_ids:", node.encode())
+        initial = replace(node.rules[0], id="ONB-0F2AC9BA30B8")
+        w.edit("parent", expected=rev, content=replace(node, rules=(initial,)).encode())
+        cmd = DomainCommands(w)
+        fields = dict(title="Test", statement="Do this", why="Try it", group="Test")
+        first, _ = cmd.create_rule("parent", expected=read()[1], **fields)
+        node, rev = read()
+        self.assertEqual((ShortId(1, "rule", initial.id), ShortId(2, "rule", first)), node.short_ids)
+        conflicting = replace(node, short_ids=(*node.short_ids, ShortId(2, "topic", "other")))
+        with self.assertRaisesRegex(TypedNodeError, "Conflicting short ID #2"):
+            conflicting.encode()
+        with self.assertRaisesRegex(TypedNodeError, "reserved"):
+            w.edit("parent", expected=rev, content=replace(node, short_ids=()).encode())
+        w.edit("parent", expected=rev, content=replace(node, rules=(initial,)).encode())
+        with self.assertRaisesRegex(TypedNodeError, "reserved"):
+            cmd.put_rule("parent", expected=read()[1], rule_id=first, create=True, **fields)
+        second, _ = cmd.create_rule("parent", expected=read()[1], **fields)
+        cmd.put_rule("parent", expected=read()[1], rule_id=second, **{**fields, "title":"Renamed"})
+        node, rev = read()
+        self.assertEqual(ShortId(3, "rule", second), node.short_ids[-1])
+        app = ApplicationObservation.load({"demo": self.open()})
+        self.assertEqual("unknown", app.lookup(app.all_loaded(), "#2")["status"])
+        hit = app.lookup(app.all_loaded(), "#3")
+        self.assertEqual("unique", hit["status"])
+        self.assertEqual("Renamed", hit["nodes"][0]["label"])
+        self.assertEqual(hit["nodes"], app.lookup(app.all_loaded(), "p#3")["nodes"])
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="ccw-")
         self.addCleanup(self.tmp.cleanup)

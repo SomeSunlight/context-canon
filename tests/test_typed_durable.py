@@ -26,6 +26,35 @@ def packages(w):
 
 
 class DurableTests(unittest.TestCase):
+    def test_offline_clone_continues_local_numbers_and_preserves_owner_scope(self):
+        from contextcanon.application_api import ApplicationObservation
+        checkpoint(self.w)
+        commands = DomainCommands(self.w, project_owned=True)
+        fields = dict(title="Check", statement="Check output.", why="Stability.", group="Tests")
+        for path in ("parent", "reader"):
+            rev = self.w.read_authorities()[1][self.repo / path]
+            commands.create_rule(path, expected=rev, **fields)
+        self.commit("numbered local Rules")
+        clone = self.base / "clone"
+        git(self.base, "clone", "--no-local", "--no-hardlinks", "--no-recurse-submodules",
+            str(self.repo), str(clone))
+        git(clone, "remote", "remove", "origin")
+        w = self.reopen(clone, self.base / "fresh")
+        app = ApplicationObservation.load({"company": w})
+        self.assertEqual("ambiguous", app.lookup(app.all_loaded(), "#1")["status"])
+        self.assertEqual("unique", app.lookup(app.all_loaded(), "p#1")["status"])
+        parent = clone / "parent"
+        node = w.read_authorities()[0][parent]
+        cmd = DomainCommands(w, project_owned=True)
+        cmd.put_topic("parent", expected=w.read_authorities()[1][parent], create=True,
+                      topic_id="TOPIC-ABCDEF123456", title="Extra", condition="If needed",
+                      targets=node.topics[0].targets)
+        cmd.create_rule("parent", expected=w.read_authorities()[1][parent], **fields)
+        rows = w.read_authorities()[0][parent].short_ids
+        self.assertEqual([(1, "rule"), (2, "topic"), (3, "rule")],
+                         [(x.number, x.kind) for x in rows])
+        self.assertEqual(node.short_ids[0], rows[0])
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="ccdur-")
         self.addCleanup(temp.cleanup)

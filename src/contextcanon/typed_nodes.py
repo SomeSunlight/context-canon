@@ -6,7 +6,7 @@ is performed here.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, fields, is_dataclass
+from dataclasses import asdict, dataclass, fields, is_dataclass, replace
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import json
@@ -76,7 +76,7 @@ def _decode(kind, value, path):
                                  f"unknown {sorted(set(value) - keys)}")
         return kind(**{f.name: _decode(hints[f.name], value[f.name], f"{path}.{f.name}")
                        for f in fields(kind)})
-    if kind is str and type(value) is str:
+    if kind in (str, int) and type(value) is kind:
         return value
     raise TypedNodeError(f"{path}: expected {kind!r}")
 
@@ -151,6 +151,19 @@ class DiscoveryLocation:
 
 
 @dataclass(frozen=True)
+class ShortId:
+    number: int
+    kind: Literal["rule", "topic"]
+    id: str
+
+
+_GENERATED = re.compile(
+    r"(?:(?:RULE|TOPIC|ONB)-[a-f0-9]{12}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
 class NodeAuthority:
     metadata: NodeMetadata
     sources: tuple[SourceRef, ...]
@@ -166,6 +179,25 @@ class NodeAuthority:
     accepted_local: tuple[PackageDependency, ...]
     explanations: tuple[RuleExplanation, ...] = ()
     discovery: tuple[DiscoveryLocation, ...] | None = None
+
+    # The owner retains bindings even when the corresponding item is removed.
+    short_ids: tuple[ShortId, ...] = ()
+
+    def numbered(self):
+        """Allocate only for generated IDs. Never derive an address on read."""
+        rows = list(self.short_ids)
+        known = {(row.kind, row.id) for row in rows}
+        items = [("rule", r.id) for r in self.rules] + [("topic", t.id) for t in self.topics]
+        reserved = {identity for _, identity in items}
+        number = max((row.number for row in rows), default=0)
+        for kind, identity in items:
+            if (kind, identity) in known or not _GENERATED.fullmatch(identity):
+                continue
+            number += 1
+            while f"#{number}" in reserved:
+                number += 1
+            rows.append(ShortId(number, kind, identity))
+        return replace(self, short_ids=tuple(rows))
 
     def parsed(self, node_root: Path, repo_root: Path) -> ParsedNode:
         self.validate()
@@ -197,6 +229,16 @@ class NodeAuthority:
         m = self.metadata
         require(nonempty(m.id, m.name, m.version), "Missing Node identity")
         unique(m.adapters, "adapter")
+        existing = {item.id for item in (*self.rules, *self.topics)}
+        numbers = set()
+        for row in self.short_ids:
+            require(type(row.number) is int and row.number > 0 and
+                    row.kind in ("rule", "topic") and nonempty(row.id), "Invalid short ID")
+            label = f"#{row.number}"
+            require(row.number not in numbers and label not in existing,
+                    f"Conflicting short ID {label}. Preserve both technical IDs and resolve the branch conflict before continuing.")
+            numbers.add(row.number)
+        unique(((row.kind, row.id) for row in self.short_ids), "short ID binding")
         require(set(m.adapters) <= {"agents", "goose"}, "Unsupported adapter")
         imports = (*self.parents, *self.sources)
         unique((ref.id for ref in imports), "import identity")
@@ -276,6 +318,8 @@ class NodeAuthority:
         payload = _plain(asdict(self))
         if self.discovery is None:
             del payload["discovery"]  # Pre-migration authority retains exact original bytes.
+        if not self.short_ids:
+            del payload["short_ids"]
         if not self.explanations:
             del payload["explanations"]  # Preserve existing empty-schema authority bytes.
         return yaml.dump({"schema": SCHEMA, **payload},
@@ -289,6 +333,7 @@ class NodeAuthority:
             from .schema_compatibility import require_schema
             require_schema(raw, (SCHEMA,), TypedNodeError)
             del raw["schema"]
+            raw.setdefault("short_ids", [])
             raw.setdefault("explanations", [])
             raw.setdefault("discovery", None)
             result = _decode(cls, raw, "node")

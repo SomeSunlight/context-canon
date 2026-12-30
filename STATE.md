@@ -1,5 +1,9 @@
 # Current State
 
+## Short IDs for authoring (#144, draft #159)
+
+Implemented from 5e2a95a. See #159 for exact-head qualification. Added owner-local numbering for newly authored Rules and Topics, including previously generated IDs at first creation. Keep exact technical identities and authored readable IDs intact. No live project changes.
+
 ## Existing-folder upgrade (#144, draft #159)
 
 Implemented from 3ba45fd. Owner approved an explicit in-place option as the default with file review and verified recovery. No actual migration, staging, commit or automatic edits to owner projects. Test copies remain separate.
@@ -11,7 +15,7 @@ Linux checkout update follow-up. Reproduced a KeyboardInterrupt traceback on nor
 Current owner task is creating Rules in a local project. Exercise two successive writes and reopen the same project read-only.
 
 Implemented from 3de2f93. See draft #159 for exact-head checks. Simplify the presentation of multi-Node reviews, IDs and unavailable comparisons without changing source or acceptance semantics.
-Human addresses are only partially implemented. Scoped explicit aliases are resolvable. Automatic permanent numbers and offline collision handling remain open despite the previous I2 summary. Never substitute a row index.
+Scoped explicit aliases remain available. Automatic local numbers are persisted for generated Rule and Topic identities. Offline collisions are detected on combined input and require manual resolution.
 
 ## Daily editing (#144, draft #159)
 

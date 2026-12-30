@@ -670,7 +670,9 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(authored.rules,revised.rules[:-1])
         rule=revised.rules[-1]
         self.assertTrue(rule.id.startswith("RULE-"))
-        self.assertEqual(replace(authored,rules=(*authored.rules,rule)),revised)
+        self.assertEqual(replace(authored,rules=(*authored.rules,rule)).numbered(),revised)
+        self.assertIn("#1", result["saved_node"]["aliases"])
+        self.assertEqual(rule.id, revised.short_ids[0].id)
         self.assertEqual(payload["statement"],rule.statement)
         self.assertEqual(rule.id,self.query("detail",address=result["saved_node"]["address"]).json()["detail"]["id"])
         new_parent=next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
@@ -779,6 +781,7 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(original.topics,authored.topics[:-1])
         topic=authored.topics[-1]
         self.assertTrue(topic.id.startswith("TOPIC-"))
+        self.assertIn("#1", created["aliases"])
         self.assertEqual("GUIDE",topic.targets[0].resource_id)
         self.assertTrue(topic.targets[1].resource_id.startswith("RESOURCE-"))
         self.assertEqual(fields,post("topic-draft",created["address"]).json())
