@@ -668,7 +668,7 @@ function App() {
   function resetPage(){setOffset(0);}
   function saved(result:RuleEditResult,kind="Rule"){
     setDraft(undefined);setTopicDraft(undefined);setExplanationDraft(undefined);
-    const number=result.saved_node?.aliases.find(alias=>/^#[1-9][0-9]*$/.test(alias));
+    const number=result.saved_node?.kind===kind.toLowerCase()&&result.saved_node.aliases.find(alias=>/^#[1-9][0-9]*$/.test(alias));
     setSaveNotice({message:result.warning??[kind,number,"saved. Accepted packages are unchanged."].filter(Boolean).join(" "),warning:!!result.warning});
     if(result.library)replaceLibrary(result.library);
     else setFailure(kind+" saved, but observation needs explicit refresh.");

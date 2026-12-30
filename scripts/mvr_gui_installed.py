@@ -179,6 +179,7 @@ def local_trial(tool, browser, base):
             create.get_by_label("Rule statement · normative").fill(title + " before approval.")
             create.get_by_label("Why · rationale").fill("Make decisions reproducible.")
             click("Create Rule")
+            page.get_by_text(f"Rule #{index + 2} saved. Accepted packages are unchanged.", exact=True).wait_for()
             page.get_by_role("heading", name=title, exact=True).wait_for()
         assert "Review evidence" in (source / "CONTEXT.node.yaml").read_text()
         assert "Review evidence" not in (upgraded / "CONTEXT.node.yaml").read_text()
