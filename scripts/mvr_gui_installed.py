@@ -128,7 +128,7 @@ def local_trial(tool, browser, base):
         page.keyboard.press("Escape")
         click("Copy (1)")
         click("Paste before")
-        page.get_by_role("button", name="Add Rule", exact=True).wait_for()
+        expect(page.locator(".tree-item").filter(has_text="Team practice")).to_have_count(2, timeout=30000)
         assert (upgraded / "CONTEXT.node.yaml").read_text().count("Check the examples.") == 2
         page.locator(".tree-item").filter(has_text="C1").first.click()
         with page.expect_response(lambda r: r.url.endswith("/move-rule")) as move:
