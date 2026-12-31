@@ -278,6 +278,7 @@ def tree_metadata(projection: ContextProjection):
     for occurrence, detail in details.items():
         obj = occurrence.object
         status = None
+        origin = None
         if obj.kind in ("rule", "topic"):
             label = obj.namespace + "#" + obj.local_id
             if detail.role in ("inherited", "accepted-parent", "accepted-reference"):
@@ -300,7 +301,10 @@ def tree_metadata(projection: ContextProjection):
                     status = "unknown"
         else:
             continue
-        result[occurrence.address] = {"label": label, "comparison": status}
+        data = detail.data()
+        result[occurrence.address] = {"label": label, "comparison": status,
+                                      "group": data.get("group"), "origin": data.get("origin_node_name"),
+                                      "original": origin.address if origin else None}
     return result
 
 

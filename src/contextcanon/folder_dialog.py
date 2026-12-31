@@ -8,6 +8,8 @@ from .dependency_core import GraphError
 
 
 def choose_folder():
+    if os.name != "nt" and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        raise GraphError("No desktop display available")
     if os.name == "nt":
         program = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell",
                                "v1.0", "powershell.exe")

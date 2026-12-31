@@ -1,3 +1,4 @@
+import {FolderChooser} from "./chooser";
 import {useState} from "react";
 import {Alert, Button, Checkbox, Input, Select, Popover, Spin} from "antd";
 import {request} from "./api";
@@ -13,13 +14,14 @@ export function Sources({data, selected, choose, open, update, workspace}: {
   const [pending,setPending]=useState(false);
   const [error,setError]=useState("");
   const [filter,setFilter]=useState("");
+  const [picker,setPicker]=useState(false);
   const [picking,setPicking]=useState(false);
   async function browse(){
     setPicking(true);setError("");
     try{
       const result=await request("choose-folder",{}) as unknown as {path:string};
       if(result.path)setLocation(result.path);
-    }catch(e){setError(String(e));}
+    }catch{setPicker(true);}
     finally{setPicking(false);}
   }
   const local=kind==="local";
@@ -41,6 +43,7 @@ export function Sources({data, selected, choose, open, update, workspace}: {
     choose(checked?[...new Set([...selected,...ids])]:selected.filter(id=>!ids.includes(id)));
   }
   return <main className="library personal">
+    {picker&&<FolderChooser close={()=>setPicker(false)} choose={path=>{setLocation(path);setPicker(false);}}/>}
     <div className="library-title"><div>
       <h1>{data.coverage.length?"Library":"Sources"}</h1>
       <p>{data.coverage.length?"Check projects or individual Nodes to view them together.":"Choose where to look for your projects."}</p>
@@ -59,7 +62,7 @@ export function Sources({data, selected, choose, open, update, workspace}: {
         <div className="folder-line"><Input id="source-location" aria-label="Source location" disabled={pending||picking} value={location}
           placeholder={local?"Absolute folder path":kind==="github"?"owner/repository":"HTTPS repository URL without credentials"}
           onChange={e=>setLocation(e.target.value)}/>
-        {local&&<Button loading={picking} disabled={pending} onClick={()=>void browse()}>Browse…</Button>}</div></>}
+        {local&&<Button loading={picking} disabled={pending} onClick={()=>void browse()}>Browse…</Button>}{local&&<Button title="Browse server folders without a desktop" onClick={()=>setPicker(true)}>Folders</Button>}</div></>}
         {!local&&<><label htmlFor="source-ref">Branch, tag or commit</label><Input id="source-ref" aria-label="Revision" disabled={pending} value={ref} placeholder="Branch, tag or commit" onChange={e=>setRef(e.target.value)}/></>}
         <Button type={data.coverage.length?"default":"primary"} disabled={picking||(!location.trim()&&kind!=="official")} loading={pending} onClick={()=>void add()}>Add source</Button>
       </div>

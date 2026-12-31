@@ -117,6 +117,12 @@ class Topic:
 
 
 @dataclass(frozen=True)
+class GroupedTopic(Topic):
+    """Opt-in grouping keeps the serialized form of older Topics unchanged."""
+    group: str
+
+
+@dataclass(frozen=True)
 class PackageDependency:
     id: str
     name: str

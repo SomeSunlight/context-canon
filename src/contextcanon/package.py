@@ -18,7 +18,7 @@ from .model import (
     RuleRemoval,
     ResourceOrigin,
     Topic,
-    TopicTarget,
+    TopicTarget, GroupedTopic,
 )
 from .parser import ContextCanonError
 from .resource_layout import ORIGINS_PATH, ORIGINS_SCHEMA, legacy_namespace
@@ -754,7 +754,9 @@ def _parse_topic(value: Any, index: int) -> Topic:
         _parse_target(target, index, target_index)
         for target_index, target in enumerate(_list(item.get("targets"), f"topics[{index}].targets"))
     )
-    return Topic(
+    cls = GroupedTopic if "group" in item else Topic
+    return cls(
+        **({"group": _string(item["group"], "group")} if "group" in item else {}),
         id=_string(item.get("id"), f"topics[{index}].id"),
         title=_string(item.get("title"), f"topics[{index}].title"),
         condition=_string(item.get("condition"), f"topics[{index}].condition"),

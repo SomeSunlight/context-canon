@@ -61,6 +61,7 @@ class Query(BaseModel):
     kinds: list[str] | None = Field(default=None, max_length=32)
     roles: list[str] | None = Field(default=None, max_length=32)
     tree: bool = False
+    effective_tree: bool = False
     incident: bool = False
     direction: Literal["outgoing", "incoming", "both"] = "both"
     offset: int = Field(default=0, ge=0, le=1_000_000)
@@ -83,6 +84,12 @@ class AuthoringSelection(BaseModel):
     observation: str = Field(min_length=64, max_length=64)
     loaded: list[str] = Field(max_length=200)
     address: str = Field(min_length=1, max_length=8192)
+
+
+class ReferenceChoice(AuthoringSelection):
+    contexts: bool = False
+    name: str = ""
+    document: str | None = Field(default=None, max_length=11200000)
 
 
 class MoveRule(AuthoringSelection):
@@ -115,6 +122,7 @@ class TargetEdit(BaseModel):
 
 
 class TopicEdit(AuthoringSelection):
+    group: str | None = Field(default=None,max_length=200)
     title: str = Field(min_length=1, max_length=1000)
     condition: str = Field(min_length=1, max_length=16000)
     targets: list[TargetEdit] = Field(min_length=1, max_length=100)
@@ -517,6 +525,7 @@ class Session:
             except ContextCanonError as exc:
                 self._authoring_error(exc)
             return {"title": topic.title, "condition": topic.condition,
+                    **({"group": topic.group} if hasattr(topic, "group") else {}),
                     "targets": [{"kind": t.kind, "locator": t.locator, "intent": t.intent,
                                  "why": t.why} for t in topic.targets]}
 
@@ -541,7 +550,7 @@ class Session:
                 elif kind == "topic":
                     identity, receipt = command.author_topic(
                         path, expected=expected, topic_id=None if create else selected["detail"]["id"],
-                        title=edit.title, condition=edit.condition,
+                        title=edit.title, condition=edit.condition, group=edit.group,
                         targets=tuple(TopicTarget(**t.model_dump()) for t in edit.targets))
                 else:
                     fields = edit.model_dump(include={"title", "statement", "why", "group"})
@@ -609,6 +618,10 @@ class Session:
                 result = app.contexts(scope)
             elif op == "nodes":
                 result = app.nodes(scope, kinds=kinds, roles=roles, tree=query.tree)
+                if query.effective_tree:
+                    result["nodes"] = [n for n in result["nodes"] if
+                        (n["role"] in ("local", "inherited") and n["kind"] in ("rule", "topic"))
+                        or (n["role"] in ("current", "accepted-parent", "accepted-reference") and n["kind"] == "context")]
             elif op == "edges":
                 result = app.edges(scope, kinds=kinds, incident=query.incident)
             elif op == "lookup":
@@ -715,7 +728,7 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                 # The server binds only loopback; reject large query bodies
                 # before Pydantic parsing, including chunked transfer.
                 length = request.headers.get("content-length")
-                if length is None or not length.isdigit() or int(length) > 65536:
+                if length is None or not length.isdigit() or int(length) > (11220000 if request.url.path == "/api/v1/reference-choices" else 65536):
                     return JSONResponse({"detail": "Bounded Content-Length required"}, status_code=413)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
@@ -750,6 +763,14 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
         return session.refresh()
 
     if session.profile:
+        @app.post("/api/v1/folders")
+        def folders(data: SourceRequest):
+            from .gui_choices import folders as list_folders
+            try:
+                return list_folders(data.location)
+            except (ContextCanonError, OSError, ValueError) as exc:
+                raise GraphError(str(exc)) from exc
+
         @app.post("/api/v1/choose-folder")
         def choose_folder():
             from .folder_dialog import choose_folder as pick
@@ -937,6 +958,22 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
     @app.post("/api/v1/create-topic")
     def create_topic(data: TopicEdit):
         return session.edit_topic(data, create=True)
+
+    @app.post("/api/v1/reference-choices")
+    def reference_choices(data: ReferenceChoice):
+        from .gui_choices import choices, import_document
+        with session.lock:
+            _, owner, command, expected = session._authoring_selection(data, "topic", True)
+            path = owner["detail"]["path"]
+            try:
+                if data.document is not None:
+                    if not session.profile:
+                        raise GraphError("Import a document only from an editable personal project")
+                    command._node(path, expected)
+                    return {"items": [import_document(command.workspace, path, data.name, data.document)]}
+                return {"items": choices(command.workspace, path, data.contexts)}
+            except (ContextCanonError, OSError, ValueError) as exc:
+                raise GraphError(str(exc)) from exc
 
     @app.post("/api/v1/move-rule")
     def move_rule(data: MoveRule):

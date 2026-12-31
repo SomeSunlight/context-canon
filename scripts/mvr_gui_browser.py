@@ -195,7 +195,7 @@ def smoke(url, output):
         page.locator(".result-row").first.wait_for()
         page.screenshot(path=str(output/"04-cross-context-search.png"))
         search.fill("")
-        page.locator(".controls .ant-select").filter(has_text="Knowledge").click()
+        page.locator(".controls .ant-select").filter(has_text="Context view").click()
         page.locator(".ant-select-item-option-content:visible").filter(has_text="Raw Edges").click()
         page.locator(".edge-row").first.wait_for()
         page.screenshot(path=str(output/"05-raw-edges.png"))
@@ -208,7 +208,7 @@ def smoke(url, output):
         search.fill("CCW-TOPIC-OPERATOR-PROGRESS")
         search.press("Enter")
         page.locator(".result-row").filter(has_text="Progress feedback for long-running operations").first.click()
-        page.get_by_role("heading",name="Targets",exact=True).wait_for()
+        page.get_by_role("heading",name="References",exact=True).wait_for()
         link = page.get_by_role("button",name="operator-progress.md",exact=True)
         link.wait_for()
         page.screenshot(path=str(output/"07-topic.png"))
@@ -221,7 +221,7 @@ def smoke(url, output):
             page.get_by_role("button",name="Download original",exact=True).click()
         assert event.value.suggested_filename == "operator-progress.md"
         page.go_back()
-        page.get_by_role("heading",name="Targets",exact=True).wait_for()
+        page.get_by_role("heading",name="References",exact=True).wait_for()
         assert page.url == topic_url
         # A real compiled Official Context link must open its exact Resource,
         # with no direct filesystem or network URL navigation.
@@ -308,17 +308,17 @@ def smoke(url, output):
         topic_editor=page.get_by_role("dialog",name="Create local Topic")
         topic_editor.get_by_label("Title",exact=True).fill("Disposable browser Topic")
         topic_editor.get_by_label("When to use",exact=True).fill("When verifying Topic authoring.")
-        topic_editor.get_by_label("Source locator 1",exact=True).fill("docs/operator-progress.md")
-        topic_editor.get_by_label("Resource Why 1 · optional",exact=True).fill("Exact authored locator.")
+        topic_editor.get_by_label("File or Context 1",exact=True).fill("docs/operator-progress.md")
+        topic_editor.get_by_label("Why this reference 1 · optional",exact=True).fill("Exact authored locator.")
         # Copy a reference, change the draft copy, then cut and paste the original.
         # Neither clipboard action writes authority before the user saves.
-        topic_editor.get_by_role("checkbox",name="Target 1",exact=True).check()
+        topic_editor.get_by_role("checkbox",name="Reference 1",exact=True).check()
         topic_editor.get_by_role("button",name="Copy references",exact=True).click()
         topic_editor.get_by_role("button",name="Paste at end",exact=True).click()
-        second=topic_editor.get_by_label("Source locator 2",exact=True)
+        second=topic_editor.get_by_label("File or Context 2",exact=True)
         assert second.input_value()=="docs/operator-progress.md"
         second.fill("draft-only.md")
-        topic_editor.get_by_role("checkbox",name="Target 1",exact=True).check()
+        topic_editor.get_by_role("checkbox",name="Reference 1",exact=True).check()
         topic_editor.get_by_role("button",name="Cut references",exact=True).click()
         assert second.input_value()=="draft-only.md"
         topic_editor.get_by_role("button",name="Paste at end",exact=True).click()
@@ -329,7 +329,7 @@ def smoke(url, output):
         page.get_by_role("heading",name="Disposable browser Topic",exact=True).wait_for()
         page.get_by_role("button",name="Edit Topic",exact=True).click()
         topic_editor=page.get_by_role("dialog",name="Edit local Topic")
-        locator=topic_editor.get_by_label("Source locator 1",exact=True)
+        locator=topic_editor.get_by_label("File or Context 1",exact=True)
         locator.wait_for()
         assert locator.input_value()=="docs/operator-progress.md"
         topic_editor.get_by_label("When to use",exact=True).fill("When verifying revised Topic authoring.")

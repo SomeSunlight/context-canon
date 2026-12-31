@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, replace
 
-from .model import Rule, RuleChange, Topic
+from .model import Rule, RuleChange, Topic, GroupedTopic
 from .typed_nodes import TypedNodeError, RuleExplanation, rule_revision
 from .typed_acceptance import (review_local, review_external, review_discovered, review_group, accept_review, recover_acceptance,
                                cancel_pending_acceptance)
@@ -139,14 +139,17 @@ class DomainCommands:
                                 group=group, create=True)
         return identity, receipt
 
-    def put_topic(self, path, *, expected, topic_id, title, condition, targets, create=False):
+    def put_topic(self, path, *, expected, topic_id, title, condition, targets, create=False, group=None):
         node = self._node(path, expected)
         if create and any(row.kind == "topic" and row.id == topic_id for row in node.short_ids):
             raise TypedNodeError("This topic identity already has a reserved short ID")
         matches = [t for t in node.topics if t.id == topic_id]
         if (create and matches) or (not create and len(matches) != 1):
             raise TypedNodeError("Topic creation requires unused ID; edit requires exact existing local Topic ID")
-        topic = Topic(topic_id, title, condition, tuple(targets), node.metadata.id, node.metadata.name)
+        if group is None and matches:
+            group = getattr(matches[0], "group", None)
+        values = (topic_id, title, condition, tuple(targets), node.metadata.id, node.metadata.name)
+        topic = GroupedTopic(*values, group.strip()) if group and group.strip() else Topic(*values)
         topics = (*node.topics, topic) if create else tuple(topic if t.id == topic_id else t for t in node.topics)
         updated = replace(node.numbered() if create else node, topics=topics)
         return self._write(path, expected, updated.numbered() if create else updated)
@@ -159,7 +162,7 @@ class DomainCommands:
             raise TypedNodeError("Expected one authored local Topic")
         return matches[0]
 
-    def author_topic(self, path, *, expected, topic_id, title, condition, targets):
+    def author_topic(self, path, *, expected, topic_id, title, condition, targets, group=None):
         """Create/edit a local Topic using authored relative locators.
 
         Retain registrations for unchanged/reused locators. A changed locator
@@ -194,7 +197,7 @@ class DomainCommands:
                 target = replace(target, resource_id=ids[locator])
             authored.append(target)
         receipt = self.put_topic(path, expected=expected, topic_id=topic_id,
-                                 title=title, condition=condition, targets=authored, create=create)
+                                 title=title, condition=condition, targets=authored, create=create, group=group)
         return topic_id, receipt
 
     def register_resources(self, path, *, expected):

@@ -235,8 +235,14 @@ def _append_topics(
     node_loader=parse_node,
 ) -> None:
     heading = "#" * heading_level
+    last_group = None
     for topic in topics:
-        lines.extend([f"{heading} {topic.title}", "", topic.condition, ""])
+        group = getattr(topic, "group", None)
+        if group and group != last_group:
+            lines.extend([f"{heading} {group}", ""])
+        last_group = group
+        prefix = heading + "#" if group else heading
+        lines.extend([f"{prefix} {topic.title}", "", topic.condition, ""])
         for intent in ("required", "optional"):
             targets = [target for target in topic.targets if target.intent == intent]
             if not targets:

@@ -18,7 +18,7 @@ import yaml
 
 from .model import (
     NodeMetadata, PackageDependency, ParentRef, ParsedNode, Rule, RuleChange,
-    SourceRef, Topic, TopicTarget,
+    SourceRef, Topic, GroupedTopic, TopicTarget,
 )
 from .package import load_package
 from .parser import ContextCanonError, parse_node, _validate_resource_identities
@@ -66,6 +66,8 @@ def _decode(kind, value, path):
         if type(value) is not list:
             raise TypedNodeError(f"{path}: expected sequence")
         return tuple(_decode(args[0], v, f"{path}[{i}]") for i, v in enumerate(value))
+    if kind is Topic and isinstance(value, dict) and "group" in value:
+        kind = GroupedTopic
     if is_dataclass(kind):
         if type(value) is not dict:
             raise TypedNodeError(f"{path}: expected mapping")
@@ -240,6 +242,9 @@ class NodeAuthority:
             numbers.add(row.number)
         unique(((row.kind, row.id) for row in self.short_ids), "short ID binding")
         require(set(m.adapters) <= {"agents", "goose"}, "Unsupported adapter")
+        for item in (*self.rules, *self.topics):
+            if isinstance(item, GroupedTopic):
+                require(nonempty(item.group) and len(item.group.splitlines()) == 1, "Expected a one-line Topic group")
         imports = (*self.parents, *self.sources)
         unique((ref.id for ref in imports), "import identity")
         if self.discovery is not None:

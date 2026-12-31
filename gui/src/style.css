@@ -102,3 +102,14 @@
 .comparison.match {color:#167248}
 .comparison.different {color:#995000;font-weight:600}
 .update-files {max-height:15rem; overflow:auto; overflow-wrap:anywhere; font-size:13px}
+.folder-results {display:grid;max-height:45vh;overflow:auto}
+.folder-results button {justify-content:flex-start}
+.editor-help {border-left:3px solid #248b8c;padding:8px 12px;background:#edf8f6}
+.editor-actions {display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.workspace-branch .ant-tree {margin-left:17px;border-left:1px solid #d4e2e6;padding-left:5px}
+.tree-item>span:nth-child(2){min-width:0;overflow-wrap:anywhere}
+.item-menu,.group-title {background:none;border:0;cursor:pointer;font:inherit;color:inherit;text-align:left;padding:2px}
+.item-menu {margin-left:auto;color:#36536a}
+.group-title:hover,.item-menu:hover {text-decoration:underline;color:#006c70}
+.reader-pane {overflow:auto;min-width:0;flex:1}
+.reader-pane .document {overflow:visible}

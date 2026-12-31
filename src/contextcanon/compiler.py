@@ -601,6 +601,7 @@ class Compiler:
             left.id == right.id
             and left.title == right.title
             and left.condition == right.condition
+            and getattr(left, "group", None) == getattr(right, "group", None)
             and left.origin_node_id == right.origin_node_id
             and left.origin_node_name == right.origin_node_name
             and sorted(left.targets, key=self._topic_target_key)

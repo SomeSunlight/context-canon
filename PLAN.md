@@ -1,5 +1,13 @@
 # Plan
 
+## December 31 daily use (#144, draft #159)
+
+- [x] #160 Desktop and browser selection, file search and explicit external imports.
+- [ ] #161 Effective Rules and Topics, group navigation, menus, origins and explanations.
+- [ ] #162 Shared editor help, references, safe cancellation and shortcuts.
+- [ ] #163 Default generated files with drift review, optional on-demand layout and editor exclusions.
+- [ ] Verify installed product, immutable output and recovery on the shared candidate.
+
 ## I6.7 persistent short IDs (#144, draft #159)
 
 - [x] Persist owner-local Rule and Topic numbers for generated identities on creation and copy. Preserve existing IDs and reserve old numbers across later edits.

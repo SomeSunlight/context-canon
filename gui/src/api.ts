@@ -11,7 +11,7 @@ export type DocumentContent = {status: "available"|"unavailable"; revision?: {sh
 export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
   replacement?:string;
-  tree_metadata?:Record<string,{label:string;comparison:"match"|"different"|"unknown"|null}>;
+  tree_metadata?:Record<string,{label:string;group?:string;origin?:string;original?:string;comparison:"match"|"different"|"unknown"|null}>;
   sources?: Record<string,{location:string;revision:string|null;mode?:string;runtime?:string;upgrade_backup?:boolean}>;
   editable_scopes?: string[];
   processing_scopes?:string[];work_edit_scopes?:string[];processing_nodes?:Record<string,string[]>;
@@ -26,7 +26,7 @@ export type Response = {
 export type Query = {
   operation: "contexts" | "nodes" | "edges" | "lookup" | "detail" | "search" | "navigate" | "usages" | "consumers" | "document" | "links" | "download" | "resolve-link" | "context-preview" | "download-preview" | "rule-explanation";
   observation: string; loaded: string[]; selected?:string[]; current?: string; address?: string; text?: string;
-  tree?:boolean; kinds?: string[]; roles?: string[]; incident?: boolean; offset?: number; limit?: number;
+  tree?:boolean; effective_tree?:boolean; kinds?: string[]; roles?: string[]; incident?: boolean; offset?: number; limit?: number;
 };
 
 const KEY = "contextcanon-session";
@@ -75,7 +75,7 @@ export function editRule(spec:Query, fields:RuleFields, create=false):Promise<Ru
   return saveElement(spec, fields, create?"create-rule":"edit-rule");
 }
 export type TopicTargetFields = {kind:"resource"|"context-node";intent:"required"|"optional";locator:string;why:string|null};
-export type TopicFields = {title:string;condition:string;targets:TopicTargetFields[]};
+export type TopicFields = {group?:string;title:string;condition:string;targets:TopicTargetFields[]};
 export async function readTopicDraft(spec:Query, signal?:AbortSignal):Promise<TopicFields> {
   return await request("topic-draft",{observation:spec.observation,loaded:spec.loaded,address:spec.address},signal) as unknown as TopicFields;
 }
