@@ -559,7 +559,18 @@ function Document({owner, result, error, pending, all, open, spec, navigate, edi
   </main>;
 }
 
+const widthKey="contextcanon.tree.width";
+function initialWidth(){
+  try{return Number(localStorage.getItem(widthKey))||0;}catch{return 0;}
+}
+
 function App() {
+  const [treeWidth,setTreeWidth]=useState(initialWidth);
+  function resizeTree(area:HTMLElement,value:number){
+    const width=Math.round(Math.min(area.clientWidth-330,Math.max(260,value)));
+    setTreeWidth(width);
+    try{localStorage.setItem(widthKey,String(width));}catch{/* Private storage may be disabled. */}
+  }
   const address=useRoute();
   const [showChanges,setShowChanges]=useState(location.hash==="#/changes");
   const [showWork,setShowWork]=useState(location.hash==="#/work");
@@ -782,7 +793,7 @@ function App() {
             onSearch={v=>{setTerm(v.trim());resetPage();}}/>
         </div>
         {blocked?<div className="initial"><Alert type="warning" message="Current Context is not in this observation" description="Select an exact observed Context or explicitly switch to all loaded Contexts."/>
-          <Button className="spaced" onClick={()=>setScope("all")}>All loaded Contexts</Button></div>:<div className="work-area">
+          <Button className="spaced" onClick={()=>setScope("all")}>All loaded Contexts</Button></div>:<div className="work-area" style={{"--tree-width":treeWidth?treeWidth+"px":"36%"} as React.CSSProperties}>
           <aside className="sidebar" aria-label="Knowledge navigation">
             {library.sources&&selectedContext&&<div className="view-note">
               {scope==="selected"?selected.length+" Nodes checked in Library":scope==="current"?"Only "+selectedContext.label+" and its accepted entries":"Every available Node in Library"}
@@ -827,6 +838,19 @@ function App() {
               <Button size="small" disabled={!browse.data.page.has_more} onClick={()=>setOffset(offset+pageSize)}>Next</Button></div>}
             {browse.data?.page?.search_bound_reached&&<p className="muted">Search bound reached. Refine your search.</p>}
           </aside>
+          <div className="tree-divider" role="separator" aria-label="Tree width" aria-orientation="vertical"
+            tabIndex={0} title="Drag or use arrow keys to resize the tree"
+            onPointerDown={e=>{if(e.button===0)e.currentTarget.setPointerCapture(e.pointerId);}}
+            onPointerMove={e=>{
+              if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
+              const area=e.currentTarget.parentElement!;
+              resizeTree(area,e.clientX-area.getBoundingClientRect().left);
+            }}
+            onKeyDown={e=>{
+              if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
+              e.preventDefault();
+              resizeTree(e.currentTarget.parentElement!,e.currentTarget.previousElementSibling!.clientWidth+(e.key==="ArrowRight"?24:-24));
+            }}/>
           <div className="reader-pane">
           {routeNode&&library.tree_metadata?.[routeNode.address]?.original&&<Button onClick={()=>void entryAction("origin",routeNode)}>Open current source</Button>}
           <Document owner={selectedContext} result={detail.data} error={detail.error} pending={!detail.data&&!detail.error} all={()=>setScope("all")} open={route} spec={address&&common?{...common,operation:"detail",address}:null} navigate={open} editable={!!detail.data?.node&&!!library.editable_scopes?.includes(detail.data.node.scope)} edit={setDraft} editTopic={setTopicDraft} editExplanationDraft={setExplanationDraft}/></div>

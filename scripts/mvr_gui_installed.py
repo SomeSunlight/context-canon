@@ -137,12 +137,26 @@ def local_trial(tool, browser, base):
         assert not (source / "CONTEXT.node.yaml").exists()
         project.get_by_role("button", name="Preview update").click()
         project.get_by_role("button", name="Update this folder").click()
+        project.get_by_role("button", name="Edit project for this session").wait_for()
+        previous = source / ".context/context.yaml"
+        previous.write_bytes(b"earlier output")
         project.get_by_role("button", name="Edit project for this session").click()
+        project.get_by_role("button", name="Review existing files").click()
+        page.get_by_role("dialog", name="First comparison with existing files").wait_for()
+        assert previous.read_bytes() == b"earlier output"
+        click("Back up changes and regenerate listed files")
+        project.get_by_text("Previous files backed up", exact=False).wait_for()
+        assert previous.read_bytes() != b"earlier output"
         project.get_by_role("button", name="Switch to read only").wait_for()
         project.get_by_text("1 of 1 Nodes selected", exact=True).wait_for()
         click("Open workspace (1)")
         page.get_by_role("heading", name="Company", exact=True).wait_for()
         sidebar = page.get_by_role("complementary", name="Knowledge navigation")
+        divider = page.get_by_role("separator", name="Tree width")
+        before = sidebar.bounding_box()["width"]
+        divider.press("ArrowRight")
+        width = sidebar.bounding_box()["width"]
+        assert width > before
         for action in ("Switch to read only", "Edit project for this session"):
             with page.expect_response(lambda r: r.url.endswith("/project")) as grant:
                 sidebar.get_by_role("button", name=action, exact=True).click()
@@ -188,8 +202,9 @@ def local_trial(tool, browser, base):
         output.chmod(0o600)
         output.write_bytes(b"external change")
         click("Check generated files")
+        click("Review external changes (1)")
         click("Back up changes and regenerate listed files")
-        page.get_by_text("External changes backed up", exact=False).wait_for()
+        page.get_by_text("Previous files backed up", exact=False).wait_for()
         assert output.read_bytes() == official
         assert "Review evidence" not in (upgraded / "CONTEXT.node.yaml").read_text()
         page.goto("about:blank")
@@ -197,6 +212,7 @@ def local_trial(tool, browser, base):
         page.goto(url)
         page.get_by_role("heading", name="Company", exact=True).wait_for()
         page.get_by_role("button", name="Edit project for this session").wait_for()
+        assert abs(sidebar.bounding_box()["width"] - width) < 2
         for number, title in enumerate(("Review tests", "Review evidence"), start=2):
             row = page.locator(".tree-item").filter(has_text=title)
             expect(row.locator(".node-id")).to_have_text(f"#{number}")

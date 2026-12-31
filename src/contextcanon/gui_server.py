@@ -36,7 +36,7 @@ from . import work_status, import_findings, artifact_tracker, work_records, work
 class ProjectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     scope: str
-    action: Literal["files", "reset-files", "automatic", "manual", "preview-update", "update", "undo-update", "review", "apply", "onboard", "edit", "read", "cleanup", "restore", "recover", "forget"]
+    action: Literal["files", "reset-files", "adopt-files", "automatic", "manual", "preview-update", "update", "undo-update", "review", "apply", "onboard", "edit", "read", "cleanup", "restore", "recover", "forget"]
     name: str = ""
     destination: str = ""
     revision: str | None = None
@@ -489,17 +489,19 @@ class Session:
                     raise HTTPException(409,str(exc)) from exc
                 raise GraphError(str(exc)) from exc
 
-    def publication(self, scope, *, publish=False, reviewed=None):
+    def publication(self, scope, *, publish=False, reviewed=None, adopt=False):
         if not self.profile or self.profile.sources[scope].get("on_demand"):
             return
         from .generated_files import maintain
         info = self.profile.info[scope]
         try:
             result = maintain(self.workspaces[scope], self.profile.home,
-                              publish=publish, reviewed=reviewed)
+                              publish=publish, reviewed=reviewed, adopt=adopt)
             info["outputs"] = result
             if result["changes"]:
-                return "Generated files need attention. Review the file list in Library."
+                if result["drift"]:
+                    return "Generated files changed outside ContextCanon. Review changes in Workspace or Library."
+                return "Review existing files in Workspace or Library before saving."
         except (OSError, ContextCanonError, ValueError) as exc:
             info["outputs"] = {"error": str(exc)}
             return "Generated files need attention: " + str(exc)
@@ -863,10 +865,11 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                         profile.save({**profile.sources, scope: {**profile.sources[scope],
                                      "on_demand": data.action == "manual"}})
                         return reload_profile()
-                    if data.action in ("files", "reset-files"):
-                        if data.action == "reset-files" and (not data.revision or scope not in session.edit_scopes):
+                    if data.action in ("files", "reset-files", "adopt-files"):
+                        if data.action != "files" and (not data.revision or scope not in session.edit_scopes):
                             raise GraphError("Enable editing and review generated files first")
-                        session.publication(scope, publish=data.action == "reset-files", reviewed=data.revision)
+                        session.publication(scope, publish=data.action != "files", reviewed=data.revision,
+                                            adopt=data.action == "adopt-files")
                         return session.library()
                     if data.action == "read":
                         session.edit_scopes -= {scope}

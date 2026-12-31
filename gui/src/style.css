@@ -113,3 +113,16 @@
 .group-title:hover,.item-menu:hover {text-decoration:underline;color:#006c70}
 .reader-pane {overflow:auto;min-width:0;flex:1}
 .reader-pane .document {overflow:visible}
+.tree-divider {display:none}
+@media(min-width:761px){
+  .work-area {grid-template-columns:clamp(260px,var(--tree-width,36%),calc(100% - 330px)) 10px minmax(0,1fr)}
+  .tree-divider {display:block;cursor:col-resize;touch-action:none;user-select:none;background:linear-gradient(to right,transparent 4px,#cad9df 4px 6px,transparent 6px)}
+  .tree-divider:hover,.tree-divider:focus-visible {background:#84b7c8}
+}
+.generated,.generated>* ,.access>* {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.generated {display:grid;grid-template-columns:minmax(0,1fr);gap:5px}
+.file-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.file-actions .ant-btn,.access .ant-btn {white-space:normal;height:auto;min-height:25px;max-width:100%;overflow-wrap:anywhere}
+.output-paths {max-height:38vh;overflow:auto;overflow-wrap:anywhere;padding-left:22px}
+.output-paths li {margin:5px 0}
+.sidebar .ant-tree-treenode,.sidebar .ant-tree-node-content-wrapper,.tree-item>span {min-width:0;max-width:100%;overflow-wrap:anywhere}

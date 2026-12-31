@@ -1,5 +1,9 @@
 # Current State
 
+## Upgrade continuity (#163)
+
+Active from f9e3b99 after installed owner testing. Preserve unverified bytes and distinguish first comparison from drift. Verify both screens.
+
 ## Daily use (#160–#163)
 
 Owner approved the December 31 usability review on 4789f85. Keep the existing compiler and acceptance boundaries. One shared installed candidate. Never change owner projects or IDE settings during development.

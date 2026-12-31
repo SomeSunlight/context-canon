@@ -44,7 +44,7 @@ def _eligible(root, path):
     return rel in FIXED or rel.startswith("CONTEXT/")
 
 
-def maintain(w, home, *, publish=False, reviewed=None):
+def maintain(w, home, *, publish=False, reviewed=None, adopt=False):
     """Reconcile exact expected bytes against the last successful private inventory."""
     state = home / ("generated-" + _hash(str(w.repo).encode()) + ".json")
     with w._locked(), (_project_lock(w.repo) if publish else nullcontext()):
@@ -77,20 +77,22 @@ def maintain(w, home, *, publish=False, reviewed=None):
                 drift.append(name)
         revision = _hash(_canonical([_hash(index), _hash(raw), hashes,
                                      {name: _hash(data) for name, data in changes.items()}]))
-        report = dict(files=sorted(expected), revision=revision, changes=list(changes), drift=drift, unknown=unknown)
+        report = dict(first=raw is None, files=sorted(expected), revision=revision, changes=list(changes), drift=drift, unknown=unknown)
         if reviewed is not None and revision != reviewed:
             raise TypedNodeError("Files changed again. Review the current list.")
-        if not publish or unknown or (drift and not reviewed):
+        if not publish or (unknown and not (adopt and reviewed)) or (drift and not reviewed):
             return report
         # Retain all displaced external bytes before the first replacement.
-        if drift:
+        if drift or unknown:
             folder = home / ("external-" + uuid4().hex)
             folder.mkdir(mode=0o700)
-            for name in drift:
+            for name in drift + unknown:
                 if changes[name] is not None:
                     dest = folder / name
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     _write(dest, None, changes[name])
+                    if _read(dest) != changes[name]:
+                        raise TypedNodeError("Unable to verify backup for " + name)
             report["backup"] = str(folder)
         for name, before in changes.items():
             path = w.repo / name
@@ -105,4 +107,4 @@ def maintain(w, home, *, publish=False, reviewed=None):
         if any(_read(w.repo / name) != value for name, value in expected.items()):
             raise TypedNodeError("Generated files changed during verification. Review again.")
         _write(state, raw, _canonical(hashes))
-        return {**report, "changes": [], "drift": []}
+        return {**report, "changes": [], "drift": [], "unknown": [], "first": False}

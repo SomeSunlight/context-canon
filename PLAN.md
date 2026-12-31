@@ -1,12 +1,18 @@
 # Plan
 
+## Upgrade continuity and narrow layouts (#163, #159)
+
+- [x] Separate first-use differences from external changes and support verified backup and regeneration.
+- [x] Move review into a dialog and persist the adjustable Workspace divider.
+- [ ] Verify older projects, repair and layout on the installed build.
+
 ## December 31 daily use (#144, draft #159)
 
 - [x] #160 Desktop and browser selection, file search and explicit external imports.
 - [x] #161 Effective Rules and Topics, group navigation, menus, origins and explanations.
 - [x] #162 Shared editor help, references, safe cancellation and shortcuts.
 - [x] #163 Default generated files with drift review, optional on-demand layout and editor exclusions.
-- [ ] Verify installed product, immutable output and recovery on the shared candidate.
+- [x] Verify installed product, immutable output and recovery on the shared candidate.
 
 ## I6.7 persistent short IDs (#144, draft #159)
 
