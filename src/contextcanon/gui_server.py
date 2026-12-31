@@ -36,7 +36,7 @@ from . import work_status, import_findings, artifact_tracker, work_records, work
 class ProjectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     scope: str
-    action: Literal["preview-update", "update", "undo-update", "review", "apply", "onboard", "edit", "read", "cleanup", "restore", "recover", "forget"]
+    action: Literal["files", "reset-files", "automatic", "manual", "preview-update", "update", "undo-update", "review", "apply", "onboard", "edit", "read", "cleanup", "restore", "recover", "forget"]
     name: str = ""
     destination: str = ""
     revision: str | None = None
@@ -489,6 +489,27 @@ class Session:
                     raise HTTPException(409,str(exc)) from exc
                 raise GraphError(str(exc)) from exc
 
+    def publication(self, scope, *, publish=False, reviewed=None):
+        if not self.profile or self.profile.sources[scope].get("on_demand"):
+            return
+        from .generated_files import maintain
+        info = self.profile.info[scope]
+        try:
+            result = maintain(self.workspaces[scope], self.profile.home,
+                              publish=publish, reviewed=reviewed)
+            info["outputs"] = result
+            if result["changes"]:
+                return "Generated files need attention. Review the file list in Library."
+        except (OSError, ContextCanonError, ValueError) as exc:
+            info["outputs"] = {"error": str(exc)}
+            return "Generated files need attention: " + str(exc)
+
+    def check_publication(self, scope):
+        if self.profile and scope in self.edit_scopes:
+            warning = self.publication(scope)
+            if warning:
+                raise GraphError(warning)
+
     def _authoring_selection(self, edit, kind, create):
         if edit.observation != self.identity:
             raise HTTPException(409, "Observation changed. Refresh before editing.")
@@ -543,6 +564,7 @@ class Session:
             selected, owner, command, expected = self._authoring_selection(edit, kind, create)
             n = selected["node"]
             path = owner["detail"]["path"]
+            self.check_publication(n["scope"])
             try:
                 if explanation:
                     identity = selected["detail"]["id"]
@@ -566,8 +588,9 @@ class Session:
             # A returned receipt means the edit completed. Refresh is a
             # separate operation; never describe a committed edit as rejected.
             self.identity = None
+            warning = self.publication(n["scope"], publish=True)
             result = {"status": "saved", "receipt": receipt, "library": None,
-                      "saved_node": None, "warning": None,
+                      "saved_node": None, "warning": warning,
                       "local_invalidation": command.last_local_invalidation if command.project_owned else None}
             try:
                 library = self.refresh()
@@ -836,6 +859,15 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                         return result
                     if scope not in session.workspaces or profile.info[scope].get("mode") != "YAML":
                         raise GraphError("Open verified YAML before editing")
+                    if data.action in ("manual", "automatic"):
+                        profile.save({**profile.sources, scope: {**profile.sources[scope],
+                                     "on_demand": data.action == "manual"}})
+                        return reload_profile()
+                    if data.action in ("files", "reset-files"):
+                        if data.action == "reset-files" and (not data.revision or scope not in session.edit_scopes):
+                            raise GraphError("Enable editing and review generated files first")
+                        session.publication(scope, publish=data.action == "reset-files", reviewed=data.revision)
+                        return session.library()
                     if data.action == "read":
                         session.edit_scopes -= {scope}
                         session.durable_edit_scopes -= {scope}
@@ -845,10 +877,15 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                             session.workspaces[scope] = profile.edit_runtime(scope, session.workspaces[scope])
                         session.edit_scopes |= {scope}
                         session.durable_edit_scopes |= {scope}
+                        session.publication(scope, publish=True)
                         return session.library()
                     mode = "on-demand" if data.action == "cleanup" else "compatibility"
                     result = projection_layout(session.workspaces[scope], mode, expected=data.revision)
-                    return reload_profile() if result["applied"] else result
+                    if result["applied"]:
+                        profile.save({**profile.sources, scope: {**profile.sources[scope],
+                                     "on_demand": data.action == "cleanup"}})
+                        return reload_profile()
+                    return result
                 except (OSError, ContextCanonError, ValueError) as exc:
                     raise GraphError(str(exc)) from exc
 
@@ -969,6 +1006,7 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                 if data.document is not None:
                     if not session.profile:
                         raise GraphError("Import a document only from an editable personal project")
+                    session.check_publication(owner["node"]["scope"])
                     command._node(path, expected)
                     return {"items": [import_document(command.workspace, path, data.name, data.document)]}
                 return {"items": choices(command.workspace, path, data.contexts)}
@@ -987,10 +1025,12 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                     raise GraphError("Reorder Rules within the same Node")
                 anchor = other["detail"]["id"]
             try:
+                session.check_publication(owner["node"]["scope"])
                 command.move_rule(owner["detail"]["path"], expected=expected,
                                   rule_id=selected["detail"]["id"], direction=data.direction, anchor=anchor)
             except ContextCanonError as exc:
                 session._authoring_error(exc)
+            session.publication(owner["node"]["scope"], publish=True)
             session.identity = None
             return session.refresh()
 
@@ -1017,10 +1057,12 @@ def create_app(manifest: Path, *, host: str, token: str, assets: Path | None = N
                     authority = reader._node(source["detail"]["path"],
                                              ObjectRef(**source["detail"]["authority_revision"]))
                     rules.append(next(r for r in authority.rules if r.id == item["detail"]["id"]))
+                session.check_publication(owner["node"]["scope"])
                 command.paste_rules(owner["detail"]["path"], expected=expected, rules=rules,
                                     cut=data.cut, before=None if create else selected["detail"]["id"])
             except ContextCanonError as exc:
                 session._authoring_error(exc)
+            session.publication(owner["node"]["scope"], publish=True)
             session.identity = None
             return session.refresh()
 

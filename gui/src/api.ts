@@ -12,7 +12,7 @@ export type Response = {
   observation: string; scope: {loaded: string[]; current: string | null}; coverage: Coverage[];
   replacement?:string;
   tree_metadata?:Record<string,{label:string;group?:string;origin?:string;original?:string;comparison:"match"|"different"|"unknown"|null}>;
-  sources?: Record<string,{location:string;revision:string|null;mode?:string;runtime?:string;upgrade_backup?:boolean}>;
+  sources?: Record<string,{location:string;revision:string|null;mode?:string;runtime?:string;upgrade_backup?:boolean;on_demand?:boolean;outputs?:import("./generated").Outputs}>;
   editable_scopes?: string[];
   processing_scopes?:string[];work_edit_scopes?:string[];processing_nodes?:Record<string,string[]>;
   registry_key?: string; registration_keys?: Record<string,string>;

@@ -101,6 +101,8 @@ export function Sources({data, selected, choose, open, update, workspace}: {
   </main>;
 }
 
+import {Generated} from "./generated";
+
 export function Access({scope,data,update}:{scope:string;data:Response;update:(data:Response)=>void}){
   const [pending,setPending]=useState(false);
   const [error,setError]=useState("");
@@ -119,6 +121,14 @@ export function Access({scope,data,update}:{scope:string;data:Response;update:(d
     <strong>{enabled?"✎ Editing":"🔒 Read only"} · {scope.split(" · ")[0]}</strong>
     <Button size="small" loading={pending} onClick={()=>void toggle()}>{enabled?"Switch to read only":"Edit project for this session"}</Button>
     <small>{enabled?"All Nodes in this project save locally.":"Editing allows local writes to all Nodes in this project."}</small>
+    {!source.on_demand&&<>
+      <small>Enabling editing builds CONTEXT.md and its package. Saving updates them automatically.</small>
+      <Generated editing={!!enabled} report={source.outputs} run={async(action,revision)=>{
+        setPending(true);setError("");
+        try{update(await request("project",{scope,action,revision}));}
+        catch(e){setError(String(e));}finally{setPending(false);}
+      }}/>
+    </>}
     {error&&<Alert type="error" message={error}/>}
   </div>;
 }
@@ -210,6 +220,8 @@ function Project({scope,data,update}:{scope:string;data:Response;update:(data:Re
         </>}</>:
       source.mode==="YAML"?<>
         {source.upgrade_backup&&<Button onClick={()=>void run("undo-update")}>Preview undoing the update</Button>}
+        <Button onClick={()=>void run(source.on_demand?"automatic":"manual")}>{source.on_demand?"Generate automatically when editing":"Pause automatic generation"}</Button>
+        <p>Changing this preference ends editing. Paused files can become outdated.</p>
         <p>Generated Markdown files let other tools read your Context. Both actions show the file list before you confirm.</p>
         <Popover content="Remove or reduce generated files on disk. ContextCanon can still read your Rules. Other tools may lose access.">
           <Button onClick={()=>void run("cleanup")}>Review removing generated files</Button>

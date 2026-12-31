@@ -5,7 +5,7 @@ import {Alert,Button,Checkbox,Input,Modal,Select,Spin} from "antd";
 import {editTopic,readTopicDraft} from "./api";
 import type {Node,Query,RuleEditResult,TopicFields,TopicTargetFields} from "./api";
 
-export type TopicDraft={spec:Query;node:Node;create:boolean};
+export type TopicDraft={spec:Query;node:Node;create:boolean;reading?:{title:string;condition:string;group:string}};
 const emptyTarget=():TopicTargetFields=>({kind:"resource",intent:"required",locator:"",why:null});
 const blank=():TopicFields=>({title:"",condition:"",targets:[emptyTarget()]});
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -18,8 +18,8 @@ export function TopicEditor({personal,draft,close,saved,copy,copied}:{
   const [pick,setPick]=useState<number>();
   const owner=draft.create?draft.node.address:draft.node.owner_occurrence;
   const references=owner&&copied?.owner===owner?copied.targets:undefined;
-  const [original,setOriginal]=useState<TopicFields|undefined>(()=>draft.create?blank():undefined);
-  const [fields,setFields]=useState<TopicFields|undefined>(()=>draft.create?blank():undefined);
+  const [original,setOriginal]=useState<TopicFields|undefined>(()=>draft.create?{...blank(),...draft.reading}:undefined);
+  const [fields,setFields]=useState<TopicFields|undefined>(()=>draft.create?{...blank(),...draft.reading}:undefined);
   const [selected,setSelected]=useState<number[]>([]);
   const [cut,setCut]=useState<TopicTargetFields[]>();
   const [busy,setBusy]=useState(false);

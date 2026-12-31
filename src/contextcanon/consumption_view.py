@@ -20,11 +20,11 @@ def _heading(result):
             "Reference Topics are informational, not inherited Rules.", ""]
 
 
-def _topic_summary(lines, item):
+def _topic_summary(lines, item, heading="###"):
     t = item["detail"]
     required = sum(link["edge"]["kind"] == "requires" for link in item["targets"])
     optional = len(item["targets"]) - required
-    lines.extend([f"### {t['title']} ({_topic_name(item)})", "", t["condition"], "",
+    lines.extend([f"{heading} {t['title']} ({_topic_name(item)})", "", t["condition"], "",
                   f"Targets: {required} Required, {optional} Optional", ""])
 
 
@@ -58,8 +58,13 @@ def render_brief(result):
     lines.extend(["## Effective Topics", ""])
     if not effective["topics"]:
         lines.extend(["No effective Topics.", ""])
+    previous = None
     for item in effective["topics"]:
-        _topic_summary(lines, item)
+        group = item["detail"].get("group")
+        if group and previous != group:
+            lines.extend([f"### {group}", ""])
+        _topic_summary(lines, item, "####" if group else "###")
+        previous = group
     if effective["references"]:
         lines.extend(["## Direct References — informational only", ""])
         for ref in effective["references"]:

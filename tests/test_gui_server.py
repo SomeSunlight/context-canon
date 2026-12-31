@@ -762,7 +762,9 @@ class GuiServerTests(unittest.TestCase):
         before=source_path.read_bytes()
         original=NodeAuthority.decode(before)
         old_reader=self.query("download-preview",address=reader["address"]).content
-        fields={"title":"Additional reading","condition":"When adding a Topic.",
+        listing=post("reference-choices",parent["address"],contexts=False)
+        self.assertIn("guide.md", listing.json()["items"])
+        fields={"group":"Examples","title":"Additional reading","condition":"When adding a Topic.",
                 "targets":[{"kind":"resource","intent":"required","locator":"guide.md","why":"Read first."},
                            {"kind":"resource","intent":"optional","locator":"details file.md","why":None}]}
         self.assertEqual(403,post("create-topic",other["address"],**fields).status_code)
@@ -797,6 +799,7 @@ class GuiServerTests(unittest.TestCase):
         self.assertEqual(reordered,post("topic-draft",result["saved_node"]["address"]).json())
         self.assertEqual(old_reader,self.query("download-preview",address=reader["address"]).content)
         new_parent=next(n for n in self.library["nodes"] if n["scope"]=="first" and n["label"]=="Parent")
+        self.assertIn(b"### Examples",self.query("download-preview",address=new_parent["address"]).content)
         self.assertIn(b"Revised condition.",self.query("download-preview",address=new_parent["address"]).content)
 
     def test_refresh_never_silently_drops_failed_scope(self):
@@ -949,6 +952,27 @@ class PersonalTests(unittest.TestCase):
             DomainCommands(workspace, project_owned=True).create_rule(
                 "A", expected=revisions[root / "A"], title="New Rule", statement="Keep",
                 why="Retain new work", group="General")
+            from contextcanon.generated_files import maintain
+            from contextcanon.typed_nodes import TypedNodeError
+            output = root / "A/CONTEXT.md"
+            output.write_bytes(b"unknown")
+            self.assertIn("A/CONTEXT.md", maintain(workspace, profile.home, publish=True)["unknown"])
+            self.assertEqual(output.read_bytes(), b"unknown")
+            output.unlink()
+            maintain(workspace, profile.home, publish=True)
+            expected = output.read_bytes()
+            self.assertIn(b"New Rule", expected)
+            output.chmod(0o600)
+            output.write_bytes(b"outside")
+            report = maintain(workspace, profile.home, publish=True)
+            self.assertEqual(report["drift"], ["A/CONTEXT.md"])
+            output.write_bytes(b"later")
+            with self.assertRaisesRegex(TypedNodeError, "changed again"):
+                maintain(workspace, profile.home, publish=True, reviewed=report["revision"])
+            review = maintain(workspace, profile.home)
+            fixed = maintain(workspace, profile.home, publish=True, reviewed=review["revision"])
+            self.assertEqual((Path(fixed["backup"]) / "A/CONTEXT.md").read_bytes(), b"later")
+            self.assertEqual(output.read_bytes(), expected)
             edited = snapshot()
             with self.assertRaisesRegex(GraphError, "changed"):
                 update.recovery_review(profile.home, root)

@@ -233,6 +233,14 @@ function treeData(nodes:Node[],contexts:Node[],meta:Response["tree_metadata"]):T
   });
 }
 
+function ReadingEntry({node,observation,open}:{node:Node;observation:string;open:()=>void}){
+  const result=useQuery({operation:"detail",observation,loaded:[node.scope],address:node.address});
+  const d=result.data?.detail;
+  return <section><Button type="link" onClick={open}>{node.label}</Button> {readableId(node)} · {text(d?.origin_node_name)||node.scope}
+    {result.error?<Alert type="warning" message={result.error}/>:!d?<Spin size="small"/>:
+      <SafeMarkdown source={text(d.statement)||text(d.condition)}/>}</section>;
+}
+
 function GroupTitle({name,rows}:{name:string;rows:Node[]}){
   const actions=React.useContext(TreeActions)!;
   const changed=rows.filter(n=>actions.library.tree_metadata?.[n.address]?.comparison==="different");
@@ -242,8 +250,8 @@ function GroupTitle({name,rows}:{name:string;rows:Node[]}){
   {!!changed.length&&<button className="group-title warning" title="Show differences from local sources" onClick={()=>actions.read(name,changed)}>△ {changed.length}</button>}</span>;
 }
 // Each root owns its own page. A large first project cannot hide its siblings.
-function WorkspaceBranch({root,observation,active,address,kinds,open,reveal}:{
-  root:Node;observation:string;active:boolean;address:string;kinds:string[];open:(node:Node)=>void;reveal:number;
+function WorkspaceBranch({root,origin,observation,active,address,kinds,open,reveal}:{
+  root:Node;origin:string;observation:string;active:boolean;address:string;kinds:string[];open:(node:Node)=>void;reveal:number;
 }){
   const actions=React.useContext(TreeActions)!;
   const [expanded,setExpanded]=useState(active);
@@ -251,7 +259,7 @@ function WorkspaceBranch({root,observation,active,address,kinds,open,reveal}:{
   const [offset,setOffset]=useState(0);
   useEffect(()=>{if(active)setExpanded(true);},[active,reveal]);
   const page=useQuery(expanded?{operation:"nodes",observation,loaded:[root.scope],current:root.address,
-    tree:true,effective_tree:true,offset,limit:100,...(kinds.length?{kinds}:{}),...(active&&reveal&&manualPage!==reveal?{address}:{} )}:null);
+    tree:true,effective_tree:true,...(origin?{roles:[origin]}:{}),offset,limit:100,...(kinds.length?{kinds}:{}),...(active&&reveal&&manualPage!==reveal?{address}:{} )}:null);
   const rows=page.data?.nodes??[];
   const groups=treeData([root,...rows.filter(n=>n.address!==root.address)],[root],actions.library.tree_metadata)[0]?.children??[];
   const info=page.data?.page;
@@ -513,6 +521,11 @@ function Document({owner, result, error, pending, all, open, spec, navigate, edi
       {editable&&spec&&n.role==="local"&&owner&&owner.address===n.owner_occurrence&&
         <Button onClick={()=>edit({spec:{...spec,address:owner.address},node:owner,create:true,
           original:{title:"",statement:"",why:"",group:text(d.group)}})}>Add Rule</Button>}
+      {editable&&spec&&n.role==="local"&&owner&&owner.address===n.owner_occurrence&&
+        <Button title="Create a separate reading Topic for this Rule" onClick={()=>editTopic({
+          spec:{...spec,address:owner.address},node:owner,create:true,
+          reading:{title:"Reading for "+n.label,condition:"When applying Rule "+(readableId(n)||n.label)+".",group:text(d.group)}
+        })}>Add reading Topic</Button>}
       <section><h2>Rule</h2><div className="statement"><SafeMarkdown source={text(d.statement)}/></div></section>
       <section><h2>Why</h2><SafeMarkdown source={text(d.why)}/></section>
       <div className="muted">Origin: {text(d.origin_node_name)}{text(d.group)&&" · "+text(d.group)}</div>
@@ -619,10 +632,11 @@ function App() {
   const common=library&&!blocked?{observation:library.observation,loaded:loaded.slice().sort(),
     ...(scope==="selected"?{selected}:{}),
     ...(currentAllowed?{current:selectedContext!.address}:{} )}:null;
+  const [origin,setOrigin]=useState("");
   const grouped=!!library?.sources&&view==="knowledge"&&!term&&scope!=="current";
   const roots=contexts.filter(n=>scope==="all"||selected.includes(n.address));
   const browse=useQuery(address&&common&&!grouped?{...common,operation:term?"search":view==="edges"?"edges":"nodes",
-    ...(term?{text:term}:view==="knowledge"?{tree:true,effective_tree:true}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
+    ...(term?{text:term}:view==="knowledge"?{tree:true,effective_tree:true,...(origin?{roles:[origin]}:{})}:{}),...(kinds.length?{kinds}:{}),...(view==="edges"&&!term?{incident:true}:{}),offset,limit:pageSize}:null);
   const detail=useQuery(address&&common&&(scope!=="current"||routeDetail.data||routeDetail.error)?{...common,operation:"detail",address}:null);
   const [usageId,setUsageId]=useState("");
   const usages=useQuery(usageId&&library?{observation:library.observation,loaded,operation:"usages",address:usageId,limit:250}:null);
@@ -642,7 +656,7 @@ function App() {
         if(!library.sources||library.sources[owner.scope]?.revision||library.sources[owner.scope]?.mode!=="YAML"){
           setRevealError("This source is read only. Open its project in Library to review the available options.");return;
         }
-        if(!window.confirm("Enable local editing for every Node in "+owner.scope.split(" · ")[0]+" for this session?"))return;
+        if(!window.confirm("Enable local editing for every Node in "+owner.scope.split(" · ")[0]+" for this session? Automatic generation also writes the official files unless paused."))return;
         replaceLibrary(await request("project",{scope:owner.scope,action:"edit"}));
       }
       const spec={...common,operation:"detail" as const,address:key==="add"?owner.address:n.address};
@@ -660,7 +674,7 @@ function App() {
     try{
       const result=await query({...common,operation:"nodes",tree:true,effective_tree:true,address,limit:pageSize});
       if(result.page?.reveal!=="found"){setRevealError("Exact object is outside this scope or observation.");return;}
-      setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(result.page.offset);setRevealEpoch(e=>e+1);
+      setOrigin("");setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(result.page.offset);setRevealEpoch(e=>e+1);
     }catch(e){setRevealError(errorText(e));}
     finally{setRevealBusy(false);}
   }
@@ -721,7 +735,7 @@ function App() {
     setSaveNotice({message:result.warning??[kind,number,"saved. Accepted packages are unchanged."].filter(Boolean).join(" "),warning:!!result.warning});
     if(result.library)replaceLibrary(result.library);
     else setFailure(kind+" saved, but observation needs explicit refresh.");
-    if(result.saved_node){setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);setRevealEpoch(e=>e+1);open(result.saved_node);}
+    if(result.saved_node){setOrigin("");setTerm("");setSearch("");setKinds([]);setView("knowledge");setOffset(0);setRevealEpoch(e=>e+1);open(result.saved_node);}
   }
   return <div className="app">
     {address&&<a className="skip-link" href="#object-document" onClick={e=>{e.preventDefault();document.getElementById("object-document")?.focus();}}>Skip to document</a>}
@@ -737,7 +751,7 @@ function App() {
       <span className="local-indicator">Local</span>
     </header>
     {reading&&<Modal open title={reading.name} footer={null} onCancel={()=>setReading(undefined)}>
-      {reading.rows.map(n=><p key={n.address}><Button type="link" onClick={()=>{setReading(undefined);open(n);}}>{n.label}</Button> {readableId(n)} · {library?.tree_metadata?.[n.address]?.origin??n.scope}</p>)}
+      {library&&reading.rows.map(n=><ReadingEntry key={n.address} node={n} observation={library.observation} open={()=>{setReading(undefined);open(n);}}/>)}
     </Modal>}
     {draft&&<RuleEditor draft={draft} close={()=>setDraft(undefined)} saved={saved}/>}
     {topicDraft&&<TopicEditor personal={!!library?.sources} copy={copyReferences} copied={copiedReferences} draft={topicDraft} close={()=>setTopicDraft(undefined)} saved={result=>saved(result,"Topic")}/>}
@@ -771,7 +785,7 @@ function App() {
           <Button className="spaced" onClick={()=>setScope("all")}>All loaded Contexts</Button></div>:<div className="work-area">
           <aside className="sidebar" aria-label="Knowledge navigation">
             {library.sources&&selectedContext&&<div className="view-note">
-              {scope==="selected"?selected.length+" Nodes checked in Library":scope==="current"?"Only "+selectedContext.label+" and its accepted knowledge":"Every available Node in Library"}
+              {scope==="selected"?selected.length+" Nodes checked in Library":scope==="current"?"Only "+selectedContext.label+" and its accepted entries":"Every available Node in Library"}
               <Access key={selectedContext.scope} scope={selectedContext.scope} data={library} update={replaceLibrary}/>
             </div>}
             <Button size="small" disabled={!address||!common} loading={revealBusy} onClick={()=>void reveal()}>Reveal selected object</Button>
@@ -797,8 +811,11 @@ function App() {
               <Select mode="multiple" aria-label="Filter types" placeholder="All types" value={kinds.length?kinds:["all"]} onChange={v=>{
                   setKinds(v[v.length-1]==="all"?[]:v.filter(k=>k!=="all"));resetPage();}}
                 options={[{value:"all",label:"All types"},...(view==="edges"&&!term?["parent","reference","contains","effective","requires","optional","override","remove","removed","explains"]:["context","rule","topic","resource","resource-path","package-file","exception","explanation"]).map(v=>({value:v,label:v}))]}/></div>
+            {view==="knowledge"&&!term&&<Select aria-label="Filter by origin" value={origin} style={{width:"100%"}}
+              options={[{value:"",label:"All origins"},{value:"local",label:"Local entries"},{value:"inherited",label:"Inherited entries"}]}
+              onChange={v=>{setOrigin(v);resetPage();}}/>}
             <TreeActions.Provider value={{library,drag,busy:moving,move:moveRule,action:entryAction,read:(name,rows)=>setReading({name,rows})}}>
-            {grouped?roots.map(root=><WorkspaceBranch key={root.address+JSON.stringify(kinds)}
+            {grouped?roots.map(root=><WorkspaceBranch origin={origin} key={root.address+origin+JSON.stringify(kinds)}
               root={root} observation={library.observation} active={root.address===selectedContext?.address}
               address={address} kinds={kinds} open={open} reveal={revealEpoch}/>):browse.error?<Alert type="warning" message={browse.error}/>:!browse.data?<div className="initial"><Spin/><p>Loading observed objects…</p></div>:
               term||view==="nodes"?<NodeRows nodes={foundNodes} open={open}/>:view==="edges"?<EdgeRows edges={browse.data.edges??[]} open={route}/>:

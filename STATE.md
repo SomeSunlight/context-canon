@@ -4,6 +4,8 @@
 
 Owner approved the December 31 usability review on 4789f85. Keep the existing compiler and acceptance boundaries. One shared installed candidate. Never change owner projects or IDE settings during development.
 
+Implemented the effective tree, guided authoring and personal automatic generation. Verify the combined installed build and file repair before owner acceptance.
+
 ## Short IDs for authoring (#144, draft #159)
 
 Implemented from 5e2a95a. See #159 for exact-head qualification. Added owner-local numbering for newly authored Rules and Topics, including previously generated IDs at first creation. Keep exact technical identities and authored readable IDs intact. No live project changes.

@@ -3,9 +3,9 @@
 ## December 31 daily use (#144, draft #159)
 
 - [x] #160 Desktop and browser selection, file search and explicit external imports.
-- [ ] #161 Effective Rules and Topics, group navigation, menus, origins and explanations.
-- [ ] #162 Shared editor help, references, safe cancellation and shortcuts.
-- [ ] #163 Default generated files with drift review, optional on-demand layout and editor exclusions.
+- [x] #161 Effective Rules and Topics, group navigation, menus, origins and explanations.
+- [x] #162 Shared editor help, references, safe cancellation and shortcuts.
+- [x] #163 Default generated files with drift review, optional on-demand layout and editor exclusions.
 - [ ] Verify installed product, immutable output and recovery on the shared candidate.
 
 ## I6.7 persistent short IDs (#144, draft #159)

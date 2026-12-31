@@ -182,6 +182,15 @@ def local_trial(tool, browser, base):
             page.get_by_text(f"Rule #{index + 2} saved. Accepted packages are unchanged.", exact=True).wait_for()
             page.get_by_role("heading", name=title, exact=True).wait_for()
         assert "Review evidence" in (source / "CONTEXT.node.yaml").read_text()
+        output = source / "CONTEXT.md"
+        official = output.read_bytes()
+        assert b"Review evidence" in official
+        output.chmod(0o600)
+        output.write_bytes(b"external change")
+        click("Check generated files")
+        click("Back up changes and regenerate listed files")
+        page.get_by_text("External changes backed up", exact=False).wait_for()
+        assert output.read_bytes() == official
         assert "Review evidence" not in (upgraded / "CONTEXT.node.yaml").read_text()
         page.goto("about:blank")
     with running(tool, base, offline=True) as url:

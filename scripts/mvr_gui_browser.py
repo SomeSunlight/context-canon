@@ -306,6 +306,7 @@ def smoke(url, output):
         page.screenshot(path=str(output/"13-created-rule-preview.png"))
         page.get_by_role("button",name="Add Topic",exact=True).click()
         topic_editor=page.get_by_role("dialog",name="Create local Topic")
+        topic_editor.get_by_label("Group (optional)").fill("Practical examples")
         topic_editor.get_by_label("Title",exact=True).fill("Disposable browser Topic")
         topic_editor.get_by_label("When to use",exact=True).fill("When verifying Topic authoring.")
         topic_editor.get_by_label("File or Context 1",exact=True).fill("docs/operator-progress.md")
@@ -332,6 +333,7 @@ def smoke(url, output):
         locator=topic_editor.get_by_label("File or Context 1",exact=True)
         locator.wait_for()
         assert locator.input_value()=="docs/operator-progress.md"
+        assert topic_editor.get_by_label("Group (optional)").input_value()=="Practical examples"
         topic_editor.get_by_label("When to use",exact=True).fill("When verifying revised Topic authoring.")
         page.screenshot(path=str(output/"14-topic-editor.png"))
         topic_editor.get_by_role("button",name="Save Topic",exact=True).click()
