@@ -9,7 +9,6 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from .gitignore import ensure_candidate_gitignore
 from .onboarding_storage import default_workspace
 from .onboarding import project_root_from_snapshot, resolve_onboarding_scope
 from .path_budget import preflight_paths
@@ -176,7 +175,7 @@ ContextCanon now separates the preflight from semantic onboarding:
 
 `.context/onboarding/` keeps machine-owned inventory state, frozen Evidence and acceptance/provenance. This directory keeps human review artifacts. The actual Context Nodes remain in their accepted repository locations.
 
-Git storage is deliberately split: the visible workspace and heavy Evidence/review machinery are ignored by default, while the compact accepted inventory baseline (`.context/onboarding/inventory-acceptance.json`) and its small run configuration (`inventory-state.json`) remain Git-visible so a clone can reconstruct reviewed inventory choices.
+Git storage is deliberately split: the visible workspace, frozen Evidence, reviews, decisions, acceptance and recovery records are Git-visible while the run remains active. Only reproducible handoff copies and candidate scratch are ignored. Review what you stage; visibility is not a commit or a backup. Retain any unique returned model result before discarding its handoff. Existing user Git rules may require explicit correction. Use `contextcanon onboard git-policy` to preview an in-place policy update without restarting onboarding.
 
 The repository directory tree is evidence about the project, not a taxonomy ContextCanon must preserve.
 
@@ -301,6 +300,10 @@ This is the **operator console** for the current onboarding. Work from top to bo
 Your existing project knowledge starts as a pile of books. ContextCanon first inventories and freezes the books worth reasoning about, then you design the semantic shelves they should live on. You may reuse already-curated Context where it fits. A reasoning LLM then proposes where the frozen knowledge belongs; you review that proposal before ContextCanon previews and publishes anything.
 
 In short: **inventory → shelves → optional reusable Context → LLM sorting proposal → human review → preview → publish**. The model proposes; you and deterministic ContextCanon gates decide what becomes project truth.
+
+## After publication
+
+Review STEP 13 to retire reproducible task copies. STEP 14 retires the reviewed run after an independent maintenance check. Start with `contextcanon onboard close SNAPSHOT --step 13`; each step shows a revision for explicit apply.
 
 ## Need to go back?
 
@@ -1036,64 +1039,9 @@ def _refresh_framework_owned_surfaces(workspace: OnboardingWorkspace, snapshot_r
 
 
 def ensure_onboarding_gitignore(project_root: Path, workspace_root: Path) -> Path:
-    """Ignore transient onboarding artifacts while keeping compact accepted inventory state Git-visible."""
-
-    project = _require_project_root_for_inventory(project_root)
-    ensure_candidate_gitignore(project)
-    from .gitignore import ensure_onboarding_store_gitignore
-    ensure_onboarding_store_gitignore(project)
-    gitignore = project / ".gitignore"
-    try:
-        existing = gitignore.read_text(encoding="utf-8") if gitignore.exists() else ""
-    except UnicodeDecodeError as exc:
-        raise ContextCanonError(f"Project .gitignore is not valid UTF-8: {gitignore}") from exc
-
-    try:
-        workspace_rel = workspace_root.resolve().relative_to(project).as_posix().rstrip("/")
-    except ValueError:
-        workspace_rel = ""
-
-    lines = [GITIGNORE_START]
-    lines.append("**/contextcanon-onboarding/")
-    if workspace_rel and workspace_rel != DEFAULT_WORKSPACE_NAME:
-        lines.append(f"/{workspace_rel}/")
-    lines.extend([
-        "**/.context/onboarding/**",
-        "!**/.context/onboarding/",
-        "!**/.context/onboarding/*/",
-        "!**/.context/onboarding/*/.scope.json",
-        "!**/.context/onboarding/*/.active.json",
-        "!**/.context/onboarding/*/inventory-state.json",
-        "!**/.context/onboarding/*/inventory-acceptance.json",
-        "!**/.context/onboarding/inventory-state.json",
-        "!**/.context/onboarding/inventory-acceptance.json",
-        GITIGNORE_END,
-    ])
-    block = "\n".join(lines)
-
-    start = existing.find(GITIGNORE_START)
-    end = existing.find(GITIGNORE_END)
-    if (start >= 0) != (end >= 0) or (start >= 0 and end < start):
-        raise ContextCanonError(
-            f"Project .gitignore contains an incomplete ContextCanon managed block: {gitignore}"
-        )
-    if start >= 0:
-        end += len(GITIGNORE_END)
-        prefix = existing[:start].rstrip("\n")
-        suffix = existing[end:].lstrip("\n")
-        updated = (prefix + ("\n\n" if prefix else "") + block)
-        if suffix:
-            updated += "\n\n" + suffix.rstrip("\n")
-        updated += "\n"
-    else:
-        updated = existing.rstrip("\n")
-        if updated:
-            updated += "\n\n"
-        updated += block + "\n"
-
-    if updated != existing:
-        write_utf8(gitignore, updated)
-    return gitignore
+    """Keep active onboarding records Git-visible with exact byte transport."""
+    from .onboarding_git_policy import ensure_policy
+    return ensure_policy(project_root, workspace_root)
 
 
 def remove_onboarding_gitignore(project_root: Path) -> bool:

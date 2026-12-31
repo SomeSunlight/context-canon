@@ -29,6 +29,37 @@ The answers still belong to each project, but the way they are organized no long
 
 ## Bring an existing project aboard
 
+### Try the integrated GUI from draft PR #159
+
+On Windows or Linux, download the **light-gui-test-wheel-not-a-release** artifact from the [GUI workflow](https://github.com/SomeSunlight/context-canon/actions/workflows/issue-144-mvr-gui.yml) for the desired integration commit. Extract the ZIP, open a terminal there and run the same commands for installation or upgrade with uv installed.
+
+```sh
+uv tool install --force --python 3.12 "./contextcanon-0.10.0-py3-none-any.whl[gui]"
+contextcanon gui
+```
+
+For a Linux or WSL development checkout with Linux Node.js 22, npm and uv, stop the GUI with Ctrl+C. From the repository root run `git pull --ff-only` to update, then `bash scripts/install-gui.sh` and `contextcanon gui`. The script rebuilds the frontend, verifies a fresh wheel in a temporary directory and replaces the installed uv tool. It leaves the project's `uv.lock` untouched.
+
+Open the private loopback URL printed in the terminal. Keep the terminal open and stop it with Ctrl+C. Choose a trusted local project folder for offline inspection. GitHub and HTTPS Git acquisition require Git and access through your configured credential helper. Never enter credentials in the URL. Branches and tags resolve once to a commit. Reopening checks the cached checkout offline. Use the same browser and port to resume your selection.
+
+Personal sources and Git copies live under `~/.contextcanon` by default. Set `CONTEXTCANON_PROFILE` to a separate private directory outside your projects to isolate another test. The personal view opens read-only. For a local Markdown project, choose **Update project → Preview update**. Review every Node and file. **Update this folder** writes the Context sources, generated compatibility files and project history in the same folder. Code, Git metadata and the index stay untouched. Git users should inspect the changes, including new YAML and `.context/durable` files, before committing them together. Only use one writer. Keep a project backup.
+
+Before further edits, **Project actions → Preview undoing the update** can restore the previous Context files from the same private profile. Later changes to the updated files block restoration. After an interrupted update, reopen the same profile and choose **Restore project → Preview restoration**. A leftover checkpoint lock needs inspection of the interrupted writer before recovery. Keep both folders intact if restoration is blocked.
+
+**Try on a separate copy instead** is optional. The test copy includes untracked files, excludes Git metadata and gets a separate Library entry. It never synchronizes back to the original. Keep it private. For a fresh Context add an empty local folder. For a Git project with existing documentation, **Initialize onboarding** prepares the reviewed Markdown workflow and Git policy.
+
+For a verified project, choose **Edit project for this session** in Library or Workspace. Select the Node and choose **Add Rule**. Saving a Rule opens it, and **Add Rule** there starts another Rule in the same group. The application retains the originating runtime in the private profile for interrupted write recovery. Refresh revokes editing. Projection cleanup and restoration have separate reviews. Copy creates independent Rules, while Cut retains identity within a single Context. Select the destination Rule to paste before it or the Context to append. Find Usages shows matching occurrences and incoming references across loaded projects.
+
+**Daily editing.** Without a desktop picker (for example in WSL), browse folders from the server in the browser. Choose files or other Contexts in a Topic. Explicitly copying an external document immediately creates an independent file under `reference-files/` in that Node. Cancelling the draft leaves this copy. Review permissions and Git visibility before importing. **Add reading Topic** on a Rule suggests a condition and group for a separate Topic. The condition is editable text and does not track renames.
+
+**Generated files.** Enabling personal editing builds `CONTEXT.md`, its packaged resources and machine files for all Nodes. Saving refreshes them. On POSIX newly written outputs are read-only. Review and commit changes yourself. **Check generated files** compares local bytes with the current build and the last private inventory. Export the list or back up external changes and regenerate. On first use, **Review existing files** lists differences without assuming anyone changed them. Confirm only after reviewing every path. Regeneration verifies a private backup before replacing existing files. Later changes outside ContextCanon appear separately in red. Drag the Workspace divider or focus it and press the arrow keys to adjust tree width. The browser remembers your choice. If a save succeeds but generation fails, repair files before editing again. Project actions can pause generation and separately review compatibility layout changes. Optional search exclusions under the file check show settings to copy into IntelliJ or VS Code. No editor settings are written.
+
+Markdown inspection temporarily copies the project, including untracked files, to local temporary storage. Use only approved local storage. Discovery stops at six levels and 20,000 entries. Conversion copies are limited to 256 MiB. For explicit authoring and processing grants, the existing `contextcanon gui --manifest PATH` entry remains available.
+
+Rules and Topics share one number sequence per Node. In a verified project, creating a Rule or Topic or pasting a copy assigns permanent short IDs such as `#17` to generated identities, including earlier generated IDs in that Node. Existing readable IDs such as `CCW-009` stay visible. Reordering or renaming preserves the number. Search within the Node or qualify a lookup with its stable Node ID, for example `company#17`. Across Nodes the same number can occur more than once.
+
+Keep the `short_ids` entries in `CONTEXT.node.yaml` together with the project checkpoint. Use this build or newer for all writers. Older strict readers can reject the added field. The technical ID remains the binding in accepted content. Parallel branches can allocate the same number. Resolve any collision explicitly before combining them and never redirect a published number to another item.
+
 ### 1. Install the CLI
 
 ContextCanon is meant to be a standalone command-line tool, independent of the Python environment of the project you are onboarding. The recommended installation uses [uv](https://docs.astral.sh/uv/).

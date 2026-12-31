@@ -215,6 +215,24 @@ def find_enclosing_context_root(project_root: Path) -> Path | None:
         current = current.parent
 
 
+def _onboarding_workspace_file(project_root: Path, path: str, cache=None) -> bool:
+    """Exclude owned visible onboarding workspaces independently of Git visibility."""
+    marker = b'<!-- contextcanon:onboarding-workspace schema="contextcanon/onboarding-workspace/v0" -->'
+    cache = {} if cache is None else cache
+    for parent in PurePosixPath(path).parents:
+        if parent == PurePosixPath("."):
+            break
+        root = project_root.joinpath(*parent.parts)
+        if root not in cache:
+            readme = root / "README.md"
+            cache[root] = (not root.is_symlink() and not readme.is_symlink()
+                           and readme.is_file() and readme.stat().st_size <= 1024 * 1024
+                           and marker in readme.read_bytes())
+        if cache[root]:
+            return True
+    return False
+
+
 def _repository_paths(project_root: Path) -> list[str]:
     scope = resolve_onboarding_scope(project_root)
     raw = _run_git(
@@ -227,6 +245,7 @@ def _repository_paths(project_root: Path) -> list[str]:
         "-z",
     )
     result: list[str] = []
+    workspace_cache = {}
     prefix = scope.repository_prefix
     for item in raw.split(b"\0"):
         if not item:
@@ -244,7 +263,8 @@ def _repository_paths(project_root: Path) -> list[str]:
             if not normalized.startswith(marker):
                 continue
             normalized = normalized[len(marker):]
-        result.append(normalized)
+        if not _onboarding_workspace_file(project_root, normalized, workspace_cache):
+            result.append(normalized)
     return sorted(set(result))
 
 
@@ -333,8 +353,8 @@ def _explicit_path(project_root: Path, value: str) -> str:
         raise ContextCanonError(f"Explicit onboarding include must be a regular file: {relative.as_posix()}")
     path = relative.as_posix()
     blocked = _blocked_reason(path)
-    if blocked:
-        raise ContextCanonError(f"Explicit onboarding include is blocked ({blocked}): {path}")
+    if blocked or _onboarding_workspace_file(project_root, path):
+        raise ContextCanonError(f"Explicit onboarding include is blocked ({blocked or 'onboarding-workspace'}): {path}")
     return path
 
 

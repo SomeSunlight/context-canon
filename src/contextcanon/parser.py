@@ -70,12 +70,35 @@ def _section_range(
     return present[0][1] if present else None
 
 
+def require_legacy_authority(node_root: Path, *, inspect_projection=False) -> None:
+    """Do not treat an active typed Node or generated compatibility view as authority."""
+    root = node_root.resolve()
+    typed = root / "CONTEXT.node.yaml"
+    legacy = root / "CONTEXT.src.md"
+    marked = False
+    if legacy.is_file():
+        with legacy.open("rb") as stream:
+            marked = stream.read(128).startswith(b"<!-- contextcanon:generated-legacy-source -->")
+    if inspect_projection:
+        if not marked:
+            raise ContextCanonError("Explicit projection inspection requires a generated legacy source")
+    elif typed.exists() or typed.is_symlink() or marked:
+        raise ContextCanonError(
+            f"Typed Context authority at {root}; legacy authoring/build is disabled. "
+            "Use the explicit typed workspace commands."
+        )
+
+
 def parse_node(
     node_root: Path,
     repo_root: Path | None = None,
     *,
     source_text: str | None = None,
+    inspect_projection: bool = False,
 ) -> ParsedNode:
+    if inspect_projection and source_text is not None:
+        raise ContextCanonError("Projection inspection cannot override source bytes")
+    require_legacy_authority(node_root, inspect_projection=inspect_projection)
     try:
         return _parse_node(node_root, repo_root, source_text=source_text)
     except ContextCanonError as exc:

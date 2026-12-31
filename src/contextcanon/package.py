@@ -18,7 +18,7 @@ from .model import (
     RuleRemoval,
     ResourceOrigin,
     Topic,
-    TopicTarget,
+    TopicTarget, GroupedTopic,
 )
 from .parser import ContextCanonError
 from .resource_layout import ORIGINS_PATH, ORIGINS_SCHEMA, legacy_namespace
@@ -339,10 +339,9 @@ def load_package_files(contents: dict[str, bytes]) -> CompiledPackage:
 def _load_package(raw, manifest_path, read_files) -> CompiledPackage:
     root = _dict(raw, "manifest")
     schema = root.get("schema")
-    if schema not in {PACKAGE_SCHEMA, RELATIONSHIP_PACKAGE_SCHEMA, PREVIOUS_PACKAGE_SCHEMA, OLDER_PACKAGE_SCHEMA, LEGACY_PACKAGE_SCHEMA}:
-        raise ContextCanonError(
-            f"Unsupported Context package schema in {manifest_path}: {schema!r}"
-        )
+    from .schema_compatibility import require_schema
+    require_schema(root, (LEGACY_PACKAGE_SCHEMA, OLDER_PACKAGE_SCHEMA, PREVIOUS_PACKAGE_SCHEMA,
+                          RELATIONSHIP_PACKAGE_SCHEMA, PACKAGE_SCHEMA), ContextCanonError)
 
     node = _dict(root.get("node"), "node")
     metadata = NodeMetadata(
@@ -755,7 +754,9 @@ def _parse_topic(value: Any, index: int) -> Topic:
         _parse_target(target, index, target_index)
         for target_index, target in enumerate(_list(item.get("targets"), f"topics[{index}].targets"))
     )
-    return Topic(
+    cls = GroupedTopic if "group" in item else Topic
+    return cls(
+        **({"group": _string(item["group"], "group")} if "group" in item else {}),
         id=_string(item.get("id"), f"topics[{index}].id"),
         title=_string(item.get("title"), f"topics[{index}].title"),
         condition=_string(item.get("condition"), f"topics[{index}].condition"),

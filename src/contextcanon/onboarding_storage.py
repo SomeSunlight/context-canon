@@ -226,6 +226,10 @@ def handoff_path(project: Path, evidence_digest: str, step: int, *, create: bool
         if not candidate.exists():
             free = free or candidate
             continue
+        from .fs_cleanup import is_fileless_directory
+        if is_fileless_directory(candidate):
+            free = free or candidate
+            continue
         other = _json(candidate / HANDOFF_MARKER)
         if set(other) != set(value) or other.get("schema") != HANDOFF_OWNER_SCHEMA or not hashlib.sha256(json.dumps(other, sort_keys=True).encode("utf-8")).hexdigest().startswith(candidate.name):
             raise ContextCanonError(f"Unowned semantic handoff locator: {candidate}")

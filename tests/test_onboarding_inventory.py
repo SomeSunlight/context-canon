@@ -123,7 +123,7 @@ class OnboardingInventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ContextCanonError, "while hashing 'README.md'"):
                 refresh_inventory(repo, csv_path)
 
-    def test_onboard_init_manages_gitignore_for_transient_workspace_but_keeps_inventory_state_visible(self):
+    def test_onboard_init_keeps_active_workspace_and_evidence_visible(self):
         repo = self.make_repo()
         (repo / ".gitignore").write_text("existing-temp/\n", encoding="utf-8")
 
@@ -133,10 +133,10 @@ class OnboardingInventoryTests(unittest.TestCase):
         text = (repo / ".gitignore").read_text(encoding="utf-8")
         self.assertIn("existing-temp/", text)
         self.assertEqual(text.count("# >>> ContextCanon onboarding (managed)"), 1)
-        self.assertIn("/contextcanon-onboarding/", text)
-        self.assertIn("/.context/onboarding/*", text)
-        self.assertIn("!**/.context/onboarding/inventory-state.json", text)
-        self.assertIn("!**/.context/onboarding/inventory-acceptance.json", text)
+        self.assertIn("/contextcanon-onboarding/handoffs/", text)
+        self.assertIn("**/.context/handoffs/", text)
+        self.assertNotIn("**/.context/onboarding/**", text)
+        self.assertIn("**/.context/onboarding/** -text", (repo / ".gitattributes").read_text(encoding="utf-8"))
 
         (repo / "README.md").write_text("# Demo\n", encoding="utf-8")
         workspace = repo / "contextcanon-onboarding"
@@ -149,13 +149,13 @@ class OnboardingInventoryTests(unittest.TestCase):
             text=True,
             capture_output=True,
         )
-        self.assertEqual(ignored_workspace.returncode, 0)
+        self.assertEqual(ignored_workspace.returncode, 1)
         ignored_snapshot = subprocess.run(
-            ["git", "-C", str(repo), "check-ignore", f".context/onboarding/{prepared.evidence_digest}/manifest.json"],
+            ["git", "-C", str(repo), "check-ignore", str(prepared.snapshot_root / "manifest.json")],
             text=True,
             capture_output=True,
         )
-        self.assertEqual(ignored_snapshot.returncode, 0)
+        self.assertEqual(ignored_snapshot.returncode, 1)
         for durable in (
             ".context/onboarding/inventory-state.json",
             ".context/onboarding/inventory-acceptance.json",

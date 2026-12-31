@@ -31,9 +31,11 @@ from contextcanon.parser import ContextCanonError
 
 
 class OnboardingPlacementTests(unittest.TestCase):
-    def make_case(self):
+    def make_case(self, *, initialize=None):
         repo = Path(tempfile.mkdtemp())
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        if initialize is not None:
+            initialize(repo)
         (repo / "README.md").write_text(
             "# AI Workstation\n"
             "The repository is the installation specification.\n"

@@ -117,6 +117,12 @@ class Topic:
 
 
 @dataclass(frozen=True)
+class GroupedTopic(Topic):
+    """Opt-in grouping keeps the serialized form of older Topics unchanged."""
+    group: str
+
+
+@dataclass(frozen=True)
 class PackageDependency:
     id: str
     name: str
@@ -220,6 +226,8 @@ class CompiledNode:
     package_manifest: str = ""
     machine_yaml: str = ""
     adapters: dict[str, str] = field(default_factory=dict)
+    # Historical link spelling belongs to the consumer rendering this view.
+    carrier_tokens: dict[str, str] = field(default_factory=dict)
 
     @property
     def semantic_parent_packages(self) -> list[CompiledPackage]:

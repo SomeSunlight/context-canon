@@ -1,0 +1,49 @@
+name: MVR IntelliJ checkout trial
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/mvr_idea_trial.py'
+      - '.github/workflows/issue-144-mvr-ide.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  idea:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e .
+      - name: Prepare pinned Community IDE and X11 desktop
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xdotool openbox imagemagick tesseract-ocr
+          curl --fail --location --retry 2 https://download.jetbrains.com/idea/ideaIC-2024.3.5.tar.gz -o "$RUNNER_TEMP/idea.tar.gz"
+          echo "8a287528d830e6cdec2ded13c974c39a35b7555243c22d8b83113c96c26630aa  $RUNNER_TEMP/idea.tar.gz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/idea"
+          tar -xzf "$RUNNER_TEMP/idea.tar.gz" --strip-components=1 -C "$RUNNER_TEMP/idea"
+      - name: Observe the disposable IDE session
+        id: desktop
+        run: |
+          xvfb-run -a -s '-screen 0 1440x1000x24' bash -c 'openbox > "$RUNNER_TEMP/openbox.log" 2>&1 & python -m scripts.mvr_idea_trial "$RUNNER_TEMP/idea/bin/idea.sh" "$RUNNER_TEMP/idea-evidence"'
+      - name: Confirm actual IntelliJ replacement qualification
+        if: steps.desktop.outputs.qualified == 'true'
+        run: jq -e '.qualified == true' "$RUNNER_TEMP/idea-evidence/outcome.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: disposable-intellij-desktop
+          path: |
+            ${{ runner.temp }}/idea-evidence/*.png
+            ${{ runner.temp }}/idea-evidence/outcome.json
+          retention-days: 7

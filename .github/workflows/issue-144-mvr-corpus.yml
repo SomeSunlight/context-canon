@@ -1,0 +1,130 @@
+name: MVR immutable corpus
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/mvr_*'
+      - 'tests/test_mvr_corpus.py'
+      - 'src/contextcanon/snapshot_engine.py'
+      - 'src/contextcanon/snapshot_packages.py'
+      - 'tests/test_snapshot_engine.py'
+      - 'src/contextcanon/typed_*.py'
+      - 'src/contextcanon/compiler.py'
+      - 'src/contextcanon/parser.py'
+      - 'src/contextcanon/resources.py'
+      - 'src/contextcanon/git_transport.py'
+      - 'src/contextcanon/render.py'
+      - 'tests/test_typed_*.py'
+      - 'src/contextcanon/dependency_core.py'
+      - 'tests/test_dependency_core.py'
+      - 'src/contextcanon/context_graph.py'
+      - 'src/contextcanon/application_api.py'
+      - 'src/contextcanon/domain_commands.py'
+      - 'src/contextcanon/domain_cli.py'
+      - 'src/contextcanon/graph_cli.py'
+      - 'src/contextcanon/consumption_cli.py'
+      - 'src/contextcanon/consumption_view.py'
+      - 'src/contextcanon/reconciliation.py'
+      - 'src/contextcanon/reconciliation_cli.py'
+      - 'src/contextcanon/artifact_tracker.py'
+      - 'src/contextcanon/artifact_cli.py'
+      - 'src/contextcanon/import_findings.py'
+      - 'src/contextcanon/work_status.py'
+      - 'src/contextcanon/work_records.py'
+      - 'src/contextcanon/issue_provider.py'
+      - 'src/contextcanon/task_brief.py'
+      - 'src/contextcanon/task_records.py'
+      - 'src/contextcanon/work_closure.py'
+      - 'src/contextcanon/knowledge_records.py'
+      - 'src/contextcanon/knowledge_cli.py'
+      - 'src/contextcanon/process_guidance.py'
+      - 'src/contextcanon/guidance_cli.py'
+      - 'tests/test_knowledge_records.py'
+      - 'tests/test_task_records.py'
+      - 'tests/test_task_brief.py'
+      - 'tests/fixtures/issue156-observation.json'
+      - 'src/contextcanon/work_cli.py'
+      - 'src/contextcanon/durable_workspace.py'
+      - 'src/contextcanon/cli.py'
+      - 'tests/test_context_graph.py'
+      - '.github/workflows/issue-144-mvr-corpus.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mvr-corpus-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture-and-qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Focused local capture regressions
+        run: python -m unittest tests.test_mvr_corpus -v
+      - name: I1 focused Snapshot Engine contract (candidate source)
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_snapshot_engine -v
+      - name: I2 generic Dependency Core contract
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_dependency_core -v
+      - name: Acquire and verify exact public Git objects
+        run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus" --capture-only
+      - name: Install pinned independent legacy oracle
+        run: |
+          git -c protocol.file.allow=always clone --no-local --no-checkout --no-recurse-submodules "$RUNNER_TEMP/mvr-corpus/context-canon/repository.git" "$RUNNER_TEMP/mvr-legacy"
+          git -C "$RUNNER_TEMP/mvr-legacy" checkout --detach 0eaaa94366105c2612a75a3036026abdc9945d25
+          python -m pip install -e "$RUNNER_TEMP/mvr-legacy"
+      - name: Verify published packages and characterize legacy output twice
+        run: python -m scripts.mvr_corpus_ci "$RUNNER_TEMP/mvr-corpus"
+      - name: Prove candidate immutable package resolution against the independent oracle
+        env:
+          PYTHONPATH: src
+        run: python -m scripts.mvr_snapshot_parity "$RUNNER_TEMP/mvr-corpus"
+      - name: Focused typed authoring tests and real-project oracle parity
+        env:
+          PYTHONPATH: src
+        run: |
+          python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts tests.test_typed_import_findings tests.test_typed_work_status tests.test_work_records tests.test_task_brief tests.test_task_records tests.test_knowledge_records tests.test_process_guidance -v
+          python -m scripts.mvr_typed_parity "$RUNNER_TEMP/mvr-corpus"
+          python -m scripts.mvr_acceptance_parity "$RUNNER_TEMP/mvr-corpus"
+          python -m scripts.mvr_durable_parity "$RUNNER_TEMP/mvr-corpus"
+          python -m scripts.mvr_work_parity "$RUNNER_TEMP/mvr-corpus"
+      # No raw source, package, or report uploads. Logs contain only summaries.
+
+  snapshot-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: I1 focused Snapshot Engine contract (Windows)
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_snapshot_engine -v
+      - name: Install candidate for Windows typed authoring verification
+        run: python -m pip install -e .
+      - name: I1 typed workspace recovery and authority (Windows)
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_typed_nodes tests.test_typed_workspace tests.test_context_graph tests.test_typed_acceptance tests.test_typed_candidates tests.test_typed_resources tests.test_typed_durable tests.test_typed_reconciliation tests.test_typed_artifacts tests.test_typed_import_findings tests.test_typed_work_status tests.test_work_records tests.test_task_brief tests.test_task_records tests.test_knowledge_records tests.test_process_guidance -v
+      - name: I2 generic Dependency Core contract (Windows)
+        env:
+          PYTHONPATH: src
+        run: python -m unittest tests.test_dependency_core -v

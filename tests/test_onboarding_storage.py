@@ -76,7 +76,7 @@ class OnboardingStorageTests(unittest.TestCase):
         self.assertTrue(workspaces[1].plan_path.is_file())
         self.assertEqual((prepared[1].snapshot_root / "run-inputs.json").read_text(), "other run")
 
-    def test_scope_marker_and_inventory_visible_but_run_and_workspace_ignored(self):
+    def test_scope_marker_inventory_run_and_workspace_visible(self):
         repo = self.repo()
         project = self.project(repo, "deep/project")
         workspace = open_inventory_workspace(project)
@@ -86,7 +86,7 @@ class OnboardingStorageTests(unittest.TestCase):
             (root / name).write_text("{}", encoding="utf-8")
         for path, ignored in ((root / SCOPE_MARKER, False), (root / "inventory-state.json", False),
                               (root / "inventory-acceptance.json", False),
-                              (prepared.manifest_path, True), (workspace.plan_path, True)):
+                              (prepared.manifest_path, False), (workspace.plan_path, False)):
             result = subprocess.run(["git", "-C", str(repo), "check-ignore", str(path)], capture_output=True)
             self.assertEqual(result.returncode == 0, ignored, str(path))
 

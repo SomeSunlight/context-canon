@@ -918,6 +918,10 @@ def _load_monolithic_placement_review(
         raise ContextCanonError(f"Missing onboarding placement review: {path}") from exc
     except UnicodeDecodeError as exc:
         raise _error("placement.md is not valid UTF-8") from exc
+    return _parse_review_text(text, proposal, snapshot_root)
+
+
+def _parse_review_text(text, proposal, snapshot_root):
     header = _HEADER_RE.search(text)
     if header is None:
         raise _error("placement.md is missing its ContextCanon binding header")

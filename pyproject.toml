@@ -10,6 +10,9 @@ description = "Deterministic compiler for composable ContextCanon project contex
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0"]
 
+[project.optional-dependencies]
+gui = ["fastapi==0.115.12", "pydantic==2.11.7", "uvicorn==0.34.3"]
+
 [project.scripts]
 contextcanon = "contextcanon.entry:main"
 
@@ -17,4 +20,4 @@ contextcanon = "contextcanon.entry:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-contextcanon = ["data/*.md"]
+contextcanon = ["data/*.md", "data/gui/index.html", "data/gui/assets/*"]
